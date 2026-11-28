@@ -67,6 +67,8 @@ export const plan = {
   moveDown: (name: string) => `Move ${name === '' ? 'this row' : name} down`,
   remove: 'Remove',
   removeRow: (name: string) => `Remove ${name === '' ? 'this row' : name}`,
+  takeHeadings: 'Take the headings of your text',
+  headingsTaken: (n: number): string => (n === 0 ? 'No heading that the plan does not name yet.' : `${n} ${n === 1 ? 'heading' : 'headings'} taken.`),
   addSection: 'Add a section',
   noColon: 'A name without a colon, please: the plan is read by it.',
   nameTwice: 'Another section has this name.',

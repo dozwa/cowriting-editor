@@ -47,7 +47,7 @@ async function documentOpened(name = 'thesis.md') {
   await screen.findByLabelText('Document')
 }
 
-function standIn(options: { /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string } = {}) {
+function standIn(options: { /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string } = {}) {
   let exportChoice: PdfChoice | null = options.exportChoice ?? null
   let book: { goal: string; words?: number; files: string[]; aiReadsFiles?: boolean } | null = options.book === undefined ? null : { goal: '', files: [...options.book] }
   let openPath = ''
@@ -273,7 +273,7 @@ function standIn(options: { /** Each step of the reference check waits for this.
     },
     pickMove: async () => '/work/drafts/chapter-1.md',
     openGuide: async which => void calls.pages.push(which),
-    figures: async () => ({ sections: [{ title: 'Thesis', level: 1, words: 5 }], pictures: 2, tables: 1, cited: 3, footnotes: 0 }),
+    figures: async () => ({ sections: [{ title: 'Thesis', level: 1, words: 5 }, ...(options.headings ?? []).map(title => ({ title, level: 2, words: 0 }))], pictures: 2, tables: 1, cited: 3, footnotes: 0 }),
     countSelection: async (text, from, to) => {
       const part = text.slice(from, to)
       return { words: part.split(/\s+/).filter(Boolean).length, chars: { withSpaces: part.length, withoutSpaces: part.replace(/\s/g, '').length } }
@@ -931,7 +931,7 @@ test('a plan is edited as text when the author wants that, and always when it sa
 
 test('the author makes a plan, sees how far the text is, and has the points checked', async () => {
   const user = userEvent.setup()
-  const { api, calls } = standIn()
+  const { api, calls } = standIn({ headings: ['Methods', 'Results'] })
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Plan' }))
@@ -946,6 +946,14 @@ test('the author makes a plan, sees how far the text is, and has the points chec
   await user.type(within(dialog.getByRole('group', { name: 'Point 1' })).getByLabelText('What the text must say'), '48 people in two offices')
   await user.click(dialog.getByRole('button', { name: 'Add a point' }))
   await user.type(within(dialog.getByRole('group', { name: 'Point 2' })).getByLabelText('What the text must say'), 'Breaks help')
+  // the headings of the text are offered as sections; a lone title above them is no section, and none is taken twice
+  await user.click(dialog.getByRole('button', { name: 'Take the headings of your text' }))
+  expect(dialog.getByText('2 headings taken.')).toBeTruthy()
+  expect((within(dialog.getByRole('group', { name: 'Section 2' })).getByLabelText('Heading of the section') as HTMLInputElement).value).toBe('Results')
+  await user.click(dialog.getByRole('button', { name: 'Take the headings of your text' }))
+  expect(dialog.getByText('No heading that the plan does not name yet.')).toBeTruthy()
+  await user.click(dialog.getByRole('button', { name: 'Remove Methods' }))
+  await user.click(dialog.getByRole('button', { name: 'Remove Results' }))
   // a section's name is what the plan is read by: a wrong one is marked at its field, and the plan is not saved with it
   await user.click(dialog.getByRole('button', { name: 'Add a section' }))
   const section = within(dialog.getByRole('group', { name: 'Section 1' }))

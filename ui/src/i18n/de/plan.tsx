@@ -63,6 +63,8 @@ export const plan: typeof pattern = {
   moveDown: name => `${name === '' ? 'Diese Zeile' : name} nach unten`,
   remove: 'Entfernen',
   removeRow: name => `${name === '' ? 'Diese Zeile' : name} entfernen`,
+  takeHeadings: 'Überschriften Ihres Textes übernehmen',
+  headingsTaken: n => (n === 0 ? 'Keine Überschrift, die der Plan noch nicht nennt.' : `${n} ${n === 1 ? 'Überschrift' : 'Überschriften'} übernommen.`),
   addSection: 'Abschnitt hinzufügen',
   noColon: 'Bitte ein Name ohne Doppelpunkt: Daran wird der Plan gelesen.',
   nameTwice: 'Ein anderer Abschnitt heißt schon so.',

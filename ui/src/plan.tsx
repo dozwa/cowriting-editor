@@ -194,6 +194,8 @@ type ScopeProps = {
   onSave(text: string): Promise<boolean>
   /** Saves the plan from its fields. */
   onSavePlan(plan: ScopePlan): Promise<boolean>
+  /** The headings of the document that are its sections, for taking them into the plan. */
+  onHeadings(): Promise<string[]>
   onCheck(): void
   onJump(line: number): void
 }
@@ -217,12 +219,14 @@ const TARGETS = ['words', 'figures', 'tables', 'references'] as const
  * thing the plan says. It is kept as the markdown an author could have typed; a plan that says more than
  * the fields hold is edited as that text, so that nothing of it is lost.
  */
-function PlanDialog({ view, onSave, onSavePlan, onClose }: { view: ScopeView; onSave(text: string): Promise<boolean>; onSavePlan(plan: ScopePlan): Promise<boolean>; onClose(): void }) {
+function PlanDialog({ view, onSave, onSavePlan, onHeadings, onClose }: { view: ScopeView; onSave(text: string): Promise<boolean>; onSavePlan(plan: ScopePlan): Promise<boolean>; onHeadings(): Promise<string[]>; onClose(): void }) {
   const t = m.plan
   const [asText, setAsText] = useState(!view.holdsAll)
   const [plan, setPlan] = useState<ScopePlan>(view.plan)
   const [text, setText] = useState(view.text !== '' ? view.text : language === 'de' ? view.templateDe : view.template)
   const isChanged = JSON.stringify(plan) !== JSON.stringify(view.plan)
+  /** How many headings of the document were just taken into the sections; null before that was asked for. */
+  const [taken, setTaken] = useState<number | null>(null)
   const set = (change: Partial<ScopePlan>) => setPlan({ ...plan, ...change })
   const section = (at: number, change: Partial<ScopePlan['sections'][number]>) => {
     const before = plan.sections[at]!
@@ -302,7 +306,23 @@ function PlanDialog({ view, onSave, onSavePlan, onClose }: { view: ScopeView; on
                   </div>
                 )
               })}
-              <button type="button" onClick={() => set({ sections: [...plan.sections, { name: '' }] })}>{t.addSection}</button>
+              <div className="row">
+                <button type="button" onClick={() => set({ sections: [...plan.sections, { name: '' }] })}>{t.addSection}</button>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={async () => {
+                    // the headings the plan does not name yet, after those it has; empty rows give way
+                    const have = plan.sections.map(one => one.name.trim().toLowerCase())
+                    const fresh = (await onHeadings()).filter(name => !have.includes(name.trim().toLowerCase()))
+                    setTaken(fresh.length)
+                    if (fresh.length > 0) set({ sections: [...plan.sections.filter(one => one.name.trim() !== ''), ...fresh.map(name => ({ name: name.replace(/:/g, '') }))] })
+                  }}
+                >
+                  {t.takeHeadings}
+                </button>
+                {taken !== null && <span className="muted" role="status">{t.headingsTaken(taken)}</span>}
+              </div>
             </fieldset>
             <fieldset className="choices rows">
               <legend>{t.points}</legend>
@@ -341,11 +361,11 @@ function PlanDialog({ view, onSave, onSavePlan, onClose }: { view: ScopeView; on
 }
 
 /** The author's plan and how far the text has come. */
-export function ScopePanel({ view, canCheck, isChecking, note, onSave, onSavePlan, onCheck, onJump }: ScopeProps) {
+export function ScopePanel({ view, canCheck, isChecking, note, onSave, onSavePlan, onHeadings, onCheck, onJump }: ScopeProps) {
   const [isEditing, setEditing] = useState(false)
   const hasPoints = (view.progress?.points.length ?? 0) > 0
   const edit = () => setEditing(true)
-  const dialog = isEditing && <PlanDialog view={view} onSave={onSave} onSavePlan={onSavePlan} onClose={() => setEditing(false)} />
+  const dialog = isEditing && <PlanDialog view={view} onSave={onSave} onSavePlan={onSavePlan} onHeadings={onHeadings} onClose={() => setEditing(false)} />
 
   return (
     <div className="scope">

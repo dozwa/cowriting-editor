@@ -283,6 +283,18 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }
 
+  /** The headings that are the document's sections: those of the topmost level that has more than one, so that a lone title is not taken for a section. */
+  const sectionHeadings = async (): Promise<string[]> => {
+    try {
+      const headings = (await api.figures(editor.current?.getText() ?? '')).sections.filter(section => section.level > 0)
+      const level = [1, 2, 3, 4, 5, 6].find(level => headings.filter(heading => heading.level === level).length > 1) ?? Math.min(...headings.map(heading => heading.level))
+      return headings.filter(heading => heading.level === level).map(heading => heading.title)
+    } catch (e) {
+      fail(e)
+      return []
+    }
+  }
+
   const checkPoints = async () => {
     if (editor.current === null) return
     setChecking(true)
@@ -960,7 +972,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
           ) : tab === 'live' && watching !== null && shownParty !== null ? (
             <LivePanel view={watching} party={shownParty} status={watchStatus} isReady={settings?.isReady ?? true} onChange={(isOn, personas) => void changeWatching(isOn, personas)} onJump={line => editor.current?.jumpToLine(line)} onOpen={openTurn} turns={log.turns} onAnnotate={annotate} />
           ) : tab === 'scope' && scope !== null ? (
-            <ScopePanel view={scope} canCheck={settings?.isReady ?? true} isChecking={isChecking} note={checkNote} onSave={saveScope} onSavePlan={saveScopePlan} onCheck={() => void checkPoints()} onJump={line => editor.current?.jumpToLine(line)} />
+            <ScopePanel view={scope} canCheck={settings?.isReady ?? true} isChecking={isChecking} note={checkNote} onSave={saveScope} onSavePlan={saveScopePlan} onHeadings={sectionHeadings} onCheck={() => void checkPoints()} onJump={line => editor.current?.jumpToLine(line)} />
           ) : tab === 'project' ? (
             <ProjectPanel
               view={files}
