@@ -277,6 +277,10 @@ dialog:has(.syntax) { width: min(44rem, calc(94vw / var(--ui-zoom, 1))); }
 /* hints ticked off as done: a box before each list item and table row */
 .answer li.tick { list-style: none; position: relative; }
 .answer li.tick > .hint-done { position: absolute; left: -19px; top: 0.3em; margin: 0; }
+/* a main concern written as a paragraph with its number in bold is ticked off like an item of a list */
+.answer p.tick { position: relative; padding-left: 21px; }
+.answer p.tick > .hint-done { position: absolute; left: 0; top: 0.3em; margin: 0; }
+.answer p.tick.done { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--soft) 55%, transparent); }
 .answer .hint-box { width: 1px; padding: 3px 5px; border-right: 0; }
 .answer .hint-done { accent-color: var(--pencil); }
 .answer li.done, .answer tr.done > td { color: var(--soft); }

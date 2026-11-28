@@ -176,6 +176,10 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Fixed
 
+- **The main concerns of a review can be ticked off.** A model often writes them as paragraphs
+  that begin with a bold number, not as a list, and only items of a list and rows of a table had a
+  box. The questions under "Questions for the author" no longer have one and are not counted among
+  the hints: a question is answered, not ticked off.
 - **A tab unticked in the settings is out of the side panel, also "Live review" while it is on.**
   It used to stay in the row then, with the reason behind "More" and gone in the calm mode, so the
   setting looked ignored. A live review that is on is now said in the status bar, "Live review

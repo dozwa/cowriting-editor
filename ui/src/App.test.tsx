@@ -594,6 +594,35 @@ test('a tested model carries no notice, and choosing Claude sends the key to the
 
 const HINTS = '- Line 3: name the offices.\n- Line 5: needs a source.\n  - a nested point\n\n| Line | Hint |\n|---|---|\n| 3 | subjects → participants |\n| 5 | data is plural |\n\nA closing remark.'
 
+const REVIEW = 'The authors claim novelty. I remain unconvinced.\n\n**Major concerns**\n\n**1. No contribution (l. 1–3)** The aim is to practise. *Which one sentence should a reader keep?*\n\n**2. A judgement without a reason (l. 7)** “that is great”.\n\n**Minor concerns**\n\n- **Compound (l. 3):** one word.\n- **Comma (l. 3):** before “to”.\n\n**Fragen an den Autor**\n\n- Is this an exercise?\n- In which language do you write?\n\n**Recommendation:** major revision.'
+
+test('the main concerns of a review are ticked off like its other hints, and its questions to the author are not', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ answer: REVIEW })
+  const { container } = render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.type(screen.getByLabelText('Ask the AI'), 'hi')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await screen.findByText(/major revision/)
+  // the two items of the list first, as they were counted before paragraphs were, then the two numbered paragraphs
+  const hints = [...container.querySelectorAll('.answer [data-hint]')].sort((a, b) => Number(a.getAttribute('data-hint')) - Number(b.getAttribute('data-hint')))
+  expect(hints.map(hint => `${hint.tagName} ${hint.textContent?.slice(0, 12)}`)).toEqual(['LI Compound (l.', 'LI Comma (l. 3)', 'P 1. No contri', 'P 2. A judgeme'])
+  expect(screen.getByText('0 of 4 hints done.')).toBeTruthy()
+  // a title in bold, the opening line and the recommendation are no hints
+  expect(screen.getByText('Major concerns').closest('[data-hint]')).toBeNull()
+  expect(screen.getByText(/major revision/).closest('[data-hint]')).toBeNull()
+  // a question is answered, not ticked off: no box, and not counted
+  const question = screen.getByText('Is this an exercise?').closest('li')!
+  expect(question.className).toContain('question')
+  expect(question.querySelector('input')).toBeNull()
+
+  await user.click(within(hints[2] as HTMLElement).getByRole('checkbox'))
+  await waitFor(() => expect(calls.marks).toEqual({ t1: [2] }))
+  expect(container.querySelector('.answer p.done')?.textContent).toContain('No contribution')
+  await user.click(screen.getByRole('button', { name: 'Mark all' }))
+  await waitFor(() => expect(calls.marks).toEqual({ t1: [0, 1, 2, 3] }))
+})
+
 test('each hint of an answer can be ticked off as done, all at once too, and the ticks are kept', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn({ answer: HINTS })

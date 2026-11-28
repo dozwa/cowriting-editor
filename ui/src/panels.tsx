@@ -11,20 +11,58 @@ import { More } from './more'
 
 type Node = { type: string; children?: Node[]; data?: { hProperties?: Record<string, unknown> } }
 
-/** Numbers the hints of an answer, in the order they are written: every list item and every row of a table below its head. */
+/** The words of a part of an answer, without its marks. */
+const said = (node: Node & { value?: string }): string => node.value ?? (node.children ?? []).map(said).join('')
+
+/** "Questions for the author", as the experts' reviews head that part, in the languages the editor speaks; a number before it does not matter. */
+const QUESTIONS = /^\W*(\d+[.)]\s*)?(questions?\s+(for|to)\s+the\s+authors?|(fragen|rückfragen)\s+an\s+(den|die)\s+(autor|verfasser)\w*)/i
+/** A paragraph that is one point of several: it begins with its number in bold, as a review writes its main concerns. */
+const NUMBERED = /^\d+[.)]\s+\S/
+
+/**
+ * Numbers the hints of an answer: every list item and every row of a table below its head, in the order they are
+ * written, and after them the paragraphs that begin with a bold number, which is how a review often writes its main
+ * concerns. (Counted last, so that the ticks set before paragraphs were counted stay on their hints.)
+ * What stands under "Questions for the author" is no hint: a question is answered, not ticked off.
+ */
 function numberHints() {
   return (tree: Node) => {
     let n = 0
+    const numbered: Node[] = []
+    const set = (node: Node, name: string, value: unknown) => {
+      node.data = { ...node.data, hProperties: { ...node.data?.hProperties, [name]: value } }
+    }
     const number = (node: Node) => {
-      node.data = { ...node.data, hProperties: { ...node.data?.hProperties, 'data-hint': n } }
+      set(node, 'data-hint', n)
       n += 1
     }
-    const walk = (node: Node) => {
-      if (node.type === 'listItem') number(node)
-      if (node.type === 'table') node.children?.slice(1).forEach(number)
-      node.children?.forEach(walk)
+    const isTitle = (node: Node) => (node.type === 'heading' || node.type === 'paragraph') && said(node).length < 90 && QUESTIONS.test(said(node))
+    /** A list of questions: its items are marked as such, down through what is nested in them. */
+    const asked = (node: Node) => {
+      if (node.type === 'listItem') set(node, 'data-question', true)
+      node.children?.forEach(asked)
     }
-    walk(tree)
+    const walk = (node: Node, isInItem: boolean) => {
+      if (node.type === 'table') node.children?.slice(1).forEach(number)
+      if (node.type === 'paragraph' && !isInItem && node.children?.[0]?.type === 'strong' && NUMBERED.test(said(node.children[0]))) numbered.push(node)
+      // the part of the questions reaches from its title to the next heading
+      let isAsking = false
+      for (const child of node.children ?? []) {
+        if (child.type === 'heading') isAsking = false
+        if (isTitle(child)) isAsking = true
+        else if (child.type === 'list' && isAsking) asked(child)
+        else if (child.type === 'listItem' && child.children?.[0] !== undefined && isTitle(child.children[0])) {
+          // "3. Questions for the author" as an item of a list, with the questions nested in it
+          child.children.slice(1).forEach(asked)
+          child.children.forEach(part => part.type !== 'list' && walk(part, true))
+        } else {
+          if (child.type === 'listItem') number(child)
+          walk(child, isInItem || child.type === 'listItem')
+        }
+      }
+    }
+    walk(tree, false)
+    numbered.forEach(number)
   }
 }
 
@@ -57,8 +95,15 @@ const ANSWER_PARTS: Components = {
   li({ children, className, ...props }) {
     const { marks } = useContext(AnswerContext)
     const hint = hintOf(props)
+    if ((props as { 'data-question'?: boolean })['data-question'] === true) return <li className={[className, 'question'].filter(Boolean).join(' ')}>{children}</li>
     if (marks === undefined || hint === undefined) return <li className={className}>{children}</li>
     return <li data-hint={hint} className={[className, 'tick', marks.done.includes(hint) ? 'done' : ''].filter(Boolean).join(' ')}><HintBox hint={hint} />{children}</li>
+  },
+  p({ children, ...props }) {
+    const { marks } = useContext(AnswerContext)
+    const hint = hintOf(props)
+    if (marks === undefined || hint === undefined) return <p>{children}</p>
+    return <p data-hint={hint} className={marks.done.includes(hint) ? 'tick done' : 'tick'}><HintBox hint={hint} />{children}</p>
   },
   tr({ children, ...props }) {
     const { marks } = useContext(AnswerContext)
