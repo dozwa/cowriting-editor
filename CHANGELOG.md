@@ -219,6 +219,8 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### For those who build it
 
+- **`README-DEV.md`** says how to fetch the newest dev build from its CI run and install it on
+  macOS, Windows and Linux.
 - **A dev app and an alpha.** What is built by default is "CoWriting Editor Dev", version
   `0.1.1-dev`: it installs beside a released CoWriting Editor and has its own settings and keys.
   An alpha, `0.1.1-alpha`, keeps the name CoWriting Editor. The

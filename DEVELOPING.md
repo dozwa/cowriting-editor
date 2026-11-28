@@ -41,6 +41,8 @@ gh run download <run id>                # fetch them; they are named cowriting-e
 alpha's version. The installers stay on the run for 90 days and are seen only by those with
 access to the repository.
 
+Fetching and installing such a build, for whoever is to try it, is in `README-DEV.md`.
+
 ## From `dev` to `main`: making an alpha
 
 Only from a state that was built as the dev app and tried.
