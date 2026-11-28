@@ -10,6 +10,9 @@ app. The installers stay on their run for 90 days.
 
 ## Fetch the newest dev build
 
+These commands only fetch the installer into a folder; nothing is installed until the step
+below is done.
+
 It needs the [GitHub CLI](https://cli.github.com), signed in (`gh auth login`).
 
 ```
@@ -31,9 +34,12 @@ that was started by hand has the three installers at its foot (signed in to GitH
 
 ## Install it
 
-- **macOS:** open the `.dmg` and drag the app into Applications. It is unsigned: at the first
-  start right-click the app and choose Open, or allow it under System Settings → Privacy &
-  Security ("Open Anyway").
+- **macOS:** the installer is in the folder you ran the command in, at
+  `cowriting-editor-dev/cowriting-editor-dev-<commit>-macos-latest/dmg/`. Open it
+  (`open cowriting-editor-dev/*/dmg/*.dmg`) and drag "CoWriting Editor Dev" into Applications.
+  It is unsigned: at the first start right-click the app and choose Open, or allow it under
+  System Settings → Privacy & Security ("Open Anyway"). The build is for Macs with Apple
+  silicon; it does not start on a Mac with an Intel processor.
 - **Windows:** run the `.exe`. SmartScreen warns of an unknown publisher: "More info", then
   "Run anyway".
 - **Linux:** `sudo apt install ./<file>.deb`, or make the `.AppImage` executable
