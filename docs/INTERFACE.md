@@ -76,7 +76,6 @@ when its issue is done; a newly found departure is added with its issue.
 
 | Place | Departure | Issue |
 |---|---|---|
-| Export | Success is a paragraph inside the form, not a message | #47 |
 | Check of references | A greyed button is the only sign of work; no count, no stop | #50 |
 | Live review | Classifying is behind a link, unlike under an expert's review | #51 |
 | Tab "Experts" | The linked files are a growing list inline; they need a dialog | #52 |

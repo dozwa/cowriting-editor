@@ -929,10 +929,21 @@ test('the author exports the document as it is in the editor, and is told which 
   const status = await screen.findByRole('status')
   expect(status.textContent).toContain('/work/thesis.docx')
   expect(status.textContent).toContain('Not found anywhere, and left as they are in the text: @ghost1999.')
+  // the outcome is a message of its own, named after what was done, and not a paragraph in the form
+  const message = within(screen.getByRole('dialog', { name: 'Exported' }))
+  expect(message.getByText('thesis.docx')).toBeTruthy()
   // the file just written can be opened and found from here
-  await user.click(within(status).getByRole('button', { name: 'Open' }))
-  await user.click(within(status).getByRole('button', { name: 'Show in its folder' }))
+  await user.click(message.getByRole('button', { name: 'Open' }))
+  await user.click(message.getByRole('button', { name: 'Show in its folder' }))
   expect(calls.picked).toEqual(['open:/work/thesis.docx', 'folder:/work/thesis.docx'])
+  // back to the form for another export, or closed: then the export is closed with it
+  await user.click(message.getByRole('button', { name: 'Export once more…' }))
+  expect(screen.queryByRole('dialog', { name: 'Exported' })).toBeNull()
+  expect(screen.getByRole('dialog', { name: 'Export the document' })).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Export' }))
+  await user.click(within(await screen.findByRole('dialog', { name: 'Exported' })).getByRole('button', { name: 'Close' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  calls.exports.length = 1
   expect(calls.exports.length).toBe(1)
   const [format, target, exportedText] = calls.exports[0]!
   expect([format, target]).toEqual(['docx', '/work/thesis.docx'])
@@ -2390,7 +2401,7 @@ test('a file of a project can be exported and disclosed alone or with the whole 
   await user.click(screen.getByRole('button', { name: 'Export' }))
   await waitFor(() => expect(calls.exports.at(-1)?.slice(0, 2)).toEqual(['docx', '/work/thesis.docx']))
   expect(calls.pdf.at(-1)?.wholeProject ?? false).toBe(false)
-  await user.click(screen.getByRole('button', { name: 'Close' }))
+  await user.click(within(screen.getByRole('dialog', { name: 'Exported' })).getByRole('button', { name: 'Close' }))
 
   // this file was never put to the AI; another file of the project may have been
   await user.click(screen.getByRole('button', { name: 'Disclosure…' }))

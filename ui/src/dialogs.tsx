@@ -1,10 +1,18 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import type { Api, UpdateFound, SettingsView, ExportOptions, Exported, DocumentExport, ExportTools, FileFormat, KeptLayout, PageNumbers, PdfChoice, PdfLayout, WholeExport } from './api'
 import { language, m } from './i18n'
 import type { Preferences } from './preferences'
 import { More } from './more'
+import { Dialog, Done } from './parts'
+
+export { Dialog }
+
+/** The last part of a path: the file's own name. */
+const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path
+
+/** "Show in Finder", in the word of the system the editor runs on. */
+export const showInFolder = () => (/Mac/i.test(navigator.platform) ? m.dialogs.showInFinder : /Win/i.test(navigator.platform) ? m.dialogs.showInExplorer : m.dialogs.showInFolder)
 
 /** A chosen picture lies outside the document's folder: copy it beside the document, or name it where it is. */
 export function PictureDialog({ name, linkedAs, folder, onCopy, onLink, onClose }: { name: string; linkedAs: string; /** The project's folder for copies. */ folder: string; onCopy(into: string): void; onLink(): void; onClose(): void }) {
@@ -48,38 +56,6 @@ export function MovePicturesDialog({ inside, outside, onCopy, onLeave, onClose }
   )
 }
 
-/** `mayClose` is asked when Escape is pressed; saying no keeps the dialog open. */
-export function Dialog({ title, onClose, mayClose, children }: { title: string; onClose(): void; mayClose?: () => boolean; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    // jsdom has no showModal; the dialog is then simply shown
-    if (ref.current !== null && !ref.current.open) ref.current.showModal?.()
-    // opening puts the focus on the first control; in a dialog longer than the window that may be
-    // at its end, so there the title takes the focus and the dialog is read from the top
-    const dialog = ref.current
-    if (dialog !== null && dialog.scrollHeight > dialog.clientHeight) {
-      dialog.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
-      dialog.scrollTop = 0
-    }
-  }, [])
-  // Escape closes, unless the dialog says no. The key is handled here as well as by the web view's own
-  // dialog, so that it does not depend on the web view; both ways end here, and one press counts once.
-  const pressed = useRef(0)
-  const escape = (e: { preventDefault(): void; timeStamp: number }) => {
-    e.preventDefault()
-    if (e.timeStamp - pressed.current < 100) return
-    pressed.current = e.timeStamp
-    if (mayClose === undefined || mayClose()) onClose()
-  }
-  // drawn at the window's own level: a dialog opened from the side panel is not styled or sized as a part of it
-  return createPortal(
-    <dialog ref={ref} open={typeof HTMLDialogElement.prototype.showModal !== 'function' ? true : undefined} onClose={onClose} onCancel={escape} onKeyDown={e => e.key === 'Escape' && !e.defaultPrevented && escape(e)} aria-label={title}>
-      <h2 tabIndex={-1}>{title}</h2>
-      {children}
-    </dialog>,
-    document.body,
-  )
-}
 
 export function DisclosureDialog({ api, language, open, hasOutside, project, onClose }: { api: Api; language: 'en' | 'de'; open: number; hasOutside: boolean; /** The project this document is a file of. */ project?: { name: string; files: number } | null; onClose(): void }) {
   const [options, setOptions] = useState<ExportOptions>({ language, format: 'md', withPrompts: false, withAnswers: false, withOutside: false })
@@ -160,7 +136,7 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, onC
             ))}
           </ul>
           <div className="row written">
-            <button onClick={() => void api.showWritten(exported.paths[0]!, 'folder').catch(e => setError(String(e)))}>{t.showInFolder}</button>
+            <button onClick={() => void api.showWritten(exported.paths[0]!, 'folder').catch(e => setError(String(e)))}>{showInFolder()}</button>
             <button onClick={() => void copy()}>{t.copyText}</button>
             {isCopied && <span className="muted" role="status">{t.copied}</span>}
           </div>
@@ -547,18 +523,26 @@ export function ExportDialog({ api, getText, onClose }: { api: Api; getText(): s
       {cannot !== '' && <p className="hint">{cannot}</p>}
       {error !== '' && <p className="error" role="alert">{error}</p>}
       {made !== null && (
-        <div role="status">
-          <p>{t.exportedTo(<code>{made.path}</code>)}</p>
-          <div className="row written">
-            <button onClick={() => void api.showWritten(made.path, 'open').catch(e => setError(String(e)))}>{t.openFile}</button>
-            <button onClick={() => void api.showWritten(made.path, 'folder').catch(e => setError(String(e)))}>{t.showInFolder}</button>
-          </div>
+        <Done
+          title={t.exported}
+          onClose={onClose}
+          actions={
+            <>
+              <button className="link back" onClick={() => setMade(null)}>{t.exportAgain}</button>
+              <button onClick={() => void api.showWritten(made.path, 'open').catch(e => setError(String(e)))}>{t.openFile}</button>
+              <button onClick={() => void api.showWritten(made.path, 'folder').catch(e => setError(String(e)))}>{showInFolder()}</button>
+            </>
+          }
+        >
+          <p className="done-file">{fileName(made.path)}</p>
+          <p className="muted">{t.exportedTo(<code>{made.path}</code>)}</p>
           {made.missingFonts.length > 0 && <p className="hint">{t.fontsNotHere(made.missingFonts.map(font => `“${font}”`).join(', '))}</p>}
           <p className="muted">
             {made.cited === 0 ? t.citedNothing : t.citedSummary(made.cited, made.fromZotero)}
             {made.missing.length > 0 && ` ${t.notFound(made.missing.map(key => `@${key}`).join(', '))}`}
           </p>
-        </div>
+          {error !== '' && <p className="error" role="alert">{error}</p>}
+        </Done>
       )}
       {previewed !== null && (
         <div role="status">

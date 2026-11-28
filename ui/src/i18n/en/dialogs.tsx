@@ -42,6 +42,8 @@ export const dialogs = {
   withOutside: 'Also write the appendix of AI use outside the editor, with the chats you kept',
   writtenTo: 'Written to:',
   showInFolder: 'Show in its folder',
+  showInFinder: 'Show in Finder',
+  showInExplorer: 'Show in Explorer',
   openFile: 'Open',
   copyText: 'Copy the text',
   copied: 'Copied.',
@@ -111,6 +113,9 @@ export const dialogs = {
   noPdfEngine: 'A PDF needs a program that typesets it (Typst, or a LaTeX such as TeX Live, MacTeX or MiKTeX), and none was found. Word export works without.',
   previewButton: 'Preview',
   previewShown: 'The preview is open in your system’s program for such files. It is a temporary file: nothing was written beside your document.',
+  /** The title of the message after an export: the word of the button that did it. */
+  exported: 'Exported',
+  exportAgain: 'Export once more…',
   exportedTo: (path: ReactNode) => <>Written to {path}.</>,
   citedNothing: 'The document cites nothing.',
   citedSummary: (cited: number, fromZotero: number) => `${cited} cited, ${fromZotero} of them from Zotero.`,

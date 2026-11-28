@@ -11,4 +11,8 @@ export const shared = {
   /** The button that opens and closes the rest of an explanation. */
   more: 'More',
   less: 'Less',
+  close: 'Close',
+  /** A sign of work: how far it is, and the way to end it. */
+  doneOf: (done: number, total: number) => `${done} of ${total}`,
+  stop: 'Stop',
 }

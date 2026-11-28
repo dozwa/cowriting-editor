@@ -201,6 +201,10 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- **A successful export is answered by a message of its own**, "Exported", with the name of the
+  file, where it was written, and the next steps: open it, show it in Finder (Explorer, its
+  folder), export once more, or close. Before, the outcome was a paragraph in the middle of the
+  form and easy to take for a failure.
 - **Less explaining text.** Twenty-four explanations in the settings, the side panel and the
   dialogs are cut down to one line, and the rest is behind "More" beside it, which opens it in
   place and closes it again ("Less"); it is a button, so it works with the keyboard. What is
@@ -219,6 +223,9 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### For those who build it
 
+- **`ui/src/parts.tsx`** holds the forms of `docs/INTERFACE.md` as components: the dialog (moved
+  there), `Done` for the message after something that worked, `Working` for the sign of work with
+  its count and its stop.
 - **`docs/INTERFACE.md`** is the rule for the window: when a thing is inline, a dialog, a small
   panel, a message, an explanation, behind "More" or a tooltip, and how each behaves. It lists
   where the window departs from it today. `DEVELOPING.md` makes it the check for a change to the

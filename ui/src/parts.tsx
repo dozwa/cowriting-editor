@@ -1,0 +1,80 @@
+import { type ReactNode, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
+import { m } from './i18n'
+
+/*
+ * The forms a thing in the window takes, each built once (docs/INTERFACE.md): the dialog for a task
+ * with a beginning and an end, the message for the outcome of something the author started, the sign
+ * of work for whatever takes longer than a second. `More` (more.tsx) is the second level of an
+ * explanation. A place in the window uses these and builds no form of its own.
+ */
+
+/** `mayClose` is asked when Escape is pressed; saying no keeps the dialog open. */
+export function Dialog({ title, onClose, mayClose, className, children }: { title: string; onClose(): void; mayClose?: () => boolean; className?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    // jsdom has no showModal; the dialog is then simply shown
+    if (ref.current !== null && !ref.current.open) ref.current.showModal?.()
+    // opening puts the focus on the first control; in a dialog longer than the window that may be
+    // at its end, so there the title takes the focus and the dialog is read from the top
+    const dialog = ref.current
+    if (dialog !== null && dialog.scrollHeight > dialog.clientHeight) {
+      dialog.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
+      dialog.scrollTop = 0
+    }
+  }, [])
+  // Escape closes, unless the dialog says no. The key is handled here as well as by the web view's own
+  // dialog, so that it does not depend on the web view; both ways end here, and one press counts once.
+  const pressed = useRef(0)
+  const escape = (e: { preventDefault(): void; timeStamp: number }) => {
+    e.preventDefault()
+    if (e.timeStamp - pressed.current < 100) return
+    pressed.current = e.timeStamp
+    if (mayClose === undefined || mayClose()) onClose()
+  }
+  // drawn at the window's own level: a dialog opened from the side panel is not styled or sized as a part of it
+  return createPortal(
+    <dialog ref={ref} className={className} open={typeof HTMLDialogElement.prototype.showModal !== 'function' ? true : undefined} onClose={onClose} onCancel={escape} onKeyDown={e => e.key === 'Escape' && !e.defaultPrevented && escape(e)} aria-label={title}>
+      <h2 tabIndex={-1}>{title}</h2>
+      {children}
+    </dialog>,
+    document.body,
+  )
+}
+
+/**
+ * The message for something that worked and has a next step: it stays until it is closed, says in its
+ * title what was done, in the words of the button that did it, and offers the next step as buttons.
+ * An error is never shown this way: it stays where it happened, marked as an error.
+ */
+export function Done({ title, actions, onClose, children }: { title: string; /** The next steps, as buttons; "Close" is added after them. */ actions?: ReactNode; onClose(): void; children: ReactNode }) {
+  return (
+    <Dialog title={title} onClose={onClose} className="done">
+      <svg className="done-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5.2 5.2L20 6.5" /></svg>
+      <div role="status">{children}</div>
+      <div className="actions">
+        {actions}
+        <button className="primary" onClick={onClose}>{m.shared.close}</button>
+      </div>
+    </Dialog>
+  )
+}
+
+/**
+ * The sign that something is at work: a moving line, what is being done in words, how far it is where
+ * that can be counted, and a way to stop it where it may take long. A greyed button alone says
+ * "cannot be used", not "at work".
+ */
+export function Working({ children, done, total, onStop }: { children: ReactNode; done?: number; total?: number; onStop?: () => void }) {
+  const isCounted = done !== undefined && total !== undefined && total > 0
+  return (
+    <div className="working" role="status">
+      <span className="working-text">
+        {children}
+        {isCounted && <span className="working-count"> {m.shared.doneOf(done, total)}</span>}
+      </span>
+      {onStop !== undefined && <button className="link" onClick={onStop}>{m.shared.stop}</button>}
+      {isCounted ? <progress value={done} max={total} aria-label={m.shared.doneOf(done, total)} /> : <span className="working-line" aria-hidden="true" />}
+    </div>
+  )
+}

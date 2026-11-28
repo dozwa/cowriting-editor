@@ -406,6 +406,29 @@ dialog > .muted, dialog [role='status'] .muted { font-size: 13px; margin-top: 10
 dialog .hint { margin: 14px 0; padding: 10px 12px; max-width: none; background: var(--marker-wash); color: var(--marker); border-radius: var(--radius); font-size: 13px; }
 dialog .error { border: 0; border-radius: var(--radius); margin-top: 12px; }
 dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+/* the message for what worked and has a next step: a small dialog over whatever started it, with the proofreader's tick in the green of "done" */
+dialog.done { width: min(27rem, calc(92vw / var(--ui-zoom, 1))); padding: 24px 26px 20px; }
+dialog.done h2 { padding-left: 34px; margin-bottom: 14px; }
+dialog.done .done-mark { position: absolute; left: 24px; top: 25px; width: 26px; height: 26px; fill: none; stroke: var(--ok); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 26; animation: ticked 0.32s 0.08s ease-out backwards; }
+@keyframes ticked { from { stroke-dashoffset: 26; } }
+dialog.done .done-file { font-weight: 650; font-size: 15px; overflow-wrap: anywhere; }
+dialog.done [role='status'] .muted { margin-top: 6px; overflow-wrap: anywhere; }
+dialog.done .actions { align-items: center; flex-wrap: wrap; }
+dialog.done .actions .back { margin-right: auto; font-size: 13px; color: var(--soft); }
+
+/* the sign of work: what is being done in words, and a line of ink that keeps being drawn; with a count, the line is as long as the work is far */
+.working { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; align-items: baseline; font-size: 13px; }
+.working-count { color: var(--soft); font-variant-numeric: tabular-nums; }
+.working-line, .working progress { grid-column: 1 / -1; display: block; width: 100%; height: 2px; border: 0; border-radius: 1px; background: var(--rule); overflow: hidden; appearance: none; -webkit-appearance: none; }
+.working-line::after { content: ''; display: block; width: 34%; height: 100%; background: var(--ink); border-radius: 1px; animation: drawn 1.3s ease-in-out infinite; }
+@keyframes drawn { from { transform: translateX(-100%); } to { transform: translateX(295%); } }
+.working progress::-webkit-progress-bar { background: var(--rule); }
+.working progress::-webkit-progress-value { background: var(--ink); transition: width 0.2s; }
+.working progress::-moz-progress-bar { background: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  dialog.done .done-mark { animation: none; }
+  .working-line::after { animation: none; width: 100%; opacity: 0.45; }
+}
 .choice { display: grid; gap: 6px; margin: 14px 0; }
 .choice.across { grid-auto-flow: column; grid-auto-columns: 1fr; }
 
