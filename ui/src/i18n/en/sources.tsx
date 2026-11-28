@@ -26,6 +26,8 @@ export const sources = {
   found: (from: 'zotero' | 'bibliography', n: number) => `${from === 'zotero' ? 'From your Zotero library' : 'From your bibliography files (Zotero is not running)'}: ${n} ${n === 1 ? 'hit' : 'hits'}.`,
   cite: 'Cite',
   citeTitle: 'Put [@key] into the document where the cursor is',
+  copyKey: 'Copy the citekey',
+  keyCopied: 'copied',
   noCitekey: 'no citekey',
   checkHeading: 'Check the references',
   checkNote: 'Sends the DOI, or title, first author and year of each reference to crossref.org; nothing of your text.',

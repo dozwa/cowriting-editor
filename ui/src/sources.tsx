@@ -34,6 +34,17 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
   /** Where the last check was stopped before its end. */
   const [stoppedAt, setStoppedAt] = useState<{ done: number; total: number } | null>(null)
   const isStopped = useRef(false)
+  /** The citekey just copied, for a moment. */
+  const [copied, setCopied] = useState<string | null>(null)
+  const copyKey = async (key: string) => {
+    try {
+      await navigator.clipboard.writeText(`@${key}`)
+      setCopied(key)
+      window.setTimeout(() => setCopied(now => (now === key ? null : now)), 1600)
+    } catch {
+      // a web view that keeps the clipboard to itself: the key can still be selected by hand, and only the key
+    }
+  }
   /** The references the document cites that a bibliography file holds: the ones a check is usually about. */
   const citedHere = view.files.length === 0 ? 0 : view.cited - view.missing.length
   const check = async (citedOnly: boolean) => {
@@ -107,12 +118,20 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
             <p className="muted">{t.found(found.from, found.hits.length)}</p>
             <ul className="refs">
               {found.hits.map((hit, i) => (
-                <li key={i}>
-                  <span>
-                    {hit.citekey !== null ? <><code>@{hit.citekey}</code> <button className="link" title={t.citeTitle} onClick={() => onCite(hit.citekey!)}>{t.cite}</button></> : <span className="muted">{t.noCitekey}</span>} {hit.authors} {hit.year !== '' && `(${hit.year})`}
-                  </span>
+                <li key={i} className="hit">
+                  {/* what one reads, and apart from it what one takes: the key by a click, the citation by the button */}
+                  <span className="hit-who">{hit.authors}{hit.year !== '' && ` (${hit.year})`}</span>
                   <span>{hit.title}</span>
                   {hit.doi !== '' && <span className="muted">doi:{hit.doi}</span>}
+                  {hit.citekey !== null ? (
+                    <span className="hit-take">
+                      <button className="key" title={t.copyKey} onClick={() => void copyKey(hit.citekey!)}><code>@{hit.citekey}</code></button>
+                      {copied === hit.citekey && <span className="muted" role="status">{t.keyCopied}</span>}
+                      <button title={t.citeTitle} onClick={() => onCite(hit.citekey!)}>{t.cite}</button>
+                    </span>
+                  ) : (
+                    <span className="muted">{t.noCitekey}</span>
+                  )}
                 </li>
               ))}
             </ul>

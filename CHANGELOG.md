@@ -201,6 +201,10 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- **A hit of the search for a reference is an entry, not a line of text**: authors, title and DOI
+  to read, and under them the citekey, copied by a click, and the button "Cite". Selecting in a
+  hit takes the key alone, so the word of the button and the authors no longer land in the
+  manuscript with it.
 - **The check of references shows that it runs, how far it is, and can be stopped**: a line that
   keeps being drawn, "112 of 378", and "Stop"; what was found appears as it comes and is kept when
   the check is stopped. The check on offer is now that of the references the document cites;

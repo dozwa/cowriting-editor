@@ -26,6 +26,8 @@ export const sources: typeof pattern = {
   found: (from, n) => `${from === 'zotero' ? 'Aus Ihrer Zotero-Bibliothek' : 'Aus Ihren Literaturdateien (Zotero läuft nicht)'}: ${n} Treffer.`,
   cite: 'Zitieren',
   citeTitle: 'Setzt [@schlüssel] an der Cursorposition ins Dokument',
+  copyKey: 'Zitierschlüssel kopieren',
+  keyCopied: 'kopiert',
   noCitekey: 'kein Zitierschlüssel',
   checkHeading: 'Literaturangaben prüfen',
   checkNote: 'Sendet von jeder Literaturangabe die DOI oder Titel, Erstautor und Jahr an crossref.org; nichts von Ihrem Text.',

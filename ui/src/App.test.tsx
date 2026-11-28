@@ -903,7 +903,10 @@ test('the author adds a bibliography, finds a reference and has the references c
   await user.type(screen.getByLabelText('Search your references'), 'walking{Enter}')
   expect(await screen.findByText(/Zotero is not running/)).toBeTruthy()
   expect(calls.searched).toEqual(['walking'])
-  expect(screen.getByText('@smith2020')).toBeTruthy()
+  // the key is a thing of its own: a click copies it, and nothing else of the hit comes along
+  await user.click(screen.getByRole('button', { name: '@smith2020' }))
+  expect(await navigator.clipboard.readText()).toBe('@smith2020')
+  expect(screen.getByText('copied')).toBeTruthy()
   // the key goes into the text where the cursor is, by the author's click
   await user.click(screen.getByRole('button', { name: 'Cite' }))
   expect((screen.getByLabelText('Document') as HTMLTextAreaElement).value).toContain('[@smith2020]')

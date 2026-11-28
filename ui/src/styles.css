@@ -384,6 +384,14 @@ dialog:has(.syntax) { width: min(44rem, calc(94vw / var(--ui-zoom, 1))); }
 .refs li { display: grid; gap: 2px; padding: 8px 0 2px; border-top: 1px solid var(--rule); }
 .refs li:first-child { border-top: 0; }
 .refs li.ok { color: inherit; font-size: inherit; }
+/* a hit of the search: who and what to read, and under it what to take. Only the key can be selected, so a copy never carries a button's word or the authors into the manuscript */
+.refs li.hit { user-select: none; -webkit-user-select: none; padding-bottom: 8px; }
+.refs .hit-who { font-weight: 650; }
+.refs .hit-take { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+.refs .hit-take .key { border: 0; padding: 2px 6px; background: var(--page); border-radius: 4px; min-width: 0; text-align: left; cursor: copy; }
+.refs .hit-take .key code { user-select: all; -webkit-user-select: all; }
+.refs .hit-take .key:hover { background: var(--rule); }
+.refs .hit-take > button:last-child { margin-left: auto; padding: 3px 12px; flex: none; }
 .refs .muted { font-size: 12.5px; }
 .refs .verdict { font-size: 12px; color: var(--soft); }
 .refs .verdict.ok { color: var(--ok); }
