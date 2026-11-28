@@ -38,6 +38,7 @@ export const app: typeof pattern = {
   detailLeftOut: 'Nicht gezählt: Front Matter, Code, Kommentare, Zitierschlüssel, die Zeichen von Markdown, die Adressen von Links und Bilder.',
   detailCopy: 'Zahlen kopieren',
   detailCopied: 'Kopiert.',
+  answeredQuestion: (question, answer) => `Gefragt: ${question}\nMeine Antwort: ${answer}`,
   export: 'Exportieren…',
   disclosure: 'Offenlegung…',
   nothingToDisclose: 'Noch nichts offenzulegen: Die KI wurde nicht gefragt',

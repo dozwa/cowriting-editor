@@ -277,6 +277,10 @@ dialog:has(.syntax) { width: min(44rem, calc(94vw / var(--ui-zoom, 1))); }
 /* hints ticked off as done: a box before each list item and table row */
 .answer li.tick { list-style: none; position: relative; }
 .answer li.tick > .hint-done { position: absolute; left: -19px; top: 0.3em; margin: 0; }
+/* a question of the AI is answered where it stands */
+.answer .answer-question { display: grid; gap: 5px; margin: 6px 0 8px; }
+.answer .answer-question textarea { font-size: 13px; resize: vertical; }
+.answer .answer-question small { font-size: 12px; }
 /* a main concern written as a paragraph with its number in bold is ticked off like an item of a list */
 .answer p.tick { position: relative; padding-left: 21px; }
 .answer p.tick > .hint-done { position: absolute; left: 0; top: 0.3em; margin: 0; }

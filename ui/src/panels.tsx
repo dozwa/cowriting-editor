@@ -70,7 +70,49 @@ function numberHints() {
 type Marks = { done: number[]; onChange(done: number[]): void }
 
 /** What the parts of an answer need to know while they are drawn: where a line mention jumps, and the ticks. */
-const AnswerContext = createContext<{ onJump(line: number): void; marks?: Marks }>({ onJump: () => {} })
+const AnswerContext = createContext<{ onJump(line: number): void; marks?: Marks; answering?: Answering }>({ onJump: () => {} })
+
+/** What an answer to one of the AI's questions is kept with: whose briefing it goes into, and the saving. */
+type Answering = { name: string; onAnswer(question: string, answer: string): Promise<boolean> }
+
+/**
+ * A question the AI asks the author. It is answered, not ticked off: the answer goes into what this expert is told
+ * about the document (its briefing), where the author sees and can change it, and holds from the next review on.
+ */
+function Question({ className, children }: { className: string; children: React.ReactNode }) {
+  const { answering } = useContext(AnswerContext)
+  const asked = useRef<HTMLSpanElement>(null)
+  const [answer, setAnswer] = useState<string | null>(null)
+  const [isKept, setKept] = useState(false)
+  if (answering === undefined) return <li className={className}>{children}</li>
+  return (
+    <li className={className}>
+      <span ref={asked}>{children}</span>{' '}
+      {answer === null && !isKept && <button className="link" onClick={() => setAnswer('')}>{m.panels.answerQuestion}</button>}
+      {isKept && <span className="muted" role="status">{m.panels.answerKept(answering.name)}</span>}
+      {answer !== null && (
+        <form
+          className="answer-question"
+          onSubmit={async e => {
+            e.preventDefault()
+            if (answer.trim() === '') return
+            if (await answering.onAnswer((asked.current?.textContent ?? '').trim(), answer.trim())) {
+              setAnswer(null)
+              setKept(true)
+            }
+          }}
+        >
+          <textarea aria-label={m.panels.yourAnswer} rows={2} autoFocus value={answer} onChange={e => setAnswer(e.target.value)} />
+          <small className="muted">{m.panels.answerGoesTo(answering.name)}</small>
+          <div className="row">
+            <button type="submit" disabled={answer.trim() === ''}>{m.panels.keepAnswer}</button>
+            <button type="button" className="link" onClick={() => setAnswer(null)}>{m.panels.cancelAnswer}</button>
+          </div>
+        </form>
+      )}
+    </li>
+  )
+}
 
 const hintOf = (props: object) => (props as { 'data-hint'?: number })['data-hint']
 
@@ -95,7 +137,7 @@ const ANSWER_PARTS: Components = {
   li({ children, className, ...props }) {
     const { marks } = useContext(AnswerContext)
     const hint = hintOf(props)
-    if ((props as { 'data-question'?: boolean })['data-question'] === true) return <li className={[className, 'question'].filter(Boolean).join(' ')}>{children}</li>
+    if ((props as { 'data-question'?: boolean })['data-question'] === true) return <Question className={[className, 'question'].filter(Boolean).join(' ')}>{children}</Question>
     if (marks === undefined || hint === undefined) return <li className={className}>{children}</li>
     return <li data-hint={hint} className={[className, 'tick', marks.done.includes(hint) ? 'done' : ''].filter(Boolean).join(' ')}><HintBox hint={hint} />{children}</li>
   },
@@ -120,7 +162,7 @@ const ANSWER_PLUGINS = [remarkGfm, numberHints]
  * An AI answer as markdown; mentions of a line jump there in the editor. Raw HTML in an answer is shown as text, never run.
  * With `marks`, every list item and table row has a box to tick it off as done: a help for going through a long answer.
  */
-function Answer({ text, onJump, marks }: { text: string; onJump(line: number): void; marks?: Marks }) {
+function Answer({ text, onJump, marks, answering }: { text: string; onJump(line: number): void; marks?: Marks; answering?: Answering }) {
   const body = useRef<HTMLDivElement>(null)
   const [total, setTotal] = useState(0)
   // the boxes are there once the answer is in the log; an answer still being written has none
@@ -128,7 +170,7 @@ function Answer({ text, onJump, marks }: { text: string; onJump(line: number): v
   useEffect(() => setTotal(body.current?.querySelectorAll('[data-hint]').length ?? 0), [text, hasBoxes])
   return (
     <div className="answer" ref={body}>
-      <AnswerContext.Provider value={{ onJump, marks }}>
+      <AnswerContext.Provider value={{ onJump, marks, answering }}>
         <Markdown remarkPlugins={ANSWER_PLUGINS} components={ANSWER_PARTS}>
           {linkLines(text)}
         </Markdown>
@@ -187,6 +229,8 @@ type AskProps = {
   /** The hints ticked off as done, by answer, and what a tick does. */
   marks: Record<string, number[]>
   onMark(id: string, done: number[]): void
+  /** Keeps the author's answer to a question of this expert ('' for the assistant) in the briefing; says whether it was kept. */
+  onAnswerQuestion(persona: string, question: string, answer: string): Promise<boolean>
   onJump(line: number): void
   onNew(): void
   /** Ends the answer that is coming in. */
@@ -207,7 +251,7 @@ export const ACTIONS: { id: string; label: string; hint: string; request: string
   { id: 'consistency', get label() { return m.panels.consistency }, get hint() { return m.panels.consistencyHint }, get request() { return m.panels.consistencyRequest } },
 ]
 
-export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, onAnnotate, marks, onMark, onJump, onNew, onStop, onSettings }: AskProps) {
+export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, onAnnotate, marks, onMark, onAnswerQuestion, onJump, onNew, onStop, onSettings }: AskProps) {
   const [text, setText] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const byId = new Map(turns.map(t => [t.id, t]))
@@ -260,7 +304,7 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, o
                 {message.role === 'author' ? m.panels.you : message.persona === '' ? m.panels.assistant : (expertOf(message.persona)?.name ?? message.who)} <span className="muted">{when(message.ts)}</span>
                 {isAnswer && turn?.isAiText && <span className="flag" title={m.panels.aiTextInAnswer}>{m.panels.aiText}</span>}
               </h3>
-              {isAnswer ? <Answer text={message.text} onJump={onJump} marks={turn === undefined ? undefined : { done: marks[message.id] ?? [], onChange: done => onMark(message.id, done) }} /> : <p className="said">{message.text}</p>}
+              {isAnswer ? <Answer text={message.text} onJump={onJump} marks={turn === undefined ? undefined : { done: marks[message.id] ?? [], onChange: done => onMark(message.id, done) }} answering={turn === undefined ? undefined : { name: message.persona === '' ? m.panels.everyExpert : (expertOf(message.persona)?.name ?? message.who), onAnswer: (question, answer) => onAnswerQuestion(message.persona, question, answer) }} /> : <p className="said">{message.text}</p>}
               {isAnswer && turn !== undefined && <Classify key={turn.id + turn.use} turn={turn} onAnnotate={onAnnotate} />}
             </article>
           )

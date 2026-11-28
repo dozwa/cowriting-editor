@@ -15,6 +15,10 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Added
 
+- **A question an expert asks the author can be answered where it stands.** The answer is kept in
+  what that expert is told about the document (its briefing under "Experts", where it can be
+  changed), and holds from the next review on; nothing is sent when it is given. A question of the
+  assistant goes into what all experts are told.
 - **A click on the count of words and characters shows it in detail**: characters with and without
   spaces, the selection beside the document while text is selected, the words of each section, how
   many pictures, tables, cited sources and footnotes the text has, and what is left out of the

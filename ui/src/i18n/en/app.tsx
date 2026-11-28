@@ -41,6 +41,8 @@ export const app = {
   detailLeftOut: 'Not counted: front matter, code, comments, citation keys, markdown’s marks, the addresses of links, and pictures.',
   detailCopy: 'Copy the figures',
   detailCopied: 'Copied.',
+  /** How an answered question stands in a briefing. */
+  answeredQuestion: (question: string, answer: string) => `Asked: ${question}\nMy answer: ${answer}`,
   export: 'Export…',
   disclosure: 'Disclosure…',
   nothingToDisclose: 'Nothing to disclose yet: the AI has not been asked',

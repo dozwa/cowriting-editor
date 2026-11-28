@@ -4,6 +4,13 @@ export const panels = {
   // hints of an answer, ticked off one by one
   hintDone: (n: number) => `Hint ${n} is done`,
   hintsDone: (done: number, total: number) => `${done} of ${total} ${total === 1 ? 'hint' : 'hints'} done.`,
+  answerQuestion: 'Answer',
+  yourAnswer: 'Your answer',
+  answerGoesTo: (name: string) => `Kept in what ${name} is told about this document, and holds from the next review on. Nothing is sent now; you can change it under Experts.`,
+  keepAnswer: 'Keep the answer',
+  cancelAnswer: 'Cancel',
+  answerKept: (name: string) => `Answered: kept in what ${name} is told.`,
+  everyExpert: 'every expert',
   markAll: 'Mark all',
   unmarkAll: 'Unmark all',
   // something the author or the AI said, quoted

@@ -510,6 +510,13 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }
 
+  /** An answer to a question an expert asked goes into what that expert is told about the document; the assistant's into what all are told. */
+  const answerQuestion = (persona: string, question: string, answer: string): Promise<boolean> => {
+    const before = (persona === '' ? party?.everyone : party?.experts.find(expert => expert.id === persona)?.brief) ?? ''
+    const added = m.app.answeredQuestion(question, answer)
+    return changeParty(() => api.setBrief(persona === '' ? 'everyone' : persona, before.trim() === '' ? added : `${before.trim()}\n\n${added}`))
+  }
+
   /** Ticks hints of an answer off as done. Shown at once; if it cannot be kept, the tick is taken back. */
   const mark = async (id: string, done: number[]) => {
     const before = marks
@@ -924,7 +931,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
             )}
           </nav>
           {tab === 'ask' ? (
-            <AskPanel thread={thread} live={live} turns={log.turns} isReady={settings?.isReady ?? true} notice={notice} party={shownParty} onAsk={ask} onAnnotate={annotate} marks={marks} onMark={(id, done) => void mark(id, done)} onJump={line => editor.current?.jumpToLine(line)} onNew={() => setThread([])} onStop={() => void api.stopAnswer().catch(fail)} onSettings={() => setDialog('settings')} />
+            <AskPanel thread={thread} live={live} turns={log.turns} isReady={settings?.isReady ?? true} notice={notice} party={shownParty} onAsk={ask} onAnnotate={annotate} marks={marks} onMark={(id, done) => void mark(id, done)} onAnswerQuestion={answerQuestion} onJump={line => editor.current?.jumpToLine(line)} onNew={() => setThread([])} onStop={() => void api.stopAnswer().catch(fail)} onSettings={() => setDialog('settings')} />
           ) : tab === 'experts' && shownParty !== null ? (
             <ExpertsPanel
               party={shownParty}

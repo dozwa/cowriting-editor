@@ -616,6 +616,15 @@ test('the main concerns of a review are ticked off like its other hints, and its
   expect(question.className).toContain('question')
   expect(question.querySelector('input')).toBeNull()
 
+  // answered where it stands: the answer is kept in what the one who asked is told about the document, and nothing is sent
+  await user.click(within(question).getByRole('button', { name: 'Answer' }))
+  expect(within(question).getByText(/Nothing is sent now/)).toBeTruthy()
+  await user.type(within(question).getByLabelText('Your answer'), 'Yes, an exercise.')
+  await user.click(within(question).getByRole('button', { name: 'Keep the answer' }))
+  await waitFor(() => expect(calls.party.at(-1)).toEqual(['brief', 'everyone', 'Asked: Is this an exercise?\nMy answer: Yes, an exercise.']))
+  expect(await within(question).findByRole('status')).toBeTruthy()
+  expect(calls.asked.length).toBe(1)
+
   await user.click(within(hints[2] as HTMLElement).getByRole('checkbox'))
   await waitFor(() => expect(calls.marks).toEqual({ t1: [2] }))
   expect(container.querySelector('.answer p.done')?.textContent).toContain('No contribution')

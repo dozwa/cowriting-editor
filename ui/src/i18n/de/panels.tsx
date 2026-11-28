@@ -4,6 +4,13 @@ import type { panels as pattern } from '../en/panels'
 export const panels: typeof pattern = {
   hintDone: (n: number) => `Hinweis ${n} ist erledigt`,
   hintsDone: (done: number, total: number) => `${done} von ${total} ${total === 1 ? 'Hinweis' : 'Hinweisen'} erledigt.`,
+  answerQuestion: 'Antworten',
+  yourAnswer: 'Ihre Antwort',
+  answerGoesTo: name => `Wird in dem festgehalten, was ${name} über dieses Dokument erfährt, und gilt ab dem nächsten Review. Jetzt wird nichts gesendet; ändern können Sie es unter Experten.`,
+  keepAnswer: 'Antwort festhalten',
+  cancelAnswer: 'Abbrechen',
+  answerKept: name => `Beantwortet: festgehalten in dem, was ${name} erfährt.`,
+  everyExpert: 'jeder Experte',
   markAll: 'Alle abhaken',
   unmarkAll: 'Alle Haken entfernen',
   quoted: text => `„${text}“`,
