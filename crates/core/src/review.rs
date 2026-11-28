@@ -211,26 +211,39 @@ pub async fn live_review(
     let ids: Vec<&str> = personas.iter().map(|p| p.id.as_str()).collect();
     let hints = parse_hints(&answer, &ids);
 
+    // One entry of the log for each hint: a hint is feedback of its own, and the author says of each what became of it.
+    // A review that found nothing is one entry all the same, since the text was sent.
     let asked = format!("Live review ({}) of {file} l.{}–{}", ids.join(", "), changed[0].start, changed[changed.len() - 1].end);
-    let logged = if hints.is_empty() { "(no hints)".to_string() } else { hints.iter().map(|h| format!("{} l.{}: {}", h.persona, h.line, h.hint)).collect::<Vec<_>>().join("\n") };
-    let mut who: Vec<String> = Vec::new();
-    for hint in &hints {
-        if !who.contains(&hint.persona) {
-            who.push(hint.persona.clone());
-        }
+    let mut fresh = Vec::new();
+    let mut ts = String::new();
+    if hints.is_empty() {
+        let call =
+            Call { origin: "watch", category: "feedback", asked: asked.clone(), model: answered_by.clone(), personas: Vec::new(), answer: "(no hints)".to_string(), document };
+        ts = log_call(workspace, backend, call)?.1;
     }
-    let category = hints.first().and_then(|h| party.by_id(&h.persona)).map_or("feedback", |p| p.category.as_str());
-    let (id, ts) = log_call(workspace, backend, Call { origin: "watch", category, asked, model: answered_by, personas: who, answer: logged, document })?;
-
-    let fresh = hints.iter().map(|h| LiveHint {
-        turn: id.clone(),
-        persona: h.persona.clone(),
-        who: party.by_id(&h.persona).map_or(h.persona.clone(), |p| p.name.clone()),
-        line: h.line,
-        text: h.hint.clone(),
-        ts: ts.clone(),
-    });
-    state.hints = fresh.chain(state.hints.drain(..)).take(KEEP_HINTS).collect();
+    for (i, hint) in hints.iter().enumerate() {
+        let known = party.by_id(&hint.persona);
+        let call = Call {
+            origin: "watch",
+            category: known.map_or("feedback", |p| p.category.as_str()),
+            asked: if hints.len() == 1 { asked.clone() } else { format!("{asked}, hint {} of {}", i + 1, hints.len()) },
+            model: answered_by.clone(),
+            personas: vec![hint.persona.clone()],
+            answer: format!("{} l.{}: {}", hint.persona, hint.line, hint.hint),
+            document,
+        };
+        let (id, at) = log_call(workspace, backend, call)?;
+        fresh.push(LiveHint {
+            turn: id,
+            persona: hint.persona.clone(),
+            who: known.map_or(hint.persona.clone(), |p| p.name.clone()),
+            line: hint.line,
+            text: hint.hint.clone(),
+            ts: at.clone(),
+        });
+        ts = at;
+    }
+    state.hints = fresh.into_iter().chain(state.hints.drain(..)).take(KEEP_HINTS).collect();
     Ok(LiveOutcome::Reviewed { hints: hints.len(), ts })
 }
 

@@ -182,8 +182,8 @@ tab) these are the only web pages the editor ever opens, and their addresses are
   the typeface of the interface and the size of its buttons and panels (small to larger; your text
   keeps its own size); spelling marks. You see a change while you choose it. Here you also choose
   which tabs the side panel shows: every tab but "Ask" can be taken out of the row. A hidden tab
-  loses nothing (the log is kept as before), its shortcut still opens it, and Live review is in
-  the row while it is on.
+  loses nothing (the log is kept as before), its shortcut still opens it. While Live review is
+  on, the status bar says so and leads to it.
 - **Files**: the folder "Open" and "New" start in, a folder for exports, saving by itself after a
   pause in typing, and opening the last document again at start.
 - **Language**: four choices that need not agree. The editor's own language (English or German, or
@@ -392,8 +392,9 @@ the choice under it (adopted, adapted, rejected, information only).
 
 **Live review** is off until you turn it on in the Live review tab. While it is on, the paragraphs you
 change are sent to the AI once you pause for 20 seconds, at most once a minute and 20 times an
-hour (the settings change these numbers), and the experts you chose leave short hints with line numbers. Each review is logged like
-any other AI input. What was in the document before you turned it on is not sent.
+hour (the settings change these numbers), and the experts you chose leave short hints with line numbers. Each hint is logged as
+an AI input of its own, and like any other it waits for you to say what you did with it; the disclosure
+names the hints you have not classified. What was in the document before you turned it on is not sent.
 
 **Plan** is your plan: a goal, targets, sections and the points the text must make. You fill it in
 in a dialog with a field for each of these; it is kept as plain text (`scope.md` in the project's

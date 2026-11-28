@@ -340,7 +340,13 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
         // a turn that only launched a reviewer and the report it brought are one request
         let requests = items.iter().filter(|t| !t.is_launch).count().max(1);
         let counted = |uses: Vec<(&str, usize)>| uses.iter().map(|(u, n)| format!("{}: {n}", use_label(lang, u))).collect::<Vec<_>>().join(", ");
-        let use_ = if items.iter().all(|t| t.is_auto) {
+        // In the editor a hint of the live review is feedback like any other: what the author has not classified is
+        // open, and what they did with the rest is said. (A review that found nothing has nothing to classify.)
+        let is_live = |t: &Turn| t.prompt.origin.as_deref() == Some("watch") && t.response.answer.trim() != "(no hints)";
+        let use_ = if profile == Profile::Editor && items.iter().any(|t| is_live(t)) {
+            let uses = most_common(items.iter().filter(|t| is_live(t)).map(|t| t.annotation.map_or("open", |a| a.use_.as_str())));
+            counted(uses)
+        } else if items.iter().all(|t| t.is_auto) {
             let noted = most_common(items.iter().filter_map(|t| t.annotation).map(|a| a.use_.as_str()));
             format!("{}{}", use_label(lang, "auto"), if noted.is_empty() { String::new() } else { format!("; {}", counted(noted)) })
         } else {

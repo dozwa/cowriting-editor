@@ -97,12 +97,21 @@ async fn only_what_the_author_changed_is_sent_and_the_review_is_logged_with_its_
     let hints = &state.hints;
     assert_eq!(hints.iter().map(|h| (h.who.as_str(), h.line)).collect::<Vec<_>>(), [("Grammar Guy", 5), ("The Architect", 5)]);
     let entries = workspace.log.read().unwrap();
-    let [LogEntry::Prompt(prompt), LogEntry::Response(response)] = entries.as_slice() else { panic!("a prompt and a response, got {entries:?}") };
-    assert_eq!((prompt.origin.as_deref(), prompt.category.as_str(), prompt.text.as_str()), (Some("watch"), "language", "Live review (grammar-guy, architect) of thesis.md l.5–5"));
-    assert_eq!(response.personas, ["grammar-guy", "architect"]);
-    assert_eq!(response.answer, "grammar-guy l.5: 'recieved' is misspelled: received\narchitect l.5: Two claims in one sentence: which one is this paragraph about?");
+    // one entry of the log for each hint, so that each can be classified on its own
+    let [LogEntry::Prompt(prompt), LogEntry::Response(response), LogEntry::Prompt(second), LogEntry::Response(other)] = entries.as_slice() else {
+        panic!("two prompts, each with its response, got {entries:?}")
+    };
+    assert_eq!(
+        (prompt.origin.as_deref(), prompt.category.as_str(), prompt.text.as_str()),
+        (Some("watch"), "language", "Live review (grammar-guy, architect) of thesis.md l.5–5, hint 1 of 2")
+    );
+    assert_eq!((second.origin.as_deref(), second.text.as_str()), (Some("watch"), "Live review (grammar-guy, architect) of thesis.md l.5–5, hint 2 of 2"));
+    assert_eq!((response.personas.as_slice(), other.personas.as_slice()), (["grammar-guy".to_string()].as_slice(), ["architect".to_string()].as_slice()));
+    assert_eq!(response.answer, "grammar-guy l.5: 'recieved' is misspelled: received");
+    assert_eq!(other.answer, "architect l.5: Two claims in one sentence: which one is this paragraph about?");
     assert_eq!((response.backend.as_deref(), response.model.as_deref()), (Some("fake"), Some("m")));
-    assert!(hints.iter().all(|h| h.turn == prompt.id));
+    assert_eq!(hints.iter().map(|h| h.turn.as_str()).collect::<Vec<_>>(), [prompt.id.as_str(), second.id.as_str()]);
+    assert_ne!(prompt.id, second.id);
     // the document as it was sent is kept, and the document itself is as the author left it
     assert_eq!(host.read(&format!("{SIDECAR}/snapshots/{}.md", prompt.id)).unwrap(), written);
     assert_eq!(host.read(DOCUMENT).unwrap(), TEXT);

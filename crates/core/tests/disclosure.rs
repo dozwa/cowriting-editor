@@ -155,3 +155,38 @@ fn rows_that_went_through_different_providers_each_name_their_own() {
         "{rows:?}"
     );
 }
+
+#[test]
+fn a_hint_of_the_live_review_is_open_in_the_editors_register_until_the_author_classifies_it() {
+    let prompt = |id: &str| {
+        format!(
+            r#"{{"type": "prompt", "id": "{id}", "ts": "2026-11-23T10:00:00.000Z", "session": "s", "paper": "thesis.md", "category": "language", "origin": "watch", "text": "Live review (grammar-guy) of thesis.md l.5–5"}}"#
+        )
+    };
+    let response = |id: &str, answer: &str| {
+        format!(
+            r#"{{"type": "response", "ref": "{id}", "ts": "2026-11-23T10:00:01.000Z", "model": "m", "editor": "0.2.0", "provider": "Anthropic", "personas": ["grammar-guy"], "answer": "{answer}"}}"#
+        )
+    };
+    let log = [
+        prompt("w1"),
+        response("w1", "grammar-guy l.5: a comma is missing"),
+        prompt("w2"),
+        response("w2", "grammar-guy l.7: two claims"),
+        prompt("w3"),
+        response("w3", "(no hints)"),
+    ]
+    .join("\n");
+    let row = |log: &str, profile: Profile| {
+        let text = disclosure(&parse_log(log), "thesis.md", Lang::En, DocFormat::Md, profile);
+        text.lines().find(|line| line.contains("Live review")).unwrap_or_else(|| panic!("{text}")).to_string()
+    };
+    assert_eq!(parse_log(&log).len(), 6);
+    // two hints wait for the author; the review that found nothing has nothing to classify
+    assert!(row(&log, Profile::Editor).contains("not annotated: 2"), "{}", row(&log, Profile::Editor));
+    let noted = format!("{log}\n{}", r#"{"type": "annotation", "ref": "w1", "ts": "2026-11-23T10:05:00.000Z", "use": "adopted"}"#);
+    let after = row(&noted, Profile::Editor);
+    assert!(after.contains("adopted: 1") && after.contains("not annotated: 1"), "{after}");
+    // the plugin's register is as it was: such entries need no classification there
+    assert!(row(&log, Profile::Plugin).contains("hints only, no classification required"), "{}", row(&log, Profile::Plugin));
+}

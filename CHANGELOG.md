@@ -225,6 +225,11 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- **Each hint of a live review is an entry of the log of its own**, so each is classified on its
+  own: used, changed, not used, or only information. The disclosure of the editor names the hints
+  not yet classified ("not annotated") and what was done with the others; before, it said of all
+  of them "hints only, no classification required". One review with three hints now counts as
+  three AI inputs. Reviews logged before stay one entry each.
 - An export that is being written and a check of the plan’s points that is running show the sign
   of work, a line that keeps being drawn, where a button used to change its word and turn grey.
 - The plan’s points are called "Kernaussagen" throughout the German interface, as the plan itself
