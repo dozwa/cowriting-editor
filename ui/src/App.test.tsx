@@ -997,7 +997,9 @@ test('a running check of the references shows how far it is and can be stopped, 
   const sign = await screen.findByText('Checking against Crossref…')
   expect(sign.closest('[role="status"]')?.textContent).toContain('0 of 3')
   expect(screen.queryByRole('button', { name: 'Check all 3' })).toBeNull()
-  expect(screen.getByRole('progressbar').getAttribute('value')).toBe('0')
+  // nothing is done yet: the line keeps moving, and no bar stands at nothing
+  expect(document.querySelector('.working .working-line')).toBeTruthy()
+  expect(screen.queryByRole('progressbar')).toBeNull()
 
   // stopped between two steps: the step under way ends and what it found is kept, the rest is not asked for
   await user.click(screen.getByRole('button', { name: 'Stop' }))

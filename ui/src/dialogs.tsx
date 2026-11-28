@@ -528,7 +528,6 @@ export function ExportDialog({ api, getText, onClose }: { api: Api; getText(): s
           onClose={onClose}
           actions={
             <>
-              <button className="link back" onClick={() => setMade(null)}>{t.exportAgain}</button>
               <button onClick={() => void api.showWritten(made.path, 'open').catch(e => setError(String(e)))}>{t.openFile}</button>
               <button onClick={() => void api.showWritten(made.path, 'folder').catch(e => setError(String(e)))}>{showInFolder()}</button>
             </>
@@ -541,6 +540,7 @@ export function ExportDialog({ api, getText, onClose }: { api: Api; getText(): s
             {made.cited === 0 ? t.citedNothing : t.citedSummary(made.cited, made.fromZotero)}
             {made.missing.length > 0 && ` ${t.notFound(made.missing.map(key => `@${key}`).join(', '))}`}
           </p>
+          <button className="link again" onClick={() => setMade(null)}>{t.exportAgain}</button>
           {error !== '' && <p className="error" role="alert">{error}</p>}
         </Done>
       )}

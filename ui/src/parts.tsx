@@ -74,7 +74,8 @@ export function Working({ children, done, total, onStop }: { children: ReactNode
         {isCounted && <span className="working-count"> {m.shared.doneOf(done, total)}</span>}
       </span>
       {onStop !== undefined && <button className="link" onClick={onStop}>{m.shared.stop}</button>}
-      {isCounted ? <progress value={done} max={total} aria-label={m.shared.doneOf(done, total)} /> : <span className="working-line" aria-hidden="true" />}
+      {/* until the first of it is done the line keeps moving: a bar that stands at nothing would say "stuck" */}
+      {isCounted && done > 0 ? <progress value={done} max={total} aria-label={m.shared.doneOf(done, total)} /> : <span className="working-line" aria-hidden="true" />}
     </div>
   )
 }

@@ -29,7 +29,7 @@ export const plan: typeof pattern = {
   sectionWords: (words, target) => (target !== undefined ? `${words} von ${target} Wörtern` : `${words} ${words === 1 ? 'Wort' : 'Wörter'}`),
   noHeadingYet: 'noch keine Überschrift mit diesem Namen',
   markers: n => `${n} ${n === 1 ? 'Markierung' : 'Markierungen'}`,
-  points: 'Punkte',
+  points: 'Kernaussagen',
   tickedByYou: '✓ von Ihnen abgehakt',
   notChecked: '· nicht geprüft',
   covered: '✓ abgedeckt',
@@ -37,7 +37,7 @@ export const plan: typeof pattern = {
   missing: '○ fehlt',
   lastChecked: time => `Zuletzt geprüft: ${time}. Eine Prüfung ist die Lesart der KI, kein Urteil.`,
 
-  planExplained: 'Ihr Plan als einfacher Text: ein Ziel, Zielwerte, Abschnitte und die Punkte, die der Text machen muss. Er gehört Ihnen; die KI kann ihn nicht ändern.',
+  planExplained: 'Ihr Plan als einfacher Text: ein Ziel, Zielwerte, Abschnitte und die Kernaussagen, die der Text treffen muss. Er gehört Ihnen; die KI kann ihn nicht ändern.',
   yourPlan: 'Ihr Plan',
   howTo: [
     ['Ziel', <>Ein oder zwei Sätze: Was soll die Leserin am Ende wissen?</>],
@@ -81,11 +81,11 @@ export const plan: typeof pattern = {
   onlyAsText: 'Dieser Plan sagt mehr, als die Felder fassen (einen Kommentar, eine eigene Überschrift oder eine Zeile außerhalb der vier Teile). Deshalb wird er hier als Text bearbeitet, und nichts davon geht verloren.',
   savePlan: 'Plan speichern',
   cancel: 'Abbrechen',
-  noPlanYet: 'Noch kein Plan. Legen Sie fest, was der Text erreichen soll (Wörter, Abschnitte, die Punkte, die er machen muss), und sehen Sie beim Schreiben, wie weit Sie sind.',
+  noPlanYet: 'Noch kein Plan. Legen Sie fest, was der Text erreichen soll (Wörter, Abschnitte, die Kernaussagen, die er treffen muss), und sehen Sie beim Schreiben, wie weit Sie sind.',
   makePlan: 'Plan anlegen',
   editPlan: 'Plan bearbeiten',
-  noPointsYet: 'Ihr Plan enthält noch keine Punkte',
+  noPointsYet: 'Ihr Plan enthält noch keine Kernaussagen',
   checking: 'Prüft…',
-  checkPoints: 'Punkte prüfen',
-  checkExplained: 'Die Prüfung sendet die Punkte Ihres Plans und das Dokument an die KI und fragt, welche Punkte der Text macht. Sie wird protokolliert.',
+  checkPoints: 'Kernaussagen prüfen',
+  checkExplained: 'Die Prüfung sendet die Kernaussagen Ihres Plans und das Dokument an die KI und fragt, welche davon der Text trifft. Sie wird protokolliert.',
 }

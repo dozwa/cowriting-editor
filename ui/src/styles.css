@@ -374,9 +374,9 @@ dialog:has(.syntax) { width: min(44rem, calc(94vw / var(--ui-zoom, 1))); }
 dialog.plan-dialog { width: min(46rem, calc(94vw / var(--ui-zoom, 1))); }
 dialog.plan-dialog fieldset.choices { display: grid; gap: 8px; margin-top: 18px; }
 dialog.plan-dialog fieldset.choices > button { justify-self: start; }
-dialog.plan-dialog .targets .row { align-items: end; flex-wrap: nowrap; gap: 10px; }
+dialog.plan-dialog .targets .row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: end; }
 dialog.plan-dialog .targets .row label { margin: 0; min-width: 0; }
-dialog.plan-dialog .targets .row label:last-child { flex: 1.6; }
+dialog.plan-dialog .targets .row label:last-child { grid-column: 1 / span 2; }
 dialog.plan-dialog .plan-row { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem 9rem auto; gap: 6px 8px; align-items: center; }
 dialog.plan-dialog .plan-row.point { grid-template-columns: minmax(0, 1fr) auto auto auto; }
 dialog.plan-dialog .plan-row.point select { width: 10rem; }
@@ -393,7 +393,7 @@ dialog.plan-dialog textarea[spellcheck='false'] { font: 12.5px/1.6 var(--mono); 
 dialog.plan-dialog .actions { align-items: center; }
 dialog.plan-dialog .actions .back { margin-right: auto; font-size: 13px; color: var(--soft); }
 @media (max-width: 620px) {
-  dialog.plan-dialog .targets .row { flex-wrap: wrap; }
+  dialog.plan-dialog .targets .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   dialog.plan-dialog .plan-row, dialog.plan-dialog .plan-row.point { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 .scope.editing { display: grid; gap: 10px; padding: 14px 16px; align-content: start; }
@@ -445,14 +445,13 @@ dialog .hint { margin: 14px 0; padding: 10px 12px; max-width: none; background: 
 dialog .error { border: 0; border-radius: var(--radius); margin-top: 12px; }
 dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 /* the message for what worked and has a next step: a small dialog over whatever started it, with the proofreader's tick in the green of "done" */
-dialog.done { width: min(27rem, calc(92vw / var(--ui-zoom, 1))); padding: 24px 26px 20px; }
+dialog.done { width: min(30rem, calc(92vw / var(--ui-zoom, 1))); }
 dialog.done h2 { padding-left: 34px; margin-bottom: 14px; }
-dialog.done .done-mark { position: absolute; left: 24px; top: 25px; width: 26px; height: 26px; fill: none; stroke: var(--ok); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 26; animation: ticked 0.32s 0.08s ease-out backwards; }
+dialog.done .done-mark { position: absolute; left: 26px; top: 27px; width: 26px; height: 26px; fill: none; stroke: var(--ok); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 26; animation: ticked 0.32s 0.08s ease-out backwards; }
 @keyframes ticked { from { stroke-dashoffset: 26; } }
 dialog.done .done-file { font-weight: 650; font-size: 15px; overflow-wrap: anywhere; }
 dialog.done [role='status'] .muted { margin-top: 6px; overflow-wrap: anywhere; }
-dialog.done .actions { align-items: center; flex-wrap: wrap; }
-dialog.done .actions .back { margin-right: auto; font-size: 13px; color: var(--soft); }
+dialog.done .again { margin-top: 12px; font-size: 13px; color: var(--soft); }
 
 /* the sign of work: what is being done in words, and a line of ink that keeps being drawn; with a count, the line is as long as the work is far */
 .working { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; align-items: baseline; font-size: 13px; }

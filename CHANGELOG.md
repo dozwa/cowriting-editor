@@ -205,6 +205,8 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- The plan’s points are called "Kernaussagen" throughout the German interface, as the plan itself
+  calls them; "Punkte" is gone.
 - **The plan is made in a dialog with a field for each part**: the goal, numbers for words,
   figures, tables and sources, a date for the deadline, rows for the sections (heading, words,
   stage to choose) and for the points. Before, it was typed as markdown into one text field of the
