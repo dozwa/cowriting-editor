@@ -152,6 +152,8 @@ export type ScopeProgress = {
   overall: number
 }
 
+/** What a document holds besides its count of words and characters (the core's `Figures`). */
+export type Figures = { sections: { title: string; level: number; words: number }[]; pictures: number; tables: number; cited: number; footnotes: number }
 /** The plan as its fields hold it (the core's `ScopePlan`). */
 export type Stage = 'outline' | 'draft' | 'revised' | 'final'
 export type ScopePlan = { goal: string; words?: number; figures?: number; tables?: number; references?: number; deadline?: string; sections: { name: string; target?: number; stage?: Stage }[]; points: { text: string; section?: string; isTicked: boolean }[] }
@@ -420,6 +422,8 @@ export const api = {
   /** Moves or renames the open document, with its log. */
   /** The words and characters of the text from `from` to `to` (the editor's positions), counted as the document's are. */
   countSelection: (text: string, from: number, to: number) => invoke<Counted>('count_selection', { text, from, to }),
+  /** The detail behind the count of words: the sections with their words, and how many pictures, tables, cited sources and footnotes. */
+  figures: (text: string) => invoke<Figures>('figures', { text }),
   picturesToMove: (target: string, text: string) => invoke<PicturesToMove>('pictures_to_move', { target, text }),
   moveDocument: (target: string, text: string, pictures?: 'copy' | 'leave') => invoke<Opened>('move_document', { target, text, pictures: pictures ?? null }),
   /** Saves; returns the AI text found in what changed since the last save, now logged. */

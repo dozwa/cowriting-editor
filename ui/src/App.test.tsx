@@ -273,6 +273,7 @@ function standIn(options: { /** Each step of the reference check waits for this.
     },
     pickMove: async () => '/work/drafts/chapter-1.md',
     openGuide: async which => void calls.pages.push(which),
+    figures: async () => ({ sections: [{ title: 'Thesis', level: 1, words: 5 }], pictures: 2, tables: 1, cited: 3, footnotes: 0 }),
     countSelection: async (text, from, to) => {
       const part = text.slice(from, to)
       return { words: part.split(/\s+/).filter(Boolean).length, chars: { withSpaces: part.length, withoutSpaces: part.replace(/\s/g, '').length } }
@@ -1430,7 +1431,13 @@ test('while text is selected the top bar counts the selection, and the document 
   act(() => lastEditor.select(10, 35))
   const counted = await within(bar).findByRole('status')
   expect(counted.textContent).toBe('Selected: 4 words · 25 characters')
-  expect(counted.getAttribute('title')).toContain('22 characters without spaces. The document has 7 words and 12,345 characters.')
+  // its detail opens under it: the selection beside the document
+  await userEvent.click(counted)
+  const detail = within(within(bar).getByRole('group', { name: 'The count in detail' }))
+  expect(detail.getByRole('row', { name: 'Characters without spaces 10,321 22' })).toBeTruthy()
+  expect(detail.getByRole('row', { name: 'Words 7 4' })).toBeTruthy()
+  await userEvent.click(counted)
+  expect(within(bar).queryByRole('group', { name: 'The count in detail' })).toBeNull()
   // the selection moves on while the count is still out: the last one stands
   act(() => lastEditor.select(10, 12))
   await waitFor(() => expect(within(bar).getByRole('status').textContent).toBe('Selected: 1 word · 2 characters'))
@@ -1878,8 +1885,19 @@ test('the editor speaks German as soon as it is chosen, and the three languages 
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
   // words and characters, with the other count of characters behind it
-  const counts = await screen.findByText('7 words · 12,345 characters')
-  expect(counts.title).toContain('12,345 characters with spaces, 10,321 without.')
+  // words and characters; a click opens the detail: both counts of characters, the sections, what else the text holds, what is left out
+  await user.click(await screen.findByText('7 words · 12,345 characters'))
+  const detail = within(screen.getByRole('group', { name: 'The count in detail' }))
+  expect(detail.getByRole('row', { name: 'Characters with spaces 12,345' })).toBeTruthy()
+  expect(detail.getByRole('row', { name: 'Characters without spaces 10,321' })).toBeTruthy()
+  expect((await detail.findByText('Thesis')).parentElement?.textContent).toBe('Thesis5')
+  expect(detail.getByText('2 pictures · 1 table · 3 sources cited · 0 footnotes')).toBeTruthy()
+  expect(detail.getByText(/^Not counted: front matter, code, comments/)).toBeTruthy()
+  await user.click(detail.getByRole('button', { name: 'Copy the figures' }))
+  expect(await navigator.clipboard.readText()).toContain('Characters without spaces: 10,321\nThesis: 5\n2 pictures, 1 table')
+  // closed again by Escape, with nothing saved
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('group', { name: 'The count in detail' })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Settings…' }))
   let dialog = within(screen.getByRole('dialog', { name: 'Settings' }))
   await user.click(dialog.getByRole('tab', { name: 'Language' }))
@@ -1888,7 +1906,7 @@ test('the editor speaks German as soon as it is chosen, and the three languages 
   await user.selectOptions(dialog.getByLabelText(/^Language of the editor/), 'de')
   dialog = within(screen.getByRole('dialog', { name: 'Einstellungen' }))
   expect(document.documentElement.lang).toBe('de')
-  expect(screen.getByText('7 Wörter · 12.345 Zeichen').title).toContain('12.345 Zeichen mit Leerzeichen, 10.321 ohne.')
+  expect(screen.getByText('7 Wörter · 12.345 Zeichen')).toBeTruthy()
   await user.selectOptions(dialog.getByLabelText(/^Sprache, in der Sie schreiben/), 'en')
   await user.selectOptions(dialog.getByLabelText(/^Sprache, in der die KI antwortet/), 'de')
   await user.click(dialog.getByRole('button', { name: 'Speichern' }))

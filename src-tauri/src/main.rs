@@ -515,6 +515,12 @@ fn count_selection(text: String, from: usize, to: usize) -> cowriting_core::word
     cowriting_core::words::count_selection(&text, from, to)
 }
 
+/// The detail behind the count in the head of the window: the sections with their words, and what else the text holds.
+#[tauri::command]
+fn figures(text: String) -> cowriting_core::words::Figures {
+    cowriting_core::words::figures(&text)
+}
+
 /// How the open document would name a picture the author chose.
 #[tauri::command]
 fn picture(editor: State<Editor>, path: String) -> Result<cowriting_app::picture::Picture, String> {
@@ -1226,6 +1232,7 @@ fn main() {
             move_document,
             pictures_to_move,
             count_selection,
+            figures,
             ask,
             stop_answer,
             log_view,

@@ -164,6 +164,61 @@ pub struct Counted {
     pub chars: Chars,
 }
 
+/// One section of a document: its heading and the words under it, down to the next heading of any level.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SectionCount {
+    /// The heading's text; empty for what stands before the first heading.
+    pub title: String,
+    /// 1 for `#`, 2 for `##`, and so on; 0 for what stands before the first heading.
+    pub level: usize,
+    pub words: usize,
+}
+
+/// What a markdown document holds besides its count of words and characters: the detail an author is asked for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Figures {
+    pub sections: Vec<SectionCount>,
+    pub pictures: usize,
+    pub tables: usize,
+    /// The different sources the text cites.
+    pub cited: usize,
+    pub footnotes: usize,
+}
+
+/// The detail of a markdown document's count: its sections with their words, and how many pictures, tables, cited
+/// sources and footnotes it has. Comments, code and front matter hold none of these, as they hold no words.
+pub fn figures(text: &str) -> Figures {
+    static FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)```.*?(```|\z)").unwrap());
+    static HEADING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(#{1,6})\s+(.*?)\s*#*\s*$").unwrap());
+    static PICTURE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"!\[[^\]]*\]\([^)]*\)|!\[[^\]]*\]\[[^\]]*\]").unwrap());
+    static TABLE_RULE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$").unwrap());
+    static FOOTNOTE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\[\^[^\]\s]+\]:|\^\[").unwrap());
+    let front_matter = MD_LEFT_OUT[0].find(text).map_or(0, |found| found.end());
+    let prose = crate::text::without_comments(&FENCE.replace_all(&text[front_matter..], " "));
+    let mut sections = vec![(String::new(), 0, String::new())];
+    for line in prose.lines() {
+        match HEADING.captures(line) {
+            Some(heading) => sections.push((heading[2].to_string(), heading[1].len(), String::new())),
+            None => {
+                let body = &mut sections.last_mut().unwrap().2;
+                body.push_str(line);
+                body.push('\n');
+            }
+        }
+    }
+    Figures {
+        sections: sections
+            .into_iter()
+            .map(|(title, level, body)| SectionCount { words: count_words(&body, Format::Markdown), title, level })
+            .filter(|section| section.level > 0 || section.words > 0)
+            .collect(),
+        pictures: PICTURE.find_iter(&prose).count(),
+        tables: TABLE_RULE.find_iter(&prose).count(),
+        cited: crate::sources::cited_keys(text).len(),
+        footnotes: FOOTNOTE.find_iter(&prose).count(),
+    }
+}
+
 /// What of a markdown text's count falls to the part from `from` to `to` (in UTF-16 units, as an
 /// editor in a web view counts positions). The rules are the document's: a selection inside a
 /// comment or a code block counts nothing, one that cuts through a link counts the part of the

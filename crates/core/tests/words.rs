@@ -138,3 +138,17 @@ fn the_words_of_a_selection_are_counted_as_the_documents_are_so_the_two_numbers_
     // the address alone is that word's rest: a word that is cut counts on both sides of the cut
     assert_eq!(count_selection(text, 30, 41).words, 1);
 }
+
+#[test]
+fn the_detail_of_a_count_names_the_sections_and_what_else_the_text_holds() {
+    use cowriting_core::words::{figures, SectionCount};
+    let text = "---\ntitle: Breaks\n---\nA line before any heading.\n\n# Walking breaks\n\nWe asked 48 people [@smith2020; @lee2021], as @lee2021 did.[^1]\n\n![The office](images/office.png)\n\n## Methods ##\n\nFour weeks.^[Not five.]\n\n| Office | People |\n|:--|--:|\n| A | 24 |\n\n<!-- ## A heading in a comment\n![nothing](x.png) -->\n\n```\n# not a heading\n| a | b |\n|---|---|\n```\n\n## Results\n\n[^1]: In two offices.\n";
+    let found = figures(text);
+    assert_eq!(found.sections.iter().map(|section| (section.title.as_str(), section.level)).collect::<Vec<_>>(), [("", 0), ("Walking breaks", 1), ("Methods", 2), ("Results", 2)]);
+    assert_eq!(found.sections[0].words, 5);
+    assert_eq!(found.sections[2].words, 7, "the words of a table and of a note in the text count where they stand");
+    assert_eq!((found.pictures, found.tables, found.cited, found.footnotes), (1, 1, 2, 2));
+    // a text without headings is one part without a name; an empty one has none
+    assert_eq!(figures("Only this.").sections, [SectionCount { title: String::new(), level: 0, words: 2 }]);
+    assert!(figures("").sections.is_empty());
+}

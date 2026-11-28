@@ -15,6 +15,11 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Added
 
+- **A click on the count of words and characters shows it in detail**: characters with and without
+  spaces, the selection beside the document while text is selected, the words of each section, how
+  many pictures, tables, cited sources and footnotes the text has, and what is left out of the
+  count. The figures can be copied. Before, a tooltip was the only place for the second count of
+  characters.
 - **Comment out.** A button in the markdown bar (Cmd or Ctrl with Shift and C) puts `<!-- -->`
   around what is selected, or around the line the cursor is in, and takes it off again. Text in a
   comment stays in the file and is in no PDF or Word export. The live review does not look at
@@ -248,6 +253,8 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### For those who build it
 
+- `Popover` in `ui/src/parts.tsx` is the small panel at its place of `docs/INTERFACE.md`;
+  `words::figures` in the core gives the sections of a document with their words.
 - **`ui/src/parts.tsx`** holds the forms of `docs/INTERFACE.md` as components: the dialog (moved
   there), `Done` for the message after something that worked, `Working` for the sign of work with
   its count and its stop.

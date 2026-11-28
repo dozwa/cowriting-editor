@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { m } from './i18n'
 
@@ -77,5 +77,42 @@ export function Working({ children, done, total, onStop }: { children: ReactNode
       {/* until the first of it is done the line keeps moving: a bar that stands at nothing would say "stuck" */}
       {isCounted && done > 0 ? <progress value={done} max={total} aria-label={m.shared.doneOf(done, total)} /> : <span className="working-line" aria-hidden="true" />}
     </div>
+  )
+}
+
+/**
+ * The small panel at its place: detail about one thing on the screen, looked at and closed again. It opens by a
+ * click on that thing and closes by a click elsewhere or Escape; nothing in it is saved, and nothing that must
+ * not be missed is put here.
+ */
+export function Popover({ opener, label, title, className, onOpen, children }: { /** What the button shows: the thing the detail is about. */ opener: ReactNode; /** The panel's name, for a screen reader. */ label: string; title?: string; className?: string; onOpen?: () => void; children: ReactNode }) {
+  const [isOpen, setOpen] = useState(false)
+  const root = useRef<HTMLSpanElement>(null)
+  const id = useId()
+  useEffect(() => {
+    if (!isOpen) return
+    const away = (e: MouseEvent) => {
+      if (root.current !== null && e.target instanceof Node && !root.current.contains(e.target)) setOpen(false)
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setOpen(false)
+      root.current?.querySelector('button')?.focus()
+    }
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', escape, true)
+    return () => {
+      document.removeEventListener('mousedown', away)
+      document.removeEventListener('keydown', escape, true)
+    }
+  }, [isOpen])
+  return (
+    <span ref={root} className={['popover', className].filter(Boolean).join(' ')}>
+      <button className="popover-opener" title={isOpen ? undefined : title} aria-expanded={isOpen} aria-controls={isOpen ? id : undefined} onClick={() => (!isOpen && onOpen?.(), setOpen(!isOpen))}>
+        {opener}
+      </button>
+      {isOpen && <div id={id} className="popover-panel" role="group" aria-label={label}>{children}</div>}
+    </span>
   )
 }

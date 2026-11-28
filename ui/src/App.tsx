@@ -1,10 +1,11 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
-import type { ScopePlan, ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use } from './api'
+import type { Figures, ScopePlan, ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use } from './api'
 import { ExpertsPanel } from './experts'
 import { LivePanel, ScopePanel, span } from './plan'
 import { SourcesPanel } from './sources'
 import { ProjectPanel } from './project'
 import { seeView } from './diagnostics'
+import { Popover } from './parts'
 import { DisclosureDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
 import { Tour, TOUR } from './tour'
 import { createEditor, type Editor, type Format } from './editor'
@@ -309,6 +310,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const counting = useRef<number | undefined>(undefined)
   const selecting = useRef<number | undefined>(undefined)
   const [selected, setSelected] = useState<Counted | null>(null)
+  /** The detail behind the count, asked for when its panel is opened. */
+  const [figures, setFigures] = useState<Figures | null>(null)
   const autosaving = useRef<number | undefined>(undefined)
 
   const show = useCallback(
@@ -826,11 +829,15 @@ export function App({ api, makeEditor = createEditor }: Props) {
           <span className={isDirty ? 'state dirty' : 'state'}>{isDirty ? m.app.notSaved : m.app.saved}</span>
         </span>
         <span className="spacer" />
-        {selected === null ? (
-          <span className="muted" title={m.app.charsDetail(log.chars.withSpaces, log.chars.withoutSpaces)}>{m.app.words(log.words)} · {m.app.chars(log.chars.withSpaces)}</span>
-        ) : (
-          <span className="muted counted-selection" role="status" title={m.app.selectedDetail(selected.chars.withoutSpaces, log.words, log.chars.withSpaces)}>{m.app.selectedCount(selected.words, selected.chars.withSpaces)}</span>
-        )}
+        <Popover
+          className="count"
+          label={m.app.countDetail}
+          title={m.app.countDetailTitle}
+          onOpen={() => void api.figures(editor.current?.getText() ?? '').then(setFigures, () => setFigures(null))}
+          opener={selected === null ? <span className="muted">{m.app.words(log.words)} · {m.app.chars(log.chars.withSpaces)}</span> : <span className="muted counted-selection" role="status">{m.app.selectedCount(selected.words, selected.chars.withSpaces)}</span>}
+        >
+          <CountDetail whole={{ words: log.words, chars: log.chars }} selected={selected} figures={figures} />
+        </Popover>
         <button data-tour="finish" onClick={() => setDialog('export')}>{m.app.export}</button>
         <button data-tour="finish" onClick={() => setDialog('disclosure')} disabled={nothingToDisclose} title={nothingToDisclose ? m.app.nothingToDisclose : undefined}>{m.app.disclosure}</button>
         <button data-tour="settings around" onClick={() => setDialog('settings')}>{m.app.settings}</button>
@@ -1038,6 +1045,56 @@ export function App({ api, makeEditor = createEditor }: Props) {
 }
 
 /** The version in the footer. One that says what it is ("0.1.1-dev", "0.1.1-alpha") stands as it is; a bare number is called an alpha. */
+/**
+ * The detail behind the count in the head of the window: both counts of characters, the selection beside the
+ * document while there is one, the sections with their words, what else the text holds, and what is left out.
+ */
+function CountDetail({ whole, selected, figures }: { whole: Counted; selected: Counted | null; figures: Figures | null }) {
+  const t = m.app
+  const n = (value: number) => value.toLocaleString(shownLanguage)
+  const rows: [string, (of: Counted) => number][] = [[t.detailWords, of => of.words], [t.detailChars, of => of.chars.withSpaces], [t.detailCharsBare, of => of.chars.withoutSpaces]]
+  const others = figures === null ? [] : [t.detailPictures(figures.pictures), t.detailTables(figures.tables), t.detailCited(figures.cited), t.detailFootnotes(figures.footnotes)]
+  const asText = () =>
+    [
+      ...rows.map(([name, of]) => `${name}: ${n(of(whole))}${selected !== null ? ` (${t.detailSelected}: ${n(of(selected))})` : ''}`),
+      ...(figures?.sections ?? []).map(section => `${'  '.repeat(Math.max(section.level - 1, 0))}${section.title === '' ? t.detailBeforeHeadings : section.title}: ${n(section.words)}`),
+      others.join(', '),
+    ].join('\n')
+  const [isCopied, setCopied] = useState(false)
+  return (
+    <div className="count-detail">
+      <table>
+        {selected !== null && (
+          <thead>
+            <tr><td /><th scope="col">{t.detailDocument}</th><th scope="col">{t.detailSelected}</th></tr>
+          </thead>
+        )}
+        <tbody>
+          {rows.map(([name, of]) => (
+            <tr key={name}><th scope="row">{name}</th><td>{n(of(whole))}</td>{selected !== null && <td>{n(of(selected))}</td>}</tr>
+          ))}
+        </tbody>
+      </table>
+      {figures !== null && figures.sections.some(section => section.level > 0) && (
+        <>
+          <h3>{t.detailSections}</h3>
+          <ul className="count-sections">
+            {figures.sections.map((section, at) => (
+              <li key={at} style={{ paddingLeft: `${Math.max(section.level - 1, 0) * 12}px` }}><span>{section.title === '' ? t.detailBeforeHeadings : section.title}</span><span>{n(section.words)}</span></li>
+            ))}
+          </ul>
+        </>
+      )}
+      {figures !== null && <p>{others.join(' · ')}</p>}
+      <p className="muted">{t.detailLeftOut}</p>
+      <div className="row">
+        <button onClick={() => void navigator.clipboard.writeText(asText()).then(() => setCopied(true), () => {})}>{t.detailCopy}</button>
+        {isCopied && <span className="muted" role="status">{t.detailCopied}</span>}
+      </div>
+    </div>
+  )
+}
+
 export function shownVersion(version: string, alpha: (version: string) => string): string {
   return version.includes('-') ? version : alpha(version)
 }

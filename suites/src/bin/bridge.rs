@@ -194,6 +194,7 @@ impl Bridge {
                 let personas: Vec<String> = serde_json::from_value(args["personas"].clone()).unwrap_or_default();
                 self.session()?.link_file(&text("path"), &personas).map(|_| json!(self.session().unwrap().project_view()))
             }
+            "figures" => Ok(json!(cowriting_core::words::figures(&text("text")))),
             "count_selection" => {
                 Ok(json!(cowriting_core::words::count_selection(&text("text"), args["from"].as_u64().unwrap_or(0) as usize, args["to"].as_u64().unwrap_or(0) as usize)))
             }

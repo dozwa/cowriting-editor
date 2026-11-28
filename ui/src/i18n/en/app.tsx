@@ -24,10 +24,23 @@ export const app = {
   chars: (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'character' : 'characters'}`,
   // while text is selected: its count in place of the document's, which the tooltip still names
   selectedCount: (words: number, chars: number) => `Selected: ${words.toLocaleString('en')} ${words === 1 ? 'word' : 'words'} · ${chars.toLocaleString('en')} ${chars === 1 ? 'character' : 'characters'}`,
-  selectedDetail: (withoutSpaces: number, allWords: number, allChars: number) =>
-    `${withoutSpaces.toLocaleString('en')} characters without spaces. The document has ${allWords.toLocaleString('en')} words and ${allChars.toLocaleString('en')} characters. What is selected is counted as the document is: nothing of comments, code, front matter or marks.`,
-  charsDetail: (withSpaces: number, withoutSpaces: number) =>
-    `${withSpaces.toLocaleString('en')} characters with spaces, ${withoutSpaces.toLocaleString('en')} without. Not counted: front matter, code, comments, citation keys, markdown's marks, the addresses of links, and pictures.`,
+  /** The detail behind the count: a small panel that opens under it. */
+  countDetail: 'The count in detail',
+  countDetailTitle: 'Shows the count in detail: by section, and what is left out',
+  detailDocument: 'Document',
+  detailSelected: 'Selected',
+  detailWords: 'Words',
+  detailChars: 'Characters with spaces',
+  detailCharsBare: 'Characters without spaces',
+  detailSections: 'Words by section',
+  detailBeforeHeadings: 'Before the first heading',
+  detailPictures: (n: number) => `${n} ${n === 1 ? 'picture' : 'pictures'}`,
+  detailTables: (n: number) => `${n} ${n === 1 ? 'table' : 'tables'}`,
+  detailCited: (n: number) => `${n} ${n === 1 ? 'source' : 'sources'} cited`,
+  detailFootnotes: (n: number) => `${n} ${n === 1 ? 'footnote' : 'footnotes'}`,
+  detailLeftOut: 'Not counted: front matter, code, comments, citation keys, markdown’s marks, the addresses of links, and pictures.',
+  detailCopy: 'Copy the figures',
+  detailCopied: 'Copied.',
   export: 'Export…',
   disclosure: 'Disclosure…',
   nothingToDisclose: 'Nothing to disclose yet: the AI has not been asked',
