@@ -33,7 +33,9 @@ a form the rule does not allow changes the rule here first, in the same commit, 
 
 - **Dialog.** Laid over the window, which is dimmed and cannot be used meanwhile. A heading that
   names the task. The emphasised button does it and is named after what it does ("Export", "Save
-  plan"); "Cancel" beside it leaves everything as it was. Esc is "Cancel". The keyboard's focus
+  plan"); "Cancel" beside it leaves everything as it was. A dialog that
+  manages a list in which every change holds at once (linking a file, unlinking it) has one
+  button instead, "Done". Esc is "Cancel". The keyboard's focus
   goes into the dialog when it opens, stays in it, and returns to where it came from.
 - **Small panel at its place.** Opens by a click on the thing it belongs to and closes by a click
   elsewhere or Esc. No "Save": it shows, or what is chosen in it holds at once.
@@ -77,7 +79,6 @@ when its issue is done; a newly found departure is added with its issue.
 | Place | Departure | Issue |
 |---|---|---|
 | Live review | Classifying is behind a link, unlike under an expert's review | #51 |
-| Tab "Experts" | The linked files are a growing list inline; they need a dialog | #52 |
 | Plan | A format typed by hand, described in paragraphs above a text field | #53 |
 | Count in the head | Its detail is a tooltip only | #58 |
 

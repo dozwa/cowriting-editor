@@ -1972,16 +1972,24 @@ test('the author links a file as background, says whom it is for, and rewords an
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Experts' }))
-  screen.getByText('None linked.')
-  await user.click(screen.getByRole('button', { name: 'Link a file…' }))
-  await screen.findByText('wording.md')
+  // the tab is for the experts: of the files it keeps one line, and they are managed in a dialog of their own
+  screen.getByText('No background files linked.')
+  expect(screen.queryByText('None linked.')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Background files…' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Background files' }))
+  dialog.getByText('None linked.')
+  await user.click(dialog.getByRole('button', { name: 'Link a file…' }))
+  await dialog.findByText('wording.md')
   expect(calls.project).toEqual([['link', '/work/wording.md', []]])
+  screen.getByText('1 background file linked.')
 
   // for everyone until an expert is ticked
   await user.click(screen.getByRole('button', { name: 'Who gets wording.md' }))
   await user.click(within(screen.getByRole('group', { name: 'Who gets wording.md' })).getByRole('checkbox', { name: 'Reviewer #2' }))
   await waitFor(() => expect(calls.project.at(-1)).toEqual(['link', '/work/wording.md', ['reviewer-2']]))
   expect(screen.getByRole('button', { name: 'Who gets wording.md' }).textContent).toBe('For Reviewer #2')
+  await user.click(dialog.getByRole('button', { name: 'Done' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
 
   // the whole of what an expert is told can be reworded, and put back
   const reviewer = () => within(screen.getByText('Weaknesses, limitations, tough questions').closest('li')!)
@@ -1995,8 +2003,10 @@ test('the author links a file as background, says whom it is for, and rewords an
   await user.click(await within(screen.getByText('Weaknesses, limitations, tough questions').closest('li')!).findByRole('button', { name: 'Back to the standard' }))
   await waitFor(() => expect(calls.project.at(-1)).toEqual(['prompt', 'reviewer-2', '']))
 
+  await user.click(screen.getByRole('button', { name: 'Background files…' }))
   await user.click(screen.getByRole('button', { name: 'Unlink wording.md' }))
   await screen.findByText('None linked.')
+  screen.getByText('No background files linked.')
 })
 
 test('languages can be set for one document alone, and distraction-free hides the explanations until it is turned off', async () => {
@@ -2325,28 +2335,34 @@ test('a file is linked for one expert from that expert’s own card, and taken a
   await user.click(screen.getByRole('tab', { name: 'Experts' }))
   const files = (name: string) => screen.getByRole('button', { name: `Background files of ${name}` })
   expect(files('Reviewer #2').textContent).toBe('Files')
+  // the expert's own link opens the dialog of the files, set to this expert
   await user.click(files('Reviewer #2'))
+  const dialog = within(screen.getByRole('dialog', { name: 'Background files' }))
+  const shown = () => dialog.getByLabelText('Show') as HTMLSelectElement
+  expect(shown().value).toBe('reviewer-2')
   const reviewer = () => within(screen.getByRole('group', { name: 'Background files of Reviewer #2' }))
   reviewer().getByText('No file is linked for Reviewer #2 alone.')
   await user.click(reviewer().getByRole('button', { name: 'Link a file for Reviewer #2…' }))
   await waitFor(() => expect(calls.project.at(-1)).toEqual(['link', '/work/wording.md', ['reviewer-2']]))
   await waitFor(() => expect(files('Reviewer #2').textContent).toBe('Files (1)'))
   // the list of all files says the same
-  expect(screen.getByRole('button', { name: 'Who gets wording.md' }).textContent).toBe('For Reviewer #2')
+  await user.selectOptions(shown(), '')
+  expect(dialog.getByRole('button', { name: 'Who gets wording.md' }).textContent).toBe('For Reviewer #2')
 
   // the same file for a second expert: both get it
-  await user.click(files('The Clinician'))
-  await user.click(screen.getByRole('button', { name: 'Link a file for The Clinician…' }))
+  await user.selectOptions(shown(), 'clinician')
+  await user.click(dialog.getByRole('button', { name: 'Link a file for The Clinician…' }))
   await waitFor(() => expect(calls.project.at(-1)).toEqual(['link', '/work/wording.md', ['reviewer-2', 'clinician']]))
 
   // taken from one it stays with the other; taken from the last it is unlinked, not handed to everyone
-  await user.click(files('Reviewer #2'))
-  await user.click(screen.getByRole('button', { name: 'Take wording.md away from Reviewer #2' }))
+  await user.selectOptions(shown(), 'reviewer-2')
+  await user.click(dialog.getByRole('button', { name: 'Take wording.md away from Reviewer #2' }))
   await waitFor(() => expect(calls.project.at(-1)).toEqual(['link', '/work/wording.md', ['clinician']]))
-  await user.click(files('The Clinician'))
-  await user.click(screen.getByRole('button', { name: 'Take wording.md away from The Clinician' }))
+  await user.selectOptions(shown(), 'clinician')
+  await user.click(dialog.getByRole('button', { name: 'Take wording.md away from The Clinician' }))
   await waitFor(() => expect(calls.project.at(-1)).toEqual(['unlink', '/work/wording.md']))
-  await screen.findByText('None linked.')
+  await user.selectOptions(shown(), '')
+  await dialog.findByText('None linked.')
 })
 
 test('Escape closes a dialog', async () => {

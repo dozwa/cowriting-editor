@@ -35,6 +35,13 @@ export const experts = {
   files: 'Background files',
   filesHint: 'Files of yours the AI should know. They are sent along with every question to those they are for.',
   filesHintMore: 'Such as wording rules, a glossary, the methods or a style sheet: text files, Word files and PDFs with text in them. The log names them.',
+  /** The one line the tab keeps of the files, and the dialog that manages them. */
+  filesLinked: (count: number): string => (count === 0 ? 'No background files linked.' : `${count} background ${count === 1 ? 'file' : 'files'} linked.`),
+  manageFiles: 'Background files…',
+  filesShown: 'Show',
+  filesOfAll: (count: number) => `All files (${count}), and whom each is for`,
+  filesOfOne: (name: string, count: number) => `The files of ${name} (${count})`,
+  filesDone: 'Done',
   linkFile: 'Link a file…',
   noFiles: 'None linked.',
   fileFor: (name: string) => `Who gets ${name}`,

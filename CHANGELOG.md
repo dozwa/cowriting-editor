@@ -205,6 +205,10 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- **The linked background files are managed in a dialog of their own.** The tab "Experts" keeps
+  one line of them ("3 background files linked") and begins with the experts again; an expert’s
+  "Files" opens the same dialog, set to that expert. Before, the files were a list above the
+  experts that pushed them out of sight, and whom a file is for was set in two places of the tab.
 - **A hit of the search for a reference is an entry, not a line of text**: authors, title and DOI
   to read, and under them the citekey, copied by a click, and the button "Cite". Selecting in a
   hit takes the key alone, so the word of the button and the authors no longer land in the

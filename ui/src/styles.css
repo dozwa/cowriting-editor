@@ -522,6 +522,14 @@ button.bug { display: inline-flex; align-items: center; gap: 6px; margin-left: 6
 
 /* background files and what an expert is told */
 dialog .ways { margin: 0 0 10px 18px; font-size: 13px; overflow-wrap: anywhere; }
+/* the files in their dialog: the list has the room it needs, and scrolls by itself when it is long */
+dialog.files-dialog { width: min(40rem, calc(92vw / var(--ui-zoom, 1))); }
+dialog.files-dialog .files, dialog.files-dialog .own-files { display: grid; gap: 10px; font-size: 14px; }
+dialog.files-dialog .files > button, dialog.files-dialog .own-files .row > button { justify-self: start; }
+dialog.files-dialog ul { list-style: none; margin: 0; padding: 0; max-height: 46vh; overflow: auto; }
+dialog.files-dialog .for label { margin: 0; font-weight: 400; font-size: 14px; }
+dialog.files-dialog .own-files li { padding: 7px 10px; border: 1px solid var(--rule); border-radius: var(--radius); }
+.files-line .row { flex-wrap: nowrap; }
 .files ul { display: grid; gap: 6px; }
 .files li { padding: 7px 10px; background: var(--page); border: 1px solid var(--rule); border-radius: var(--radius); }
 .files li strong { font-weight: 650; overflow-wrap: anywhere; }

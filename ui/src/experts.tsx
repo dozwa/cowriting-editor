@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Expert, LinkedFile, PartyView } from './api'
 import { m } from './i18n'
 import { More } from './more'
+import { Dialog } from './parts'
 
 /** An expert's figure: one square per letter of its sprite, in its own colours or the shared ones. */
 export function Sprite({ expert, shared, size = 36 }: { expert: Pick<Expert, 'sprite' | 'palette' | 'name'>; shared: Record<string, string>; size?: number }) {
@@ -55,9 +56,7 @@ function Files({ files, experts, onLink, onFor, onUnlink }: { files: LinkedFile[
   const [open, setOpen] = useState<string | null>(null)
   const nameOf = (id: string) => experts.find(e => e.id === id)?.name ?? id
   return (
-    <section className="files">
-      <h3>{m.experts.files}</h3>
-      <More more={m.experts.filesHintMore}>{m.experts.filesHint}</More>
+    <div className="files">
       {files.length === 0 ? (
         <p className="muted">{m.experts.noFiles}</p>
       ) : (
@@ -90,7 +89,7 @@ function Files({ files, experts, onLink, onFor, onUnlink }: { files: LinkedFile[
         </ul>
       )}
       <button onClick={onLink}>{m.experts.linkFile}</button>
-    </section>
+    </div>
   )
 }
 
@@ -123,6 +122,33 @@ function OwnFiles({ expert, files, onLink, onFor, onUnlink }: { expert: Expert; 
   )
 }
 
+/**
+ * Managing the background files: a task of its own, so a dialog and not a list that pushes the experts down their tab.
+ * It shows all files and whom each is for, or the files of one expert; a change holds at once.
+ */
+function FilesDialog({ whose, onWhose, party, files, onLink, onLinkFor, onFor, onUnlink, onClose }: { /** '' for all files, or the id of the expert whose files are shown. */ whose: string; onWhose(whose: string): void; party: PartyView; files: LinkedFile[]; onLink(): void; onLinkFor(expertId: string): void; onFor(path: string, personas: string[]): void; onUnlink(path: string): void; onClose(): void }) {
+  const offered = party.experts.filter(e => e.isMember || files.some(file => file.personas.includes(e.id)))
+  const expert = party.experts.find(e => e.id === whose)
+  return (
+    <Dialog title={m.experts.files} onClose={onClose} className="files-dialog">
+      <More className="" more={m.experts.filesHintMore}>{m.experts.filesHint}</More>
+      <label>
+        {m.experts.filesShown}
+        <select value={expert === undefined ? '' : whose} onChange={e => onWhose(e.target.value)}>
+          <option value="">{m.experts.filesOfAll(files.length)}</option>
+          {party.experts.map(e => (
+            <option key={e.id} value={e.id}>{m.experts.filesOfOne(e.name, files.filter(file => file.personas.includes(e.id)).length)}</option>
+          ))}
+        </select>
+      </label>
+      {expert === undefined ? <Files files={files} experts={offered} onLink={onLink} onFor={onFor} onUnlink={onUnlink} /> : <OwnFiles expert={expert} files={files} onLink={() => onLinkFor(expert.id)} onFor={onFor} onUnlink={onUnlink} />}
+      <div className="actions">
+        <button className="primary" onClick={onClose}>{m.experts.filesDone}</button>
+      </div>
+    </Dialog>
+  )
+}
+
 type Props = {
   party: PartyView
   files: LinkedFile[]
@@ -140,7 +166,8 @@ type Props = {
 }
 
 export function ExpertsPanel({ party, files, canAsk, onReview, onBrief, onMember, onAdd, onLink, onLinkFor, onFileFor, onUnlink, onPrompt }: Props) {
-  const [filing, setFiling] = useState<string | null>(null)
+  /** Whose background files are managed in the dialog: '' for all, an expert's id, null while it is closed. */
+  const [managing, setManaging] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [prompting, setPrompting] = useState<string | null>(null)
   const [isAdding, setAdding] = useState(false)
@@ -155,7 +182,14 @@ export function ExpertsPanel({ party, files, canAsk, onReview, onBrief, onMember
         <p className="muted">{m.experts.aboutDocumentHint}</p>
         <Brief key={party.everyone} label={m.experts.briefingForAll} hint={m.experts.briefingForAllExample} value={party.everyone} onSave={body => onBrief('everyone', body)} />
       </section>
-      <Files files={files} experts={party.experts.filter(e => e.isMember || files.some(file => file.personas.includes(e.id)))} onLink={onLink} onFor={onFileFor} onUnlink={onUnlink} />
+      <section className="files-line">
+        <div className="row">
+          <span>{m.experts.filesLinked(files.length)}</span>
+          <span className="spacer" />
+          <button onClick={() => setManaging('')}>{m.experts.manageFiles}</button>
+        </div>
+      </section>
+      {managing !== null && <FilesDialog whose={managing} onWhose={setManaging} party={party} files={files} onLink={onLink} onLinkFor={onLinkFor} onFor={onFileFor} onUnlink={onUnlink} onClose={() => setManaging(null)} />}
       <ul>
         {experts.map(expert => (
           <li key={expert.id} className={expert.isMember ? 'expert' : 'expert out'}>
@@ -170,20 +204,19 @@ export function ExpertsPanel({ party, files, canAsk, onReview, onBrief, onMember
               <span className="muted">{expert.role}</span>
               <div className="row">
                 <button onClick={() => onReview(expert.id)} disabled={!canAsk} title={canAsk ? undefined : m.experts.cannotAskNow}>{m.experts.askForReview}</button>
-                <button className="link" aria-expanded={open === expert.id} onClick={() => (setOpen(open === expert.id ? null : expert.id), setPrompting(null), setFiling(null))}>
+                <button className="link" aria-expanded={open === expert.id} onClick={() => (setOpen(open === expert.id ? null : expert.id), setPrompting(null))}>
                   {expert.brief === '' ? m.experts.brief : m.experts.briefed}
                 </button>
-                <button className="link" aria-expanded={prompting === expert.id} onClick={() => (setPrompting(prompting === expert.id ? null : expert.id), setOpen(null), setFiling(null))}>
+                <button className="link" aria-expanded={prompting === expert.id} onClick={() => (setPrompting(prompting === expert.id ? null : expert.id), setOpen(null))}>
                   {expert.isPromptEdited ? m.experts.promptEdited : m.experts.prompt}
                 </button>
-                <button className="link" aria-expanded={filing === expert.id} aria-label={m.experts.filesOf(expert.name)} onClick={() => (setFiling(filing === expert.id ? null : expert.id), setOpen(null), setPrompting(null))}>
+                <button className="link" aria-haspopup="dialog" aria-label={m.experts.filesOf(expert.name)} onClick={() => setManaging(expert.id)}>
                   {m.experts.ownFiles(files.filter(file => file.personas.includes(expert.id)).length)}
                 </button>
               </div>
               {open === expert.id && (
                 <Brief key={expert.brief} label={m.experts.briefingFor(expert.name)} hint={m.experts.briefingForHint(expert.name)} value={expert.brief} onSave={body => onBrief(expert.id, body)} />
               )}
-              {filing === expert.id && <OwnFiles expert={expert} files={files} onLink={() => onLinkFor(expert.id)} onFor={onFileFor} onUnlink={onUnlink} />}
               {prompting === expert.id && <Prompt key={expert.prompt} expert={expert} onSave={prompt => onPrompt(expert.id, prompt)} />}
             </div>
           </li>
