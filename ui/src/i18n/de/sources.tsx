@@ -28,6 +28,7 @@ export const sources: typeof pattern = {
   citeTitle: 'Setzt [@schlüssel] an der Cursorposition ins Dokument',
   copyKey: 'Zitierschlüssel kopieren',
   keyCopied: 'kopiert',
+  searching: 'Sucht in Ihren Literaturangaben…',
   noCitekey: 'kein Zitierschlüssel',
   checkHeading: 'Literaturangaben prüfen',
   checkNote: 'Sendet von jeder Literaturangabe die DOI oder Titel, Erstautor und Jahr an crossref.org; nichts von Ihrem Text.',

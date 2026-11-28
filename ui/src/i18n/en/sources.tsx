@@ -28,6 +28,7 @@ export const sources = {
   citeTitle: 'Put [@key] into the document where the cursor is',
   copyKey: 'Copy the citekey',
   keyCopied: 'copied',
+  searching: 'Searching your references…',
   noCitekey: 'no citekey',
   checkHeading: 'Check the references',
   checkNote: 'Sends the DOI, or title, first author and year of each reference to crossref.org; nothing of your text.',

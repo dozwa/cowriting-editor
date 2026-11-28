@@ -917,7 +917,7 @@ export function UpdateDialog({ api, version, found, beforeInstall, onFound, onCl
           {now.canInstall ? <More more={t.updateHowMore}>{t.updateHow}</More> : <p className="muted">{t.updateByHand}</p>}
         </>
       )}
-      {isInstalling && <p role="status">{t.updateInstalling}</p>}
+      {isInstalling && <Working>{t.updateInstalling}</Working>}
       {error !== '' && <p className="error" role="alert">{error}</p>}
       <div className="row end">
         {(now?.state === 'newer' || error !== '') && releases}

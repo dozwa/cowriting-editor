@@ -100,6 +100,5 @@ goes when its issue is done; a newly found departure is added with its issue.
 
 | Place | Departure | Issue |
 |---|---|---|
-| Settings: testing a provider, listing its models; the search in Zotero; installing an update | A wait is shown by a button that is greyed or changes its word, not by the sign of work | #59 |
-| Disclosure | What was written is a list inside the form, as the export's outcome was, not a message | #59 |
+| Disclosure | What was written is a list inside the form, as the export's outcome was, not a message. To decide first: the text of the disclosure is shown with it for reading and copying, which a message has no room for | #59 |
 | The rest of the window | Not yet gone through with the check: head of the window, markdown bar, status bar, the tabs Ask, Project and Log, the dialogs Settings, Disclosure, Report a bug, the first start | #60 |

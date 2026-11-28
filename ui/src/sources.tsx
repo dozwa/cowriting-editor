@@ -34,6 +34,7 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
   /** Where the last check was stopped before its end. */
   const [stoppedAt, setStoppedAt] = useState<{ done: number; total: number } | null>(null)
   const isStopped = useRef(false)
+  const [isSearching, setSearching] = useState(false)
   /** The citekey just copied, for a moment. */
   const [copied, setCopied] = useState<string | null>(null)
   const copyKey = async (key: string) => {
@@ -107,12 +108,15 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
         <form
           onSubmit={async e => {
             e.preventDefault()
+            setSearching(true)
             setFound(await onSearch(query))
+            setSearching(false)
           }}
         >
           <input aria-label={t.searchLabel} value={query} onChange={e => setQuery(e.target.value)} placeholder={t.searchPlaceholder} />
           <button type="submit">{t.searchButton}</button>
         </form>
+        {isSearching && <Working>{t.searching}</Working>}
         {found !== null && (
           <>
             <p className="muted">{t.found(found.from, found.hits.length)}</p>

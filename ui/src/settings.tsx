@@ -5,6 +5,7 @@ import { Dialog, FeedbackDialog, UsageChoice } from './dialogs'
 import { LANGUAGES, type LanguageId, language, languageFor, m } from './i18n'
 import { ACTIONS, type Action, HIDEABLE_TABS, LIMITS, type Preferences, STANDARD, keysOf, showKeys, shortcutsOf, whyNot } from './preferences'
 import { More } from './more'
+import { Working } from './parts'
 
 type Kind = 'anthropic' | 'local' | 'other' | 'claudeCode'
 
@@ -125,8 +126,9 @@ function AiPane({ ai }: { ai: ReturnType<typeof useAi> }) {
         )}
         <small>{status !== undefined ? `${m.settings.modelStatus[status]} ` : ''}{m.settings.disclosureNamesModel}</small>
       </label>
+      {ai.isTesting && <Working>{m.settings.testing}</Working>}
       <div className="row">
-        <button onClick={() => void ai.test()} disabled={ai.isTesting}>{ai.isTesting ? m.settings.testing : m.settings.test}</button>
+        <button onClick={() => void ai.test()} disabled={ai.isTesting}>{m.settings.test}</button>
         {choices !== null && <span className="ok" role="status">{kind === 'claudeCode' ? m.settings.claudeCodeInstalled : m.settings.connected(choices.length)}</span>}
       </div>
       {kind === 'claudeCode' ? (

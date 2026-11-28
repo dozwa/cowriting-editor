@@ -225,6 +225,8 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- Testing a provider in the settings, searching the references and installing an update show the
+  sign of work as well.
 - **Each hint of a live review is an entry of the log of its own**, so each is classified on its
   own: used, changed, not used, or only information. The disclosure of the editor names the hints
   not yet classified ("not annotated") and what was done with the others; before, it said of all
