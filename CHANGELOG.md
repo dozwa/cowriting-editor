@@ -227,6 +227,9 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- **A written disclosure is answered by a message** that names the files and the folder they are
+  in, with "Show in Finder"; closed, the text of the disclosure stays in the dialog behind it, to
+  read and to copy.
 - Testing a provider in the settings, searching the references and installing an update show the
   sign of work as well.
 - **Each hint of a live review is an entry of the log of its own**, so each is classified on its

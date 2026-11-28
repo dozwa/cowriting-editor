@@ -41,7 +41,8 @@ a form the rule does not allow changes the rule here first, in the same commit, 
   elsewhere or Esc. No "Save": it shows, or what is chosen in it holds at once.
 - **Message.** What worked and needs nothing more is a short confirmation that goes by itself.
   What worked and has a next step stays, with that step as a button and "Close" (an export: "Show
-  in Finder"). An error always stays, is marked as an error, and says what happened and what to do.
+  in Finder"). "Close" ends the task with it, unless the dialog behind the
+  message still holds something to read (the text of a disclosure): then it closes the message alone. An error always stays, is marked as an error, and says what happened and what to do.
   A success and an error never look alike.
 - **Sign of work.** A moving mark, not a greyed button alone: grey says "cannot be used". Where
   there is a count, it is shown and rises ("112 of 378"). What runs longer than ten seconds can be
@@ -100,5 +101,4 @@ goes when its issue is done; a newly found departure is added with its issue.
 
 | Place | Departure | Issue |
 |---|---|---|
-| Disclosure | What was written is a list inside the form, as the export's outcome was, not a message. To decide first: the text of the disclosure is shown with it for reading and copying, which a message has no room for | #59 |
 | The rest of the window | Not yet gone through with the check: head of the window, markdown bar, status bar, the tabs Ask, Project and Log, the dialogs Settings, Disclosure, Report a bug, the first start | #60 |

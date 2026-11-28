@@ -61,6 +61,8 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, onC
   const [options, setOptions] = useState<ExportOptions>({ language, format: 'md', withPrompts: false, withAnswers: false, withOutside: false })
   const [exported, setExported] = useState<Exported | null>(null)
   const [error, setError] = useState('')
+  /** The message that the disclosure was written is up; closed, its text stays in the dialog behind it. */
+  const [isTold, setTold] = useState(false)
   const [isCopied, setCopied] = useState(false)
   const set = (change: Partial<ExportOptions>) => (setOptions({ ...options, ...change }), setExported(null), setCopied(false))
   const preview = useRef<HTMLPreElement>(null)
@@ -78,6 +80,7 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, onC
   const write = async () => {
     try {
       setExported(await api.exportDisclosure(options))
+      setTold(true)
       setError('')
     } catch (e) {
       setError(String(e))
@@ -127,6 +130,13 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, onC
         </label>
       )}
       {error !== '' && <p className="error" role="alert">{error}</p>}
+      {exported !== null && isTold && (
+        <Done title={t.disclosureWritten} onClose={() => setTold(false)} actions={<button onClick={() => void api.showWritten(exported.paths[0]!, 'folder').catch(e => setError(String(e)))}>{showInFolder()}</button>}>
+          {exported.paths.map(path => <p key={path} className="done-file">{fileName(path)}</p>)}
+          <p className="muted">{t.disclosureWrittenTo(<code>{exported.paths[0]!.slice(0, exported.paths[0]!.length - fileName(exported.paths[0]!).length)}</code>)}</p>
+          <p className="muted">{t.disclosureTextBehind}</p>
+        </Done>
+      )}
       {exported !== null && (
         <>
           <p className="muted">{t.writtenTo}</p>

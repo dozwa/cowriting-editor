@@ -45,6 +45,9 @@ export const dialogs: typeof pattern = {
   copyText: 'Text kopieren',
   copied: 'Kopiert.',
   hiddenFolder: 'Der Ordner liegt versteckt neben Ihrem Dokument; Ihr Dateimanager führt ihn womöglich nicht auf. „Im Ordner zeigen“ bringt Sie dorthin.',
+  disclosureWritten: 'Offenlegung geschrieben',
+  disclosureWrittenTo: folder => <>In {folder}, einem versteckten Ordner neben Ihrem Dokument.</>,
+  disclosureTextBehind: 'Ihr Text steht im Dialog hinter dieser Meldung, zum Lesen und Kopieren.',
   writeDisclosure: 'Offenlegung schreiben',
   writeAgain: 'Erneut schreiben',
 

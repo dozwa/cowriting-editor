@@ -48,6 +48,10 @@ export const dialogs = {
   copyText: 'Copy the text',
   copied: 'Copied.',
   hiddenFolder: 'The folder is a hidden one beside your document, so your file manager may not list it; “Show in its folder” takes you there.',
+  /** The message after the disclosure was written. */
+  disclosureWritten: 'Disclosure written',
+  disclosureWrittenTo: (folder: ReactNode) => <>In {folder}, a hidden folder beside your document.</>,
+  disclosureTextBehind: 'Its text is in the dialog behind this message, to read and to copy.',
   writeDisclosure: 'Write the disclosure',
   writeAgain: 'Write again',
 

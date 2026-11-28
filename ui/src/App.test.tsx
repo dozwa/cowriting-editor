@@ -504,8 +504,15 @@ test('the author asks, reads the answer, classifies it, and the log shows the ch
   // it lies in a hidden folder: it can be shown there, and its text copied
   const copied: string[] = []
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void copied.push(text) } })
-  await user.click(screen.getByRole('button', { name: 'Show in its folder' }))
+  // the outcome is a message that names the file and where it lies; it can be shown there
+  const message = within(screen.getByRole('dialog', { name: 'Disclosure written' }))
+  expect(message.getByText('ai-register.en.md')).toBeTruthy()
+  await user.click(message.getByRole('button', { name: 'Show in its folder' }))
   expect(calls.picked).toEqual(['folder:/work/.cowriting/thesis.md/disclosure/ai-register.en.md'])
+  // closed, the dialog behind it still holds the text, to read and to copy
+  await user.click(message.getByRole('button', { name: 'Close' }))
+  expect(screen.queryByRole('dialog', { name: 'Disclosure written' })).toBeNull()
+  expect(screen.getByText('# AI register (disclosure of AI use)')).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Copy the text' }))
   await screen.findByText('Copied.')
   expect(copied).toEqual(['# AI register (disclosure of AI use)'])
