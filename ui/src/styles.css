@@ -375,8 +375,13 @@ dialog:has(.syntax) { width: min(44rem, calc(94vw / var(--ui-zoom, 1))); }
 .watchers label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 7px; align-items: baseline; }
 /* what an expert looks at stands under its name for every one of them, not beside it for the short ones only */
 .watchers label .muted { grid-column: 2; }
-.hints li { display: flex; gap: 10px; padding: 10px 0 4px; border-top: 1px solid var(--rule); }
-.hints li:first-child { border-top: 0; padding-top: 2px; }
+/* the hints of one review stand together, with the choices and the reply under them */
+.hints li.run { display: grid; gap: 4px; padding: 10px 0 8px; border-top: 1px solid var(--rule); }
+.hints li.run:first-child { border-top: 0; padding-top: 2px; }
+.hints li.run > ul { display: grid; gap: 6px; }
+.hints li.run li { display: flex; gap: 10px; }
+.hints li.run .classify { margin-top: 2px; }
+.hints li.run .reply { justify-self: start; font-size: 12.5px; color: var(--soft); }
 .hints .top { display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; }
 .hints .top strong { color: var(--pencil); font-weight: 650; }
 .hints p { margin: 2px 0 4px; font-size: 13.5px; }

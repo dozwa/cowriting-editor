@@ -78,7 +78,6 @@ when its issue is done; a newly found departure is added with its issue.
 
 | Place | Departure | Issue |
 |---|---|---|
-| Live review | Classifying is behind a link, unlike under an expert's review | #51 |
 
 The components for dialog, small panel, message and sign of work, and going through the rest of
 the window, are #59.

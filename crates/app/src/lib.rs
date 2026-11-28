@@ -489,6 +489,36 @@ pub const SCOPE_TEMPLATE: &str = "## Goal\n\n\n## Targets\n- Words: \n- Figures:
 /// The same with the German words the plan is read by.
 pub const SCOPE_TEMPLATE_DE: &str = "## Ziel\n\n\n## Umfang\n- Wörter: \n- Abbildungen: \n- Tabellen: \n- Quellen: \n- Abgabe: \n\n## Abschnitte\n\n\n## Kernaussagen\n";
 
+/// What a live review that found nothing leaves in the log as its answer.
+const NO_HINTS: &str = "(no hints)";
+
+/// The answer of a live review as the window shows it: the log keeps one line per hint, `expert-id l.27: text`. Shown is
+/// a list with an item for each hint, so that each can be read and ticked off on its own, with the expert's name in
+/// place of the id where more than one expert spoke.
+fn live_hints_shown(answer: &str, party: &cowriting_core::personas::Party) -> String {
+    /// One line of the log: who, the line, the hint.
+    fn hint(line: &str) -> Option<(&str, &str, &str)> {
+        let (who, rest) = line.trim().split_once(" l.")?;
+        let (at, text) = rest.split_once(": ")?;
+        (!who.is_empty() && !who.contains(char::is_whitespace) && !at.is_empty() && at.bytes().all(|b| b.is_ascii_digit()) && !text.trim().is_empty()).then_some((who, at, text))
+    }
+    let lines: Vec<&str> = answer.lines().filter(|line| !line.trim().is_empty()).collect();
+    let hints: Vec<(&str, &str, &str)> = lines.iter().filter_map(|line| hint(line)).collect();
+    if hints.is_empty() || hints.len() != lines.len() {
+        return answer.to_string();
+    }
+    let is_one_voice = hints.iter().all(|(who, _, _)| *who == hints[0].0);
+    hints
+        .iter()
+        .map(|(who, at, text)| {
+            let who = if is_one_voice { String::new() } else { format!("**{}**, ", party.by_id(who).map_or(*who, |known| known.name.as_str())) };
+            let line = if *at == "0" { String::new() } else { format!("l.{at}: ") };
+            format!("- {who}{line}{text}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn ai_text_row(found: &AiTextEntry, entries: &[LogEntry], document_text: &str) -> AiTextRow {
     let outside = found.extra.get("outside").and_then(|tool| tool.as_str());
     let asked = found.extra.get("asked").and_then(|asked| asked.as_str()).map(str::to_string).or_else(|| {
@@ -1590,7 +1620,17 @@ impl Session {
     }
 
     pub fn thread(&self, id: &str) -> Result<Vec<ThreadMessage>, String> {
-        Ok(thread_of(&self.workspace.log.read().map_err(error)?, id, &self.workspace.party(), "Assistant"))
+        let entries = self.workspace.log.read().map_err(error)?;
+        let party = self.workspace.party();
+        let mut thread = thread_of(&entries, id, &party, "Assistant");
+        // the hints of a live review are shown as the hints they are, one each
+        for message in thread.iter_mut().filter(|message| message.role == "ai") {
+            let is_watch = entries.iter().any(|e| matches!(e, LogEntry::Prompt(p) if p.id == message.id && p.origin.as_deref() == Some("watch")));
+            if is_watch {
+                message.text = live_hints_shown(&message.text, &party);
+            }
+        }
+        Ok(thread)
     }
 
     /// The log as the Log tab shows it. `document_text` is the editor's text, for the word count.
@@ -1619,6 +1659,21 @@ impl Session {
                 who: t.response.personas.first().map(|id| party.by_id(id).map_or(id.clone(), |p| p.name.clone())).unwrap_or_default(),
             })
             .collect();
+        // A live review is feedback of the AI like any other: what it found waits for the author's word on it, here in
+        // the window. (The count the disclosure is made from follows the plugin, where such entries are never open.)
+        let mut stats = compute_stats(&entries, &today, &party);
+        for (row, turn) in rows.iter_mut().zip(turns(&entries).iter()) {
+            if turn.prompt.origin.as_deref() == Some("watch") {
+                if turn.annotation.is_none() && turn.response.answer.trim() != NO_HINTS && !row.is_open {
+                    row.is_open = true;
+                    stats.unannotated += 1;
+                    if !row.persona.is_empty() {
+                        *stats.open_by_persona.entry(row.persona.clone()).or_default() += 1;
+                    }
+                }
+                row.answer = live_hints_shown(&row.answer, &party);
+            }
+        }
         rows.reverse();
         let guard = entries
             .iter()
@@ -1646,15 +1701,7 @@ impl Session {
                 }
             })
             .collect();
-        Ok(LogView {
-            stats: compute_stats(&entries, &today, &party),
-            turns: rows,
-            guard,
-            ai_text,
-            external,
-            words: count_words(document_text, Format::Markdown),
-            chars: count_chars(document_text, Format::Markdown),
-        })
+        Ok(LogView { stats, turns: rows, guard, ai_text, external, words: count_words(document_text, Format::Markdown), chars: count_chars(document_text, Format::Markdown) })
     }
 
     fn attached(&self, a: &cowriting_core::types::Attachment, uses: &std::collections::HashMap<String, AnnotationEntry>) -> Attached {

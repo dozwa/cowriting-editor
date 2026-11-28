@@ -187,7 +187,7 @@ function Answer({ text, onJump, marks, answering }: { text: string; onJump(line:
 }
 
 /** The four choices under an AI input, or the choice the author made. */
-function Classify({ turn, onAnnotate }: { turn: Pick<TurnRow, 'id' | 'use' | 'note'>; onAnnotate(id: string, use: Use, note: string): void }) {
+export function Classify({ turn, onAnnotate }: { turn: Pick<TurnRow, 'id' | 'use' | 'note'>; onAnnotate(id: string, use: Use, note: string): void }) {
   const [note, setNote] = useState(turn.note)
   // a choice can be made again: the log keeps both, and the later one counts
   const [isChanging, setChanging] = useState(false)

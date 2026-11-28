@@ -180,6 +180,13 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Fixed
 
+- **The hints of a live review are classified where they are read, and wait in the log until they
+  are.** The four choices stand under the hints of each review in the tab "Live review", as under
+  any other answer, with "Reply to these hints" beside them; before, a link "Classify or reply"
+  led elsewhere. An unclassified review counts in the badge of the log and in the status bar,
+  where it used to read "no choice needed". In its thread and in the log the hints are a list, one
+  item each, without the expert’s id before them. The hints of one review are still classified
+  with one choice, and the disclosure counts as before.
 - **The main concerns of a review can be ticked off.** A model often writes them as paragraphs
   that begin with a bold number, not as a list, and only items of a list and rows of a table had a
   box. The questions under "Questions for the author" no longer have one and are not counted among

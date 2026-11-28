@@ -403,6 +403,16 @@ async fn the_author_plans_checks_the_points_and_lets_experts_watch() {
     assert_eq!(view.turns.len(), 2);
     assert!(view.turns[0].asked.starts_with("Live review (architect) of thesis.md") && view.turns[1].asked.starts_with("Scope check"));
     assert_eq!(view.turns[0].who, "The Architect");
+    // a live review is feedback like any other: what it found waits to be classified, the check of the plan's points does not
+    assert!(view.turns[0].is_open && !view.turns[1].is_open);
+    assert_eq!((view.stats.unannotated, view.stats.open_by_persona.get("architect")), (1, Some(&1)));
+    // its hint is shown as a hint of its own, without the expert's id before it, in the log and in its thread
+    assert!(view.turns[0].answer.starts_with("- l.5: "), "{}", view.turns[0].answer);
+    let hint_turn = view.turns[0].id.clone();
+    assert!(session.thread(&hint_turn).unwrap()[0].text.starts_with("- l.5: "));
+    session.annotate(&hint_turn, "adopted", "").unwrap();
+    let view = session.log_view(&written).unwrap();
+    assert!(!view.turns[0].is_open && view.stats.unannotated == 0);
     // left on, it is on when the document is opened again, and the first change after that is reviewed
     std::fs::write(folder.path("script.json"), json!({ "replies": [{ "text": "[]" }] }).to_string()).unwrap();
     let backend = make_backend(&settings, None).unwrap();
@@ -410,6 +420,8 @@ async fn the_author_plans_checks_the_points_and_lets_experts_watch() {
     assert!(reopened.live_view().is_on && reopened.live_view().hints.is_empty());
     let outcome = reopened.live_review(backend.as_ref(), "scripted", &written).await.unwrap();
     assert!(matches!(outcome, cowriting_core::review::LiveOutcome::Reviewed { hints: 0, .. }), "{outcome:?}");
+    // a review that found nothing leaves nothing to classify
+    assert_eq!(reopened.log_view(&written).unwrap().stats.unannotated, 0);
     // turning it off is remembered with the document
     reopened.set_live(false, &["architect".to_string()], &written).unwrap();
     let (reopened, _) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();

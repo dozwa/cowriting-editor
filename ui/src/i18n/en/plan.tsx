@@ -12,7 +12,7 @@ export const plan = {
   hints: 'Hints',
   noHintsYet: 'No hints yet. Keep writing.',
   turnOnForHints: 'Turn live review on to get hints while you write.',
-  classifyOrReply: 'Classify or reply',
+  replyToHints: (n: number): string => (n === 1 ? 'Reply to this hint' : 'Reply to these hints'),
   whoWatches: 'Who watches',
 
   // progress

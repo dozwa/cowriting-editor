@@ -12,7 +12,7 @@ export const plan: typeof pattern = {
   hints: 'Hinweise',
   noHintsYet: 'Noch keine Hinweise. Schreiben Sie einfach weiter.',
   turnOnForHints: 'Mit eingeschaltetem Live-Review kommen Hinweise schon beim Schreiben.',
-  classifyOrReply: 'Einordnen oder antworten',
+  replyToHints: n => (n === 1 ? 'Auf diesen Hinweis antworten' : 'Auf diese Hinweise antworten'),
   whoWatches: 'Wer mitliest',
 
   ofYourPlan: (share: ReactNode) => <>{share} Ihres Plans</>,

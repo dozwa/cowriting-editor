@@ -958,7 +958,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
               onAdd={(name, role, looksAt) => changeParty(() => api.addExpert(name, role, looksAt))}
             />
           ) : tab === 'live' && watching !== null && shownParty !== null ? (
-            <LivePanel view={watching} party={shownParty} status={watchStatus} isReady={settings?.isReady ?? true} onChange={(isOn, personas) => void changeWatching(isOn, personas)} onJump={line => editor.current?.jumpToLine(line)} onOpen={openTurn} />
+            <LivePanel view={watching} party={shownParty} status={watchStatus} isReady={settings?.isReady ?? true} onChange={(isOn, personas) => void changeWatching(isOn, personas)} onJump={line => editor.current?.jumpToLine(line)} onOpen={openTurn} turns={log.turns} onAnnotate={annotate} />
           ) : tab === 'scope' && scope !== null ? (
             <ScopePanel view={scope} canCheck={settings?.isReady ?? true} isChecking={isChecking} note={checkNote} onSave={saveScope} onSavePlan={saveScopePlan} onCheck={() => void checkPoints()} onJump={line => editor.current?.jumpToLine(line)} />
           ) : tab === 'project' ? (

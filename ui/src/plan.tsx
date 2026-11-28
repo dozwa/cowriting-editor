@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import type { LiveView, PartyView, ScopePlan, ScopeProgress, ScopeView, Stage } from './api'
+import type { LiveView, PartyView, ScopePlan, ScopeProgress, ScopeView, Stage, TurnRow, Use } from './api'
+import { Classify } from './panels'
 import { Sprite } from './experts'
 import { language, m } from './i18n'
 import { when } from './text'
@@ -13,13 +14,23 @@ type LiveProps = {
   onChange(isOn: boolean, personas: string[]): void
   onJump(line: number): void
   onOpen(turn: string): void
+  /** The log's entries, for what the author already said about a review's hints. */
+  turns: TurnRow[]
+  onAnnotate(id: string, use: Use, note: string): void
 }
 
 /** “minute”, “90 seconds”, “5 minutes”: a time between reviews, in the words that follow “every”. */
 export const span = (ms: number) => m.plan.span(ms)
 
 /** Live review: experts leave short hints on what the author just wrote. */
-export function LivePanel({ view, party, status, isReady, onChange, onJump, onOpen }: LiveProps) {
+export function LivePanel({ view, party, status, isReady, onChange, onJump, onOpen, turns, onAnnotate }: LiveProps) {
+  // the hints of one review belong together: they are one entry of the log, classified with one choice
+  const runs: LiveView['hints'][] = []
+  for (const hint of view.hints) {
+    const last = runs[runs.length - 1]
+    if (last !== undefined && last[0]!.turn === hint.turn) last.push(hint)
+    else runs.push([hint])
+  }
   const members = party.experts.filter(e => e.isMember)
   const seconds = Math.round(view.pauseMs / 1000)
   return (
@@ -39,20 +50,31 @@ export function LivePanel({ view, party, status, isReady, onChange, onJump, onOp
           <p className="muted">{view.isOn ? m.plan.noHintsYet : m.plan.turnOnForHints}</p>
         ) : (
           <ul className="hints">
-            {view.hints.map((hint, i) => {
-              const expert = party.experts.find(e => e.id === hint.persona)
+            {runs.map(run => {
+              const turn = turns.find(row => row.id === run[0]!.turn)
               return (
-                <li key={`${hint.turn}-${i}`}>
-                  {expert !== undefined && <Sprite expert={expert} shared={party.sharedPalette} size={24} />}
-                  <div>
-                    <span className="top">
-                      <strong>{hint.who}</strong>
-                      {hint.line > 0 && <button className="link" onClick={() => onJump(hint.line)}>{m.plan.line(hint.line)}</button>}
-                      <span className="muted">{when(hint.ts)}</span>
-                    </span>
-                    <p>{hint.text}</p>
-                    <button className="link" onClick={() => onOpen(hint.turn)}>{m.plan.classifyOrReply}</button>
-                  </div>
+                <li key={run[0]!.turn} className="run">
+                  <ul>
+                    {run.map((hint, i) => {
+                      const expert = party.experts.find(e => e.id === hint.persona)
+                      return (
+                        <li key={i}>
+                          {expert !== undefined && <Sprite expert={expert} shared={party.sharedPalette} size={24} />}
+                          <div>
+                            <span className="top">
+                              <strong>{expert?.name ?? hint.who}</strong>
+                              {hint.line > 0 && <button className="link" onClick={() => onJump(hint.line)}>{m.plan.line(hint.line)}</button>}
+                              <span className="muted">{when(hint.ts)}</span>
+                            </span>
+                            <p>{hint.text}</p>
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  {/* the same choices as under any other answer of the AI, here where the hints are read */}
+                  {turn !== undefined && <Classify key={turn.id + turn.use} turn={turn} onAnnotate={onAnnotate} />}
+                  <button className="link reply" onClick={() => onOpen(run[0]!.turn)}>{m.plan.replyToHints(run.length)}</button>
                 </li>
               )
             })}

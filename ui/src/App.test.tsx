@@ -866,9 +866,14 @@ test('with live review on, a pause in writing sends the text for hints; off, not
   expect(screen.getByRole('status').textContent).toMatch(/^1 hint at /)
   await user.click(screen.getByRole('button', { name: 'line 4' }))
   expect(lastEditor.jumps).toEqual([4])
-  await user.click(screen.getByRole('button', { name: 'Classify or reply' }))
-  expect(await screen.findByLabelText('Reply')).toBeTruthy()
+  // a hint that is not classified counts among what waits in the log
   expect(screen.getByRole('tab', { name: /^Log/ }).textContent).toContain('1')
+  // the choices stand at the hint, the same as under any answer; replying is the second, named way
+  const run = within(screen.getByText('Why should a reader believe this?').closest('li.run') as HTMLElement)
+  await user.click(run.getByRole('button', { name: /adapted|changed/ }))
+  await waitFor(() => expect(calls.annotated.at(-1)?.slice(0, 2)).toEqual([calls.annotated.at(-1)![0], 'adapted']))
+  await user.click(run.getByRole('button', { name: 'Reply to this hint' }))
+  expect(await screen.findByLabelText('Reply')).toBeTruthy()
 
   // turned off again: writing on sends nothing more
   await user.click(screen.getByRole('tab', { name: /^Live/ }))
