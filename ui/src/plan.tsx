@@ -4,7 +4,7 @@ import { Classify } from './panels'
 import { Sprite } from './experts'
 import { language, m } from './i18n'
 import { when } from './text'
-import { Dialog } from './parts'
+import { Dialog, Working } from './parts'
 
 type LiveProps = {
   view: LiveView
@@ -361,8 +361,9 @@ export function ScopePanel({ view, canCheck, isChecking, note, onSave, onSavePla
           <section>
             <div className="row">
               <button onClick={edit}>{m.plan.editPlan}</button>
-              <button onClick={onCheck} disabled={!canCheck || !hasPoints || isChecking} title={hasPoints ? undefined : m.plan.noPointsYet}>{isChecking ? m.plan.checking : m.plan.checkPoints}</button>
+              <button onClick={onCheck} disabled={!canCheck || !hasPoints || isChecking} title={hasPoints ? undefined : m.plan.noPointsYet}>{m.plan.checkPoints}</button>
             </div>
+            {isChecking && <Working>{m.plan.checking}</Working>}
             <p className="muted">{m.plan.checkExplained}</p>
             {note !== '' && <p className="state" role="status">{note}</p>}
           </section>

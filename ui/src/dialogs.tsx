@@ -4,7 +4,7 @@ import type { Api, UpdateFound, SettingsView, ExportOptions, Exported, DocumentE
 import { language, m } from './i18n'
 import type { Preferences } from './preferences'
 import { More } from './more'
-import { Dialog, Done } from './parts'
+import { Dialog, Done, Working } from './parts'
 
 export { Dialog }
 
@@ -550,10 +550,11 @@ export function ExportDialog({ api, getText, onClose }: { api: Api; getText(): s
           {previewed.missingFonts.length > 0 && <p className="hint">{t.fontsNotHere(previewed.missingFonts.map(font => `“${font}”`).join(', '))}</p>}
         </div>
       )}
+      {isWorking && <Working>{t.exporting}</Working>}
       <div className="actions">
         <button onClick={onClose}>{t.close}</button>
         <button disabled={setup === null || cannot !== '' || isWorking} onClick={() => void preview()}>{t.previewButton}</button>
-        <button className="primary" disabled={setup === null || cannot !== '' || isWorking} onClick={() => void write()}>{isWorking ? t.exporting : t.exportButton}</button>
+        <button className="primary" disabled={setup === null || cannot !== '' || isWorking} onClick={() => void write()}>{t.exportButton}</button>
       </div>
     </Dialog>
   )

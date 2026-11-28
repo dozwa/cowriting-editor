@@ -51,6 +51,28 @@ a form the rule does not allow changes the rule here first, in the same commit, 
   the README.
 - **Tooltip.** A few words. Whatever it says is also reachable without a pointer.
 
+## What each form looks like
+
+The window is drawn in two inks (the head of `ui/src/styles.css` says it in full): what the author
+writes and does is in ink, what comes from the AI in proof blue, and blue is used for nothing else.
+Red is for what waits for the author or went wrong, green for what is done, highlighter yellow for
+AI text in the document and for a note. The forms take their look from that, so that colour means
+the same in every one of them:
+
+- **Buttons.** One emphasised button in a dialog, filled with ink: the one that does the task. The
+  others are outlined. An action inside a line of text or a second way ("Edit as text", "Export
+  once more") is a link, underlined. Chips, fully round, are for a choice among a few.
+- **Dialog and small panel** are paper lifted off the desk: the page's colour, the larger radius,
+  a shadow. A dialog's title is set in the serif of the text; a small panel has none.
+- **Message.** The proofreader's tick in green, drawn once when it appears, beside a title that
+  repeats the word of the button that did it ("Export" gives "Exported"). An error is a band in
+  red wash where it happened.
+- **Sign of work.** A thin line of ink that keeps being drawn while the author's own task runs,
+  and grows to the share that is done once there is something to count. Where the AI is at work,
+  it is the blue dot that pulses. Neither moves for someone who asked for less motion.
+- **Fields.** The label above in the weight of a name; a hint on form small and grey under it; a
+  wrong entry with a red edge and its reason in red under the field.
+
 ## The same thing, the same way
 
 - One action looks and works alike wherever it appears: classifying an answer has the same buttons
@@ -73,11 +95,12 @@ self-descriptiveness, conformity with expectations, learnability.
 
 ## Where the window departs from the rule today
 
-Written down in November 2026 from the feedback on the dev build 0.2.0-dev. An entry goes
-when its issue is done; a newly found departure is added with its issue.
+The departures found in the feedback on the dev build 0.2.0-dev (November 2026) are mended. An entry
+goes when its issue is done; a newly found departure is added with its issue.
 
 | Place | Departure | Issue |
 |---|---|---|
-
-The components for dialog, small panel, message and sign of work, and going through the rest of
-the window, are #59.
+| Settings: testing a provider, listing its models; the search in Zotero; installing an update | A wait is shown by a button that is greyed or changes its word, not by the sign of work | #59 |
+| Disclosure | What was written is a list inside the form, as the export's outcome was, not a message | #59 |
+| Live review | The hints of one review get one choice; a hint cannot be classified on its own | #51 |
+| The rest of the window | Not yet gone through with the check: head of the window, markdown bar, status bar, the tabs Ask, Project and Log, the dialogs Settings, Disclosure, Report a bug, the first start | #60 |

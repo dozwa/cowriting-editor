@@ -225,6 +225,8 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- An export that is being written and a check of the plan’s points that is running show the sign
+  of work, a line that keeps being drawn, where a button used to change its word and turn grey.
 - The plan’s points are called "Kernaussagen" throughout the German interface, as the plan itself
   calls them; "Punkte" is gone.
 - **The plan is made in a dialog with a field for each part**: the goal, numbers for words,
@@ -268,6 +270,8 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### For those who build it
 
+- `docs/INTERFACE.md` says what each form looks like (buttons, dialog, message, sign of work,
+  fields), and its list of departures names what is left of the rebuild.
 - `Popover` in `ui/src/parts.tsx` is the small panel at its place of `docs/INTERFACE.md`;
   `words::figures` in the core gives the sections of a document with their words.
 - **`ui/src/parts.tsx`** holds the forms of `docs/INTERFACE.md` as components: the dialog (moved
