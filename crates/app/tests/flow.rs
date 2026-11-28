@@ -351,6 +351,22 @@ async fn the_author_plans_checks_the_points_and_lets_experts_watch() {
     let german = session.scope_view(TEXT).progress.unwrap();
     assert_eq!((german.words.target, german.sections.len(), german.points.len()), (Some(70.0), 1, 1));
 
+    // from the window's fields: written as the markdown an author could have typed, in the language the plan has already
+    let mut fields = session.scope_view(TEXT).plan;
+    assert!(session.scope_view(TEXT).holds_all);
+    assert_eq!((fields.goal.as_str(), fields.words, fields.sections.len()), ("Zeigen, dass Pausen helfen.", Some(70.0), 1));
+    fields.deadline = Some("2027-03-31".into());
+    session.set_scope_plan(&fields, false, TEXT).unwrap();
+    let written = std::fs::read_to_string(folder.path(".cowriting/thesis.md/scope.md")).unwrap();
+    assert!(
+        written.starts_with("## Ziel\nZeigen, dass Pausen helfen.\n") && written.contains("- Abgabe: 2027-03-31\n") && written.contains("- Walking breaks: 70, Entwurf\n"),
+        "{written}"
+    );
+    assert_eq!(session.scope_view(TEXT).plan, fields);
+    // a plan that says more than the fields hold is not theirs to rewrite
+    session.set_scope(&format!("{written}\n## Notes to myself\n- ask Lee\n"), TEXT).unwrap();
+    assert!(!session.scope_view(TEXT).holds_all);
+
     let plan = "## Goal\nShow that breaks help.\n\n## Targets\n- Words: 70\n\n## Sections\n- Walking breaks: 70, draft\n\n## Points\n- 48 people in two offices\n- Breaks help\n- [x] Sitting is common\n";
     session.set_scope(plan, TEXT).unwrap();
     assert_eq!(std::fs::read_to_string(folder.path(".cowriting/thesis.md/scope.md")).unwrap(), plan);

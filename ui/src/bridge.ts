@@ -81,6 +81,7 @@ export const bridgeApi: Api = {
   liveReview: documentText => call('live_review', { documentText }),
   scope: documentText => call('scope', { documentText }),
   setScope: (text, documentText) => call('set_scope', { text, documentText }),
+  setScopePlan: (plan, isGerman, documentText) => call('set_scope_plan', { plan, isGerman, documentText }),
   checkPoints: documentText => call('check_points', { documentText }),
   exportSetup: () => call('export_setup'),
   keepExportChoice: pdf => call('keep_export_choice', { pdf }),

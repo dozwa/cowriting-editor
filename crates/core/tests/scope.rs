@@ -113,3 +113,63 @@ fn live_review_is_asked_and_read_as_the_plugin_does() {
         assert_eq!(json!(watch_system(&personas, Some(language), text(case, "profile"), &parse_briefs(text(case, "briefs"), &party))), goldens["system"][i], "system {i}");
     }
 }
+
+#[test]
+fn a_plan_written_from_its_fields_reads_back_as_the_same_plan() {
+    use cowriting_core::disclosure::Lang;
+    use cowriting_core::scope::{fields_hold, is_german, parse_scope, write_scope, PlanPoint, PlanSection, ScopePlan, Stage};
+    let plan = ScopePlan {
+        goal: "Show that walking breaks help.".into(),
+        words: Some(3000.0),
+        figures: Some(2.0),
+        tables: None,
+        references: Some(25.0),
+        deadline: Some("2027-03-31".into()),
+        sections: vec![
+            PlanSection { name: "Introduction".into(), target: Some(500.0), stage: Some(Stage::Draft) },
+            PlanSection { name: "Methods".into(), target: None, stage: Some(Stage::Final) },
+            PlanSection { name: "Results".into(), target: Some(800.0), stage: None },
+            PlanSection { name: "Open".into(), target: None, stage: None },
+        ],
+        points: vec![
+            PlanPoint { text: "The sample is described".into(), section: Some("Methods".into()), is_ticked: true },
+            PlanPoint { text: "Breaks help (a little)".into(), section: None, is_ticked: false },
+        ],
+    };
+    for lang in [Lang::En, Lang::De] {
+        let text = write_scope(&plan, lang);
+        assert_eq!(parse_scope(&text), plan, "{text}");
+        assert!(fields_hold(&text), "{text}");
+        assert_eq!(is_german(&text), lang == Lang::De);
+    }
+    assert!(write_scope(&plan, Lang::En).contains("- Introduction: 500, draft\n- Methods: final\n- Results: 800\n- Open:\n"));
+    assert!(write_scope(&plan, Lang::De).contains("## Kernaussagen\n- [x] The sample is described (Methods)\n"));
+
+    // an empty plan is the form an author starts from, and says nothing yet
+    let empty = write_scope(&ScopePlan::default(), Lang::En);
+    assert_eq!(parse_scope(&empty), ScopePlan::default());
+    assert!(empty.contains("- Words: \n") && empty.contains("## Points\n"));
+    // what would break the form when read is left out: rows without a name, a colon in a name, line breaks
+    let odd = ScopePlan {
+        sections: vec![PlanSection { name: " ".into(), target: Some(5.0), stage: None }, PlanSection { name: "Part 1: Aim".into(), target: Some(10.0), stage: None }],
+        points: vec![PlanPoint { text: "two\nlines".into(), section: Some("Nowhere".into()), is_ticked: false }],
+        ..Default::default()
+    };
+    let read = parse_scope(&write_scope(&odd, Lang::En));
+    assert_eq!(read.sections, [PlanSection { name: "Part 1 Aim".into(), target: Some(10.0), stage: None }]);
+    assert_eq!(read.points, [PlanPoint { text: "two lines".into(), section: None, is_ticked: false }]);
+}
+
+#[test]
+fn a_plan_with_more_than_the_fields_hold_is_edited_as_text() {
+    use cowriting_core::scope::fields_hold;
+    assert!(fields_hold(""));
+    assert!(fields_hold("## Goal\nTwo sentences.\nOn two lines.\n\n## Targets\n- Words: 3000\n- Deadline:\n\n## Sections\n- Methods: 800, draft\n\n## Points\n- [x] Said\n"));
+    assert!(fields_hold("## Ziel\nKurz.\n\n## Umfang\n- Wörter: 3 000\n- Abgabe: 2027-03-31\n"));
+    // a comment, a heading of the author's own, loose text outside the goal, a target the fields do not have
+    assert!(!fields_hold("## Goal\nShort.\n<!-- ask Lee -->\n"));
+    assert!(!fields_hold("## Goal\nShort.\n\n## Notes to myself\n- later\n"));
+    assert!(!fields_hold("## Goal\nShort.\n\n## Sections\nMethods come first.\n"));
+    assert!(!fields_hold("## Targets\n- Pages: 12\n"));
+    assert!(!fields_hold("A plan without any heading.\n"));
+}

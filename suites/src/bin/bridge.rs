@@ -231,6 +231,10 @@ impl Bridge {
                 }
             }
             "scope" => Ok(json!(self.session()?.scope_view(&text("documentText")))),
+            "set_scope_plan" => {
+                let plan = serde_json::from_value(args["plan"].clone()).map_err(|e| e.to_string())?;
+                self.session()?.set_scope_plan(&plan, args["isGerman"].as_bool().unwrap_or(false), &text("documentText")).map(|_| Value::Null)
+            }
             "set_scope" => self.session()?.set_scope(&text("text"), &text("documentText")).map(|_| Value::Null),
             "adopt_log" => {
                 self.session()?.adopt(&text("name"))?;

@@ -205,6 +205,12 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- **The plan is made in a dialog with a field for each part**: the goal, numbers for words,
+  figures, tables and sources, a date for the deadline, rows for the sections (heading, words,
+  stage to choose) and for the points. Before, it was typed as markdown into one text field of the
+  side panel, with four paragraphs describing the format. It is still kept as that markdown; "Edit
+  as text" is the second way, and a plan that says more than the fields hold (a comment, a heading
+  of its own) opens as text, so that nothing is lost.
 - **The linked background files are managed in a dialog of their own.** The tab "Experts" keeps
   one line of them ("3 background files linked") and begins with the experts again; an expert’s
   "Files" opens the same dialog, set to that expert. Before, the files were a list above the

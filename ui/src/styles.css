@@ -370,6 +370,32 @@ dialog:has(.syntax) { width: min(44rem, calc(94vw / var(--ui-zoom, 1))); }
 .points .point-status.covered { color: var(--ok); }
 .points .point-status.partial { color: var(--marker); }
 .points .point-status.missing { color: var(--red); }
+/* the plan's dialog: its four parts one under the other, each row of a list on one line */
+dialog.plan-dialog { width: min(46rem, calc(94vw / var(--ui-zoom, 1))); }
+dialog.plan-dialog fieldset.choices { display: grid; gap: 8px; margin-top: 18px; }
+dialog.plan-dialog fieldset.choices > button { justify-self: start; }
+dialog.plan-dialog .targets .row { align-items: end; flex-wrap: nowrap; gap: 10px; }
+dialog.plan-dialog .targets .row label { margin: 0; min-width: 0; }
+dialog.plan-dialog .targets .row label:last-child { flex: 1.6; }
+dialog.plan-dialog .plan-row { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem 9rem auto; gap: 6px 8px; align-items: center; }
+dialog.plan-dialog .plan-row.point { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+dialog.plan-dialog .plan-row.point select { width: 10rem; }
+dialog.plan-dialog .plan-row label.check { margin: 0; white-space: nowrap; font-size: 13px; }
+dialog.plan-dialog .plan-row small { grid-column: 1 / -1; }
+dialog.plan-dialog .plan-row input[aria-invalid='true'] { border-color: var(--red); }
+dialog.plan-dialog .plan-row-acts { display: flex; gap: 10px; align-items: center; font-size: 13px; white-space: nowrap; }
+dialog.plan-dialog .plan-row-acts button:disabled { opacity: 0.3; }
+dialog.plan-dialog .how { margin: 12px 0; display: grid; gap: 6px; font-size: 12.5px; color: var(--soft); }
+dialog.plan-dialog .how dt { font-weight: 650; color: var(--ink); display: inline; }
+dialog.plan-dialog .how dt::after { content: ': '; }
+dialog.plan-dialog .how dd { display: inline; margin: 0; }
+dialog.plan-dialog textarea[spellcheck='false'] { font: 12.5px/1.6 var(--mono); }
+dialog.plan-dialog .actions { align-items: center; }
+dialog.plan-dialog .actions .back { margin-right: auto; font-size: 13px; color: var(--soft); }
+@media (max-width: 620px) {
+  dialog.plan-dialog .targets .row { flex-wrap: wrap; }
+  dialog.plan-dialog .plan-row, dialog.plan-dialog .plan-row.point { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
 .scope.editing { display: grid; gap: 10px; padding: 14px 16px; align-content: start; }
 .scope .how { margin: 0; display: grid; gap: 6px; font-size: 12.5px; color: var(--soft); }
 .scope .how dt { font-weight: 650; color: var(--ink); display: inline; }

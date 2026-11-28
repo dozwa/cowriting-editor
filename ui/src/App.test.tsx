@@ -363,7 +363,19 @@ function standIn(options: { /** Each step of the reference check waits for this.
       refsChecked = { ts: '2026-11-23T10:00:00.000Z', rows: [...(from === 0 ? [] : refsChecked?.rows ?? []), ...wanted.slice(from, from + 2)] }
       return { checked: refsChecked, total: wanted.length }
     },
-    scope: async documentText => ({ text: plan, template: '## Goal\n\n## Points\n', templateDe: '## Ziel\n\n## Kernaussagen\n', progress: progress(documentText) }),
+    // the stand-in reads a plan's goal and points; a plan with a comment is one the fields do not hold
+    scope: async documentText => ({
+      text: plan,
+      template: '## Goal\n\n## Points\n',
+      templateDe: '## Ziel\n\n## Kernaussagen\n',
+      progress: progress(documentText),
+      plan: { goal: /## Goal\n([^#\n]*)/.exec(plan)?.[1] ?? '', sections: [], points: plan.split('\n').filter(line => line.startsWith('- ')).map(line => ({ text: line.slice(2).replace(/^\[x\] /, ''), isTicked: line.startsWith('- [x] ') })) },
+      holdsAll: !plan.includes('<!--'),
+    }),
+    setScopePlan: async fields => {
+      plan = `## Goal\n${fields.goal}\n\n## Points\n${fields.points.map(point => `- ${point.isTicked ? '[x] ' : ''}${point.text}`).join('\n')}`
+      calls.scope.push(plan)
+    },
     setScope: async text => {
       calls.scope.push(text)
       plan = text
@@ -841,6 +853,38 @@ test('a review that comes too soon is asked for again later, and a failed one is
   await waitFor(() => expect(calls.reviewed.length).toBeGreaterThan(1))
 })
 
+test('a plan is edited as text when the author wants that, and always when it says more than the fields hold', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('tab', { name: 'Plan' }))
+  await user.click(await screen.findByRole('button', { name: 'Make a plan' }))
+  const dialog = () => within(screen.getByRole('dialog', { name: 'Your plan' }))
+
+  // the text is the second way: what the plan starts from, with how each part is written beside it
+  await user.click(dialog().getByRole('button', { name: 'Edit as text' }))
+  const field = dialog().getByLabelText('Your plan as text') as HTMLTextAreaElement
+  expect(field.value).toBe('## Goal\n\n## Points\n')
+  expect(dialog().getByText(/One line for each thing the text must say/)).toBeTruthy()
+  await user.click(dialog().getByRole('button', { name: 'Back to the fields' }))
+  expect(dialog().getByLabelText('Goal')).toBeTruthy()
+  await user.click(dialog().getByRole('button', { name: 'Edit as text' }))
+  await user.type(dialog().getByLabelText('Your plan as text'), '- Breaks help\n<!-- ask Lee -->')
+  await user.click(dialog().getByRole('button', { name: 'Save the plan' }))
+  await waitFor(() => expect(calls.scope).toEqual(['## Goal\n\n## Points\n- Breaks help\n<!-- ask Lee -->']))
+
+  // a comment is nothing the fields hold: this plan opens as text, says why, and offers no fields that would drop it
+  await user.click(await screen.findByRole('button', { name: 'Edit the plan' }))
+  expect((dialog().getByLabelText('Your plan as text') as HTMLTextAreaElement).value).toContain('<!-- ask Lee -->')
+  expect(dialog().getByText(/says more than the fields hold/)).toBeTruthy()
+  expect(dialog().queryByRole('button', { name: 'Back to the fields' })).toBeNull()
+  // cancelled, it stays as it was
+  await user.click(dialog().getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(calls.scope.length).toBe(1)
+})
+
 test('the author makes a plan, sees how far the text is, and has the points checked', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn()
@@ -848,15 +892,26 @@ test('the author makes a plan, sees how far the text is, and has the points chec
   await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Plan' }))
 
-  // no plan: an invitation, and the template to start from
+  // no plan: an invitation, and a dialog with a field for each part of the plan, not a format to type
   await user.click(await screen.findByRole('button', { name: 'Make a plan' }))
-  const field = screen.getByLabelText('Your plan') as HTMLTextAreaElement
-  expect(field.value).toBe('## Goal\n\n## Points\n')
-  // how each part is written stands beside it, not inside it
-  expect(screen.getByText(/One line for each thing the text must say/)).toBeTruthy()
-  await user.type(field, '- 48 people in two offices\n- Breaks help')
-  await user.click(screen.getByRole('button', { name: 'Save the plan' }))
-  await waitFor(() => expect(calls.scope).toEqual(['## Goal\n\n## Points\n- 48 people in two offices\n- Breaks help']))
+  const dialog = within(screen.getByRole('dialog', { name: 'Your plan' }))
+  await user.type(dialog.getByLabelText('Goal'), 'Show it.')
+  expect((dialog.getByLabelText('Words') as HTMLInputElement).type).toBe('number')
+  expect((dialog.getByLabelText('Deadline') as HTMLInputElement).type).toBe('date')
+  await user.click(dialog.getByRole('button', { name: 'Add a point' }))
+  await user.type(within(dialog.getByRole('group', { name: 'Point 1' })).getByLabelText('What the text must say'), '48 people in two offices')
+  await user.click(dialog.getByRole('button', { name: 'Add a point' }))
+  await user.type(within(dialog.getByRole('group', { name: 'Point 2' })).getByLabelText('What the text must say'), 'Breaks help')
+  // a section's name is what the plan is read by: a wrong one is marked at its field, and the plan is not saved with it
+  await user.click(dialog.getByRole('button', { name: 'Add a section' }))
+  const section = within(dialog.getByRole('group', { name: 'Section 1' }))
+  await user.type(section.getByLabelText('Heading of the section'), 'Part 1: Aim')
+  expect(section.getByRole('alert').textContent).toBe('A name without a colon, please: the plan is read by it.')
+  expect((dialog.getByRole('button', { name: 'Save the plan' }) as HTMLButtonElement).disabled).toBe(true)
+  await user.click(section.getByRole('button', { name: 'Remove Part 1: Aim' }))
+  await user.click(dialog.getByRole('button', { name: 'Save the plan' }))
+  await waitFor(() => expect(calls.scope).toEqual(['## Goal\nShow it.\n\n## Points\n- 48 people in two offices\n- Breaks help']))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
   // progress against the plan, before any check
   expect(await screen.findByText('20 %')).toBeTruthy()

@@ -152,7 +152,11 @@ export type ScopeProgress = {
   overall: number
 }
 
-export type ScopeView = { text: string; template: string; templateDe: string; progress: ScopeProgress | null }
+/** The plan as its fields hold it (the core's `ScopePlan`). */
+export type Stage = 'outline' | 'draft' | 'revised' | 'final'
+export type ScopePlan = { goal: string; words?: number; figures?: number; tables?: number; references?: number; deadline?: string; sections: { name: string; target?: number; stage?: Stage }[]; points: { text: string; section?: string; isTicked: boolean }[] }
+/** `holdsAll`: the fields hold all the plan says; if not, it is edited as text, so that nothing is lost. */
+export type ScopeView = { text: string; template: string; templateDe: string; progress: ScopeProgress | null; plan: ScopePlan; holdsAll: boolean }
 export type CheckSummary = { covered: number; partial: number; missing: number }
 
 /** A passage of the document that matches a logged answer. */
@@ -430,6 +434,8 @@ export const api = {
   liveReview: (documentText: string) => invoke<LiveOutcome>('live_review', { documentText }),
   scope: (documentText: string) => invoke<ScopeView>('scope', { documentText }),
   setScope: (text: string, documentText: string) => invoke<void>('set_scope', { text, documentText }),
+  /** Saves the plan from its fields; it is written as the markdown an author could have typed. */
+  setScopePlan: (plan: ScopePlan, isGerman: boolean, documentText: string) => invoke<void>('set_scope_plan', { plan, isGerman, documentText }),
   /** Sends the plan's points and the document to the model; logged. */
   checkPoints: (documentText: string) => invoke<CheckSummary>('check_points', { documentText }),
   /** What there is to export with, where a PDF and a Word file would go, and how this project's exports were last set (null: never). */

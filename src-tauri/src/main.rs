@@ -931,6 +931,11 @@ fn set_scope(editor: State<Editor>, text: String, document_text: String) -> Resu
 }
 
 #[tauri::command]
+fn set_scope_plan(editor: State<Editor>, plan: cowriting_core::scope::ScopePlan, is_german: bool, document_text: String) -> Result<(), String> {
+    editor.session()?.set_scope_plan(&plan, is_german, &document_text)
+}
+
+#[tauri::command]
 async fn check_points(app: tauri::AppHandle, editor: State<'_, Editor>, document_text: String) -> Result<CheckSummary, String> {
     let session = editor.session()?;
     let settings = settings_here(&app, Some(&session));
@@ -1243,6 +1248,7 @@ fn main() {
             live_review,
             scope,
             set_scope,
+            set_scope_plan,
             check_points,
             sources,
             add_bibliography,

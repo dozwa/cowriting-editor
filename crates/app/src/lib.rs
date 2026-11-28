@@ -477,6 +477,10 @@ pub struct ScopeView {
     pub template_de: String,
     /// None while the plan says nothing yet.
     pub progress: Option<ScopeProgress>,
+    /// The plan as the window's fields show it.
+    pub plan: cowriting_core::scope::ScopePlan,
+    /// The fields hold all the plan says; if not, it is edited as text, so that nothing is lost.
+    pub holds_all: bool,
 }
 
 /// What a new scope.md starts from: the headings and the targets to fill in, nothing to read around.
@@ -715,7 +719,16 @@ impl Session {
             let (points, at) = check.map(|c| (c.points, Some(c.ts))).unwrap_or_default();
             scope_progress(&plan, document_text, &points, at.as_deref(), today.get(..10).unwrap_or(&today))
         });
-        ScopeView { text, template: SCOPE_TEMPLATE.to_string(), template_de: SCOPE_TEMPLATE_DE.to_string(), progress }
+        let (plan, holds_all) = (cowriting_core::scope::parse_scope(&text), cowriting_core::scope::fields_hold(&text));
+        ScopeView { text, template: SCOPE_TEMPLATE.to_string(), template_de: SCOPE_TEMPLATE_DE.to_string(), progress, plan, holds_all }
+    }
+
+    /// Saves the plan as the window's fields hold it: written as the markdown an author could have typed, in the
+    /// language the plan is in already, or for a new one in German when the window is.
+    pub fn set_scope_plan(&self, plan: &cowriting_core::scope::ScopePlan, is_german: bool, document_text: &str) -> Result<(), String> {
+        let before = self.workspace.host.read(&self.workspace.sidecar.scope_md()).unwrap_or_default();
+        let german = if before.trim().is_empty() { is_german } else { cowriting_core::scope::is_german(&before) };
+        self.set_scope(&cowriting_core::scope::write_scope(plan, if german { Lang::De } else { Lang::En }), document_text)
     }
 
     /// Saves the author's plan.

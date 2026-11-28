@@ -1,5 +1,5 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
-import type { ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use } from './api'
+import type { ScopePlan, ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use } from './api'
 import { ExpertsPanel } from './experts'
 import { LivePanel, ScopePanel, span } from './plan'
 import { SourcesPanel } from './sources'
@@ -10,7 +10,7 @@ import { Tour, TOUR } from './tour'
 import { createEditor, type Editor, type Format } from './editor'
 import { FormatBar, MarkdownHelp } from './formatbar'
 import { AskPanel, LogPanel } from './panels'
-import { languageFor, m, setLanguage } from './i18n'
+import { language as shownLanguage, languageFor, m, setLanguage } from './i18n'
 import { type Action, type Preferences, STANDARD, TABS, TAB_OF, type Tab, type TabAction, applyLook, keysOf, shortcutsOf } from './preferences'
 import { SettingsDialog } from './settings'
 import { MODEL_NOTICE, when } from './text'
@@ -260,6 +260,19 @@ export function App({ api, makeEditor = createEditor }: Props) {
     if (editor.current === null) return false
     try {
       await api.setScope(text, editor.current.getText())
+      setScope(await api.scope(editor.current.getText()))
+      setError('')
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    }
+  }
+
+  const saveScopePlan = async (plan: ScopePlan): Promise<boolean> => {
+    if (editor.current === null) return false
+    try {
+      await api.setScopePlan(plan, shownLanguage === 'de', editor.current.getText())
       setScope(await api.scope(editor.current.getText()))
       setError('')
       return true
@@ -933,7 +946,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
           ) : tab === 'live' && watching !== null && shownParty !== null ? (
             <LivePanel view={watching} party={shownParty} status={watchStatus} isReady={settings?.isReady ?? true} onChange={(isOn, personas) => void changeWatching(isOn, personas)} onJump={line => editor.current?.jumpToLine(line)} onOpen={openTurn} />
           ) : tab === 'scope' && scope !== null ? (
-            <ScopePanel view={scope} canCheck={settings?.isReady ?? true} isChecking={isChecking} note={checkNote} onSave={saveScope} onCheck={() => void checkPoints()} onJump={line => editor.current?.jumpToLine(line)} />
+            <ScopePanel view={scope} canCheck={settings?.isReady ?? true} isChecking={isChecking} note={checkNote} onSave={saveScope} onSavePlan={saveScopePlan} onCheck={() => void checkPoints()} onJump={line => editor.current?.jumpToLine(line)} />
           ) : tab === 'project' ? (
             <ProjectPanel
               view={files}
