@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { type CheckedRef, GUIDES, type SourceHits, type SourcesView } from './api'
 import { m } from './i18n'
 import { when } from './text'
 import { More } from './more'
+import { Working } from './parts'
 
 type Props = {
   view: SourcesView
@@ -14,7 +15,8 @@ type Props = {
   /** Shows where styles can be downloaded, in the browser. */
   onStyles(): void
   onSearch(query: string): Promise<SourceHits | null>
-  onCheck(): Promise<void>
+  /** Checks the references the document cites, or all; says how far it is after each step and asks whether to go on. */
+  onCheck(citedOnly: boolean, progress: (done: number, total: number) => void, isStopped: () => boolean): Promise<void>
   /** Puts a citation of this key into the document, where the cursor is. */
   onCite(key: string): void
 }
@@ -27,7 +29,22 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
   const style = view.style
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<SourceHits | null>(null)
-  const [isChecking, setChecking] = useState(false)
+  /** How far a running check is; null while none runs. */
+  const [checking, setChecking] = useState<{ done: number; total: number } | null>(null)
+  /** Where the last check was stopped before its end. */
+  const [stoppedAt, setStoppedAt] = useState<{ done: number; total: number } | null>(null)
+  const isStopped = useRef(false)
+  /** The references the document cites that a bibliography file holds: the ones a check is usually about. */
+  const citedHere = view.files.length === 0 ? 0 : view.cited - view.missing.length
+  const check = async (citedOnly: boolean) => {
+    isStopped.current = false
+    setStoppedAt(null)
+    let far = { done: 0, total: citedOnly ? citedHere : view.entries }
+    setChecking(far)
+    await onCheck(citedOnly, (done, total) => setChecking((far = { done, total })), () => isStopped.current)
+    setChecking(null)
+    if (far.done < far.total && isStopped.current) setStoppedAt(far)
+  }
   const rows = view.checked === null ? [] : [...view.checked.rows].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status))
   const t = m.sources
   const count = (status: CheckedRef['status']) => rows.filter(row => row.status === status).length
@@ -105,16 +122,19 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
       <section>
         <h3>{t.checkHeading}</h3>
         <More more={t.checkNoteMore}>{t.checkNote}</More>
-        <button
-          disabled={isChecking || view.entries === 0}
-          onClick={async () => {
-            setChecking(true)
-            await onCheck()
-            setChecking(false)
-          }}
-        >
-          {isChecking ? t.checking : view.entries === 0 ? t.checkNothing : t.checkButton(view.entries)}
-        </button>
+        {checking !== null ? (
+          <Working done={checking.done} total={checking.total} onStop={() => (isStopped.current = true)}>{t.checking}</Working>
+        ) : (
+          <div className="row">
+            {citedHere > 0 && <button onClick={() => void check(true)}>{t.checkCited(citedHere)}</button>}
+            {(citedHere === 0 || view.entries > citedHere) && (
+              <button className={citedHere > 0 ? 'link' : undefined} disabled={view.entries === 0} onClick={() => void check(false)}>
+                {view.entries === 0 ? t.checkNothing : citedHere > 0 ? t.checkAll(view.entries) : t.checkButton(view.entries)}
+              </button>
+            )}
+          </div>
+        )}
+        {stoppedAt !== null && <p className="muted" role="status">{t.checkStopped(stoppedAt.done, stoppedAt.total)}</p>}
         {view.entries === 0 && <p className="muted">{t.checkNeedsFile}</p>}
         {view.checked !== null && (
           <>

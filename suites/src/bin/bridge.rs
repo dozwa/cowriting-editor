@@ -260,7 +260,13 @@ impl Bridge {
             "remove_style" => self.session()?.remove_style().map(|_| Value::Null),
             "remove_bibliography" => self.session()?.remove_bibliography(&text("path")).map(|_| Value::Null),
             "search_sources" => Ok(json!(runtime.block_on(self.session()?.search_sources(&text("query"), &text("documentText"))))),
-            "check_references" => runtime.block_on(self.session()?.check_references_online(&text("documentText"))).map(|found| json!(found)),
+            "check_references_part" => runtime
+                .block_on(self.session()?.check_references_part_online(
+                    &text("documentText"),
+                    args["from"].as_u64().unwrap_or(0) as usize,
+                    args["citedOnly"].as_bool().unwrap_or(false),
+                ))
+                .map(|found| json!(found)),
             "export_setup" => {
                 let session = self.session()?;
                 Ok(json!([

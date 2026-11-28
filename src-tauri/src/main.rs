@@ -11,7 +11,7 @@ use cowriting_app::update_check;
 use cowriting_app::usage::{self, Counted, Sender};
 use cowriting_app::{
     export_tools, list_models, make_backend, model_status, tested_models, AiTextRow, BackendSettings, DocumentExport, ExportOptions, ExportTools, Exported, FileFormat, LiveView,
-    LogView, Opened, PartyView, PdfChoice, ScopeView, Session, SourceHits, SourcesView, VerifyFile,
+    LogView, Opened, PartyView, PdfChoice, ScopeView, Session, SourceHits, SourcesView,
 };
 use cowriting_core::host::{DiskHost, Host};
 use cowriting_core::review::{CheckSummary, LiveOutcome};
@@ -971,10 +971,11 @@ async fn search_sources(editor: State<'_, Editor>, query: String, document_text:
     Ok(session.search_sources(&query, &document_text).await)
 }
 
+/// One step of the reference check; the window asks for the next until all are done or the author stops it.
 #[tauri::command]
-async fn check_references(editor: State<'_, Editor>, document_text: String) -> Result<VerifyFile, String> {
+async fn check_references_part(editor: State<'_, Editor>, document_text: String, from: usize, cited_only: bool) -> Result<cowriting_app::CheckedPart, String> {
     let session = editor.session()?;
-    session.check_references_online(&document_text).await
+    session.check_references_part_online(&document_text, from, cited_only).await
 }
 
 /// The tools, where a PDF and a Word file would go, the project's kept choice, and for a file of a project the export of the whole.
@@ -1249,7 +1250,7 @@ fn main() {
             set_style,
             remove_style,
             search_sources,
-            check_references,
+            check_references_part,
             export_setup,
             keep_export_choice,
             layouts,

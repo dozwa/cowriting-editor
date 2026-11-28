@@ -455,8 +455,25 @@ async fn the_authors_references_are_read_searched_and_checked_but_never_written(
     assert_eq!(checked.rows.len(), 9);
     assert_eq!(serde_json::to_value(&checked.rows[0]).unwrap()["status"], "ok");
     assert_eq!(serde_json::to_value(&checked.rows[1]).unwrap()["status"], "not_found");
-    assert_eq!(session.sources_view(text).checked, Some(checked));
+    assert_eq!(session.sources_view(text).checked, Some(checked.clone()));
     assert!(session.log_view(text).unwrap().turns.is_empty());
+
+    // step by step, so that the window can count along: each step adds to what is kept, and the first starts anew
+    let step = cowriting_app::CHECK_STEP;
+    let first = session.check_references_part(&OneRecord, text, 0, false).await.unwrap();
+    assert_eq!((first.total, first.checked.rows.len()), (9, step));
+    assert_eq!(session.sources_view(text).checked.unwrap().rows.len(), step, "a check that is stopped here keeps what it found");
+    let second = session.check_references_part(&OneRecord, text, step, false).await.unwrap();
+    assert_eq!(second.checked.rows.len(), 2 * step);
+    assert_eq!(second.checked.rows[..step], first.checked.rows[..]);
+    let last = session.check_references_part(&OneRecord, text, 2 * step, false).await.unwrap();
+    assert_eq!(last.checked.rows, checked.rows);
+    // only what the document cites: far fewer questions to Crossref for a text that cites little of a large library
+    let cited = cowriting_core::sources::cited_keys(text);
+    let only = session.check_references_part(&OneRecord, text, 0, true).await.unwrap();
+    assert!(only.total < 9 && only.total > 0, "{} of 9", only.total);
+    assert!(only.checked.rows.iter().all(|row| cited.contains(&row.key)));
+    assert!(session.check_references_part(&OneRecord, "Nothing is cited here.", 0, true).await.is_err());
 
     session.remove_bibliography(&folder.path("elsewhere/more.ris")).unwrap();
     assert_eq!(session.sources_view(text).files.len(), 1);

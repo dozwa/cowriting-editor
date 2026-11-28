@@ -3,7 +3,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound } from './api'
+import type { CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound } from './api'
 import { App, shownVersion } from './App'
 import { layoutInFrontMatter } from './dialogs'
 import type { Editor, EditorHandlers, Format, View } from './editor'
@@ -47,7 +47,7 @@ async function documentOpened(name = 'thesis.md') {
   await screen.findByLabelText('Document')
 }
 
-function standIn(options: { isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string } = {}) {
+function standIn(options: { /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string } = {}) {
   let exportChoice: PdfChoice | null = options.exportChoice ?? null
   let book: { goal: string; words?: number; files: string[]; aiReadsFiles?: boolean } | null = options.book === undefined ? null : { goal: '', files: [...options.book] }
   let openPath = ''
@@ -351,13 +351,17 @@ function standIn(options: { isReady?: boolean; holdAnswer?: boolean; answer?: st
       calls.searched.push(query)
       return { from: 'bibliography', hits: [{ citekey: 'smith2020', title: 'Walking breaks and attention', authors: 'Smith, Lee', year: '2020', doi: '10.1000/walk.2020', file: 'refs.bib' }] }
     },
-    checkReferences: async () => {
-      refsChecked = { ts: '2026-11-23T10:00:00.000Z', rows: [
+    checkReferencesPart: async (_text, from, citedOnly) => {
+      await options.checkWaits?.()
+      const all: CheckedRef[] = [
         { key: 'smith2020', derived: false, file: 'refs.bib', title: 'Walking breaks and attention', year: '2020', doi: '10.1000/walk.2020', status: 'ok' },
         { key: 'lee2021', derived: false, file: 'refs.bib', title: 'Sitting time, measured', year: '2021', doi: '10.1000/sit.2021', status: 'mismatch', found: { doi: '10.1000/sit.2021', title: 'Standing desks in schools', year: '2021' } },
         { key: 'nodoi', derived: false, file: 'refs.bib', title: 'An entry with nothing else', year: '', doi: '', status: 'no_doi', suggestion: '10.1000/entry' },
-      ] }
-      return refsChecked
+      ]
+      const wanted = citedOnly ? all.slice(0, 1) : all
+      // two at a time, as the app takes a few at a time
+      refsChecked = { ts: '2026-11-23T10:00:00.000Z', rows: [...(from === 0 ? [] : refsChecked?.rows ?? []), ...wanted.slice(from, from + 2)] }
+      return { checked: refsChecked, total: wanted.length }
     },
     scope: async documentText => ({ text: plan, template: '## Goal\n\n## Points\n', templateDe: '## Ziel\n\n## Kernaussagen\n', progress: progress(documentText) }),
     setScope: async text => {
@@ -905,15 +909,45 @@ test('the author adds a bibliography, finds a reference and has the references c
   expect((screen.getByLabelText('Document') as HTMLTextAreaElement).value).toContain('[@smith2020]')
 
   // the check: what needs a look comes first, and a suggested DOI is not called verified
-  await user.click(screen.getByRole('button', { name: 'Check 3 references' }))
-  expect((await screen.findByRole('status')).textContent).toMatch(/1 fine, 1 to look at, 1 without a DOI/)
+  // what the document cites is the check on offer; all of the file is the second choice
+  expect(screen.getByRole('button', { name: 'Check the 1 cited reference' })).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Check all 3' }))
+  expect((await screen.findByText(/1 fine, 1 to look at, 1 without a DOI/)).getAttribute('role')).toBe('status')
   const verdicts = Array.from(document.querySelectorAll('.refs .verdict')).map(v => v.textContent)
   expect(verdicts).toEqual(['the DOI belongs to something else', 'no DOI', 'DOI and title agree'])
   expect(screen.getByText(/Crossref has: Standing desks in schools/)).toBeTruthy()
   expect(screen.getByText(/Check it yourself before you use it/)).toBeTruthy()
 
+  await user.click(screen.getByRole('button', { name: 'Check the 1 cited reference' }))
+  await waitFor(() => expect(document.querySelectorAll('.refs .verdict').length).toBe(1))
+
   await user.click(screen.getByRole('button', { name: 'Take off the list' }))
   expect(await screen.findByText(/No bibliography yet/)).toBeTruthy()
+})
+
+test('a running check of the references shows how far it is and can be stopped, keeping what it found', async () => {
+  const user = userEvent.setup()
+  const steps: (() => void)[] = []
+  const { api } = standIn({ checkWaits: () => new Promise<void>(go => steps.push(go)) })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('tab', { name: 'Sources' }))
+  await user.click(await screen.findByRole('button', { name: 'Add a bibliography file' }))
+  await user.click(await screen.findByRole('button', { name: 'Check all 3' }))
+
+  // at work: said in words, counted, and not a greyed button
+  const sign = await screen.findByText('Checking against Crossref…')
+  expect(sign.closest('[role="status"]')?.textContent).toContain('0 of 3')
+  expect(screen.queryByRole('button', { name: 'Check all 3' })).toBeNull()
+  expect(screen.getByRole('progressbar').getAttribute('value')).toBe('0')
+
+  // stopped between two steps: the step under way ends and what it found is kept, the rest is not asked for
+  await user.click(screen.getByRole('button', { name: 'Stop' }))
+  steps.shift()!()
+  expect(await screen.findByText('Stopped: 2 of 3 checked. What was found is below.')).toBeTruthy()
+  expect(document.querySelectorAll('.refs .verdict').length).toBe(2)
+  expect(screen.getByRole('button', { name: 'Check all 3' })).toBeTruthy()
+  expect(steps.length).toBe(0)
 })
 
 test('the author exports the document as it is in the editor, and is told which keys were not found', async () => {

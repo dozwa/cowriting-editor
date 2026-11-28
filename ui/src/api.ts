@@ -479,7 +479,8 @@ export const api = {
   setStyle: (path: string, documentText: string) => invoke<void>('set_style', { path, documentText }),
   removeStyle: () => invoke<void>('remove_style'),
   searchSources: (query: string, documentText: string) => invoke<SourceHits>('search_sources', { query, documentText }),
-  checkReferences: (documentText: string) => invoke<SourcesView['checked']>('check_references', { documentText }),
+  /** One step of the reference check, from the reference with this number on: the result so far, and how many the whole check has. */
+  checkReferencesPart: (documentText: string, from: number, citedOnly: boolean) => invoke<{ checked: NonNullable<SourcesView['checked']>; total: number }>('check_references_part', { documentText, from, citedOnly }),
   /** Ends the answer under way; `ask` then comes back with what was read so far. */
   stopAnswer: () => invoke<void>('stop_answer'),
   ask: (input: { text: string; replyTo: string | null; persona: string | null; command?: string | null; documentText: string }, onEvent: (event: AskEvent) => void) => {

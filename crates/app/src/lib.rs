@@ -436,6 +436,17 @@ pub struct SourcesView {
     pub style: Option<Style>,
 }
 
+/// How many references one step of the check takes: few enough that the window counts along and can stop between two steps.
+pub const CHECK_STEP: usize = 4;
+
+/// The result of the check after one more step, and how many references the whole check has.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckedPart {
+    pub checked: VerifyFile,
+    pub total: usize,
+}
+
 /// What a reference check found (`verify.json`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct VerifyFile {
@@ -953,11 +964,6 @@ impl Session {
         std::path::Path::new(&sidecar.folder).join(format!("{stem}.{}", format.extension())).to_string_lossy().into_owned()
     }
 
-    /// The reference check against Crossref itself.
-    pub async fn check_references_online(&self, document_text: &str) -> Result<VerifyFile, String> {
-        self.check_references(&cowriting_backends::lookup::Crossref::default(), document_text).await
-    }
-
     /// Checks every reference against Crossref (or a stand-in) and keeps the result. No AI is involved, so nothing is logged.
     pub async fn check_references(&self, references: &dyn References, document_text: &str) -> Result<VerifyFile, String> {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
@@ -973,6 +979,41 @@ impl Session {
         sidecar.ensure(host, document_text).map_err(error)?;
         stored::write(host, &sidecar.verify_json(), &stored::VERIFY, &file).map_err(|e| format!("The result could not be saved: {e}"))?;
         Ok(file)
+    }
+
+    /// The reference check against Crossref itself, a few references at a time.
+    pub async fn check_references_part_online(&self, document_text: &str, from: usize, is_cited_only: bool) -> Result<CheckedPart, String> {
+        self.check_references_part(&cowriting_backends::lookup::Crossref::default(), document_text, from, is_cited_only).await
+    }
+
+    /// One step of the reference check: the next few references from `from` on, of all the files hold or of those the document cites.
+    /// What is found is kept after every step, so the window can count along, and a check that is stopped keeps what it had. The step that
+    /// begins at 0 starts the result anew.
+    pub async fn check_references_part(&self, references: &dyn References, document_text: &str, from: usize, is_cited_only: bool) -> Result<CheckedPart, String> {
+        let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
+        let bibliography = load_bibliography(host, sidecar, document_text);
+        let cited = cited_keys(document_text);
+        let entries: Vec<_> = bibliography.entries.into_iter().filter(|entry| !is_cited_only || (!entry.derived && cited.contains(&entry.key))).collect();
+        if entries.is_empty() {
+            return Err(if is_cited_only {
+                "None of the references the document cites is in a bibliography file."
+            } else {
+                "There are no references to check: add a bibliography file first."
+            }
+            .into());
+        }
+        let total = entries.len();
+        let part = &entries[from.min(total)..(from + CHECK_STEP).min(total)];
+        let found = check_references(part, references).await;
+        let mut rows = if from == 0 { Vec::new() } else { stored::read_as::<VerifyFile>(host, &sidecar.verify_json(), &stored::VERIFY).map(|file| file.rows).unwrap_or_default() };
+        if from == 0 && found.iter().all(|row| row.status == Status::Error) {
+            return Err(format!("The check could not be made: {}", found[0].detail.clone().unwrap_or_default()));
+        }
+        rows.extend(found);
+        let file = VerifyFile { ts: host.now(), rows, extra: Default::default() };
+        sidecar.ensure(host, document_text).map_err(error)?;
+        stored::write(host, &sidecar.verify_json(), &stored::VERIFY, &file).map_err(|e| format!("The result could not be saved: {e}"))?;
+        Ok(CheckedPart { checked: file, total })
     }
 
     /// Takes over the AI log of a document that is no longer in this folder: the author says this is that document, renamed.

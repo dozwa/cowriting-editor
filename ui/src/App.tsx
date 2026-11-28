@@ -962,7 +962,16 @@ export function App({ api, makeEditor = createEditor }: Props) {
               onNoStyle={async () => void (await withSources(() => api.removeStyle()))}
               onStyles={() => void api.openGuide('styles').catch(fail)}
               onSearch={query => withSources(text => api.searchSources(query, text))}
-              onCheck={async () => void (await withSources(text => api.checkReferences(text)))}
+              onCheck={async (citedOnly, progress, isStopped) => {
+                // a few references at a time: the panel counts along, shows what is found, and can stop between two steps
+                for (let from = 0; ; ) {
+                  const part = await withSources(text => api.checkReferencesPart(text, from, citedOnly))
+                  if (part === null) return
+                  from = part.checked.rows.length
+                  progress(from, part.total)
+                  if (from >= part.total || isStopped()) return
+                }
+              }}
               onCite={key => editor.current?.insert(`[@${key}]`)}
             />
           ) : (

@@ -201,6 +201,11 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- **The check of references shows that it runs, how far it is, and can be stopped**: a line that
+  keeps being drawn, "112 of 378", and "Stop"; what was found appears as it comes and is kept when
+  the check is stopped. The check on offer is now that of the references the document cites;
+  "Check all" is the second choice. Before, a greyed button was the only sign, and a document
+  citing one reference checked the whole library.
 - **A successful export is answered by a message of its own**, "Exported", with the name of the
   file, where it was written, and the next steps: open it, show it in Finder (Explorer, its
   folder), export once more, or close. Before, the outcome was a paragraph in the middle of the
