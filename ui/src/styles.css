@@ -140,6 +140,10 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .looks button { font-size: 12px; padding: 0 7px; border-color: transparent; background: none; color: var(--soft); border-radius: 5px; }
 .looks button:hover { color: var(--ink); border-color: transparent; }
 .looks button[aria-pressed='true'] { background: var(--desk); color: var(--ink); font-weight: 650; }
+/* a live review that is on: said in the AI's blue, with the dot that says it reads along */
+.status .live-on { border: 0; padding: 0 2px; background: none; color: var(--pencil); font-size: 12px; font-weight: 650; }
+.status .live-on::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--pencil); margin-right: 6px; vertical-align: 1px; }
+.status .live-on:hover { text-decoration: underline; }
 .status { display: flex; gap: 8px; align-items: center; padding: 3px 14px; border-top: 1px solid var(--rule); background: var(--page); font-size: 12px; color: var(--soft); }
 
 /* the manuscript: nothing on it is blue */

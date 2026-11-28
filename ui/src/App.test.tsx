@@ -1718,11 +1718,15 @@ test('a tab the author hides is out of the row, and comes back while it is opene
   await user.click(screen.getByRole('tab', { name: 'Ask' }))
   expect(row()).toEqual(['Ask', 'Plan', 'Project', 'Sources'])
 
-  // live review that is on keeps its tab in the row
+  // a tab that is unticked is out of the row, also that of a live review that is on: the status bar says that it runs and leads to it
+  expect(screen.queryByRole('button', { name: 'Live review on' })).toBeNull()
   await user.keyboard('{Control>}3{/Control}')
   await user.click(await screen.findByRole('checkbox', { name: /Live review/ }))
   await user.click(screen.getByRole('tab', { name: 'Ask' }))
-  await waitFor(() => expect(row()).toEqual(['Ask', 'Live review', 'Plan', 'Project', 'Sources']))
+  await waitFor(() => expect(row()).toEqual(['Ask', 'Plan', 'Project', 'Sources']))
+  await user.click(screen.getByRole('button', { name: 'Live review on' }))
+  expect(row()).toEqual(['Ask', 'Live review', 'Plan', 'Project', 'Sources'])
+  expect(screen.getByRole('tab', { name: /Live review/ }).getAttribute('aria-selected')).toBe('true')
 })
 
 test('shortcuts do what their buttons do, and the author can give them other keys', async () => {

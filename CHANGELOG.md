@@ -171,6 +171,10 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Fixed
 
+- **A tab unticked in the settings is out of the side panel, also "Live review" while it is on.**
+  It used to stay in the row then, with the reason behind "More" and gone in the calm mode, so the
+  setting looked ignored. A live review that is on is now said in the status bar, "Live review
+  on", which leads to it.
 - **PDF export with Typst and pictures.** Every export with Typst failed as soon as the document
   held a picture. Run on macOS; not yet on Windows and Linux. On Windows a picture is still not
   found when the temporary folder is on another drive than the document. (#7)

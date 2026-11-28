@@ -58,6 +58,9 @@ export const app = {
   tabAskTitle: 'What you ask the AI about your text, and what it answers',
   tabExperts: 'Experts',
   tabExpertsTitle: 'Reviewers with a point of view, and what you tell them about this document',
+  /** In the status bar while live review is on, whatever tabs are shown. */
+  liveOn: 'Live review on',
+  liveOnTitle: 'Experts read along while you write. Opens Live review, where it is turned off',
   tabLive: 'Live review',
   tabLiveTitle: 'Short hints from the experts while you write. Off until you turn it on',
   newHints: (n: number) => `${n} ${n === 1 ? 'new hint' : 'new hints'}`,

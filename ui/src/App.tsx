@@ -792,8 +792,9 @@ export function App({ api, makeEditor = createEditor }: Props) {
   }
 
   const open_ = log.stats.unannotated
-  // a hidden tab is in the row while it is the open one (a shortcut, the tour or a link led there), and Live review while it is on
-  const inRow = (which: Tab) => which === tab || !(preferences.hiddenTabs as Tab[]).includes(which) || (which === 'live' && watching?.isOn === true)
+  // a hidden tab is in the row while it is the open one (a shortcut, the tour or a link led there). A live review that is on
+  // is said in the status bar, whatever the row shows: a review that sends the text to a provider never runs out of sight
+  const inRow = (which: Tab) => which === tab || !(preferences.hiddenTabs as Tab[]).includes(which)
   const stored = [...(settings?.notices ?? []), ...doc.notices]
   const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path
 
@@ -1008,6 +1009,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
           <button aria-pressed={look.source} onClick={() => turn('source')} title={m.app.sourceTitle}>{m.app.source}</button>
           <button data-tour="around" aria-pressed={preferences.calm} onClick={() => void setCalm(!preferences.calm)} title={m.app.calmTitle}>{m.app.calm}</button>
         </span>
+        {watching?.isOn === true && <button className="live-on" title={m.app.liveOnTitle} onClick={() => setTab('live')}>{m.app.liveOn}</button>}
         <span>{m.app.logged(log.stats.turns, open_, log.guard.length)}</span>
         {version}
       </footer>

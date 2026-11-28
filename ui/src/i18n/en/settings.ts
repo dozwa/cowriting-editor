@@ -206,7 +206,7 @@ export const settings = {
   calmHint: 'The editor looks cleaner; everything still works the same. Warnings stay.',
   shownTabs: 'Tabs of the side panel',
   shownTabsHint: 'A tab you untick is only out of the row: what it holds stays as it is.',
-  shownTabsHintMore: 'The log is kept as before. Its shortcut still opens it, and Live review is in the row while it is on. "Ask" is always there.',
+  shownTabsHintMore: 'The log is kept as before. Its shortcut still opens it. While Live review is on, the status bar says so and leads to it, also when its tab is out of the row. "Ask" is always there.',
   tabNames: { experts: 'Experts', live: 'Live review', scope: 'Plan', project: 'Project', sources: 'Sources', log: 'Log' },
   onlyThisDocument: (name: string) => `Only for ${name}`,
   ownLanguagesHint: 'The three languages below then hold for this document alone; the editor’s own language is the same everywhere.',

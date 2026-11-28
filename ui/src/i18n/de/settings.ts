@@ -208,7 +208,7 @@ export const settings: typeof pattern = {
   calmHint: 'Der Editor wirkt aufgeräumter; alles funktioniert wie zuvor. Warnungen bleiben.',
   shownTabs: 'Reiter der Seitenleiste',
   shownTabsHint: 'Ein Reiter ohne Haken fehlt nur in der Leiste: Was er enthält, bleibt, wie es ist.',
-  shownTabsHintMore: 'Das Protokoll wird weiter geführt. Sein Tastenkürzel öffnet ihn weiterhin, und Live-Review steht in der Leiste, solange es eingeschaltet ist. „Fragen“ ist immer da.',
+  shownTabsHintMore: 'Das Protokoll wird weiter geführt. Sein Tastenkürzel öffnet ihn weiterhin. Solange Live-Review eingeschaltet ist, steht das in der Statusleiste und führt dorthin, auch wenn sein Reiter nicht in der Leiste steht. „Fragen“ ist immer da.',
   tabNames: { experts: 'Experten', live: 'Live-Review', scope: 'Plan', project: 'Projekt', sources: 'Quellen', log: 'Protokoll' },
   onlyThisDocument: name => `Nur für ${name}`,
   ownLanguagesHint: 'Die drei Sprachen unten gelten dann nur für dieses Dokument; die Sprache des Editors selbst ist überall dieselbe.',

@@ -79,7 +79,6 @@ when its issue is done; a newly found departure is added with its issue.
 | Live review | Classifying is behind a link, unlike under an expert's review | #51 |
 | Tab "Experts" | The linked files are a growing list inline; they need a dialog | #52 |
 | Plan | A format typed by hand, described in paragraphs above a text field | #53 |
-| Settings, tabs of the side panel | Why a tab stays is behind "More" and hidden in the calm mode | #54 |
 | Count in the head | Its detail is a tooltip only | #58 |
 
 The components for dialog, small panel, message and sign of work, and going through the rest of

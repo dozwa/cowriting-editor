@@ -54,6 +54,8 @@ export const app: typeof pattern = {
   tabAskTitle: 'Was Sie die KI zu Ihrem Text fragen und was sie antwortet',
   tabExperts: 'Experten',
   tabExpertsTitle: 'Gutachter mit einem eigenen Blickwinkel und was Sie ihnen zu diesem Dokument mitgeben',
+  liveOn: 'Live-Review an',
+  liveOnTitle: 'Experten lesen beim Schreiben mit. Öffnet Live-Review, wo es ausgeschaltet wird',
   tabLive: 'Live-Review',
   tabLiveTitle: 'Kurze Hinweise der Experten beim Schreiben. Aus, bis Sie es einschalten',
   newHints: (n: number) => `${n} ${n === 1 ? 'neuer Hinweis' : 'neue Hinweise'}`,
