@@ -25,6 +25,10 @@ git push                                # CI checks and tests, nothing more
 
 Every change gets a line in `CHANGELOG.md` under "On `dev`, in no release".
 
+A change to the window is checked against `docs/INTERFACE.md` before it is committed: which form
+a thing takes (inline, dialog, message, explanation, tooltip) is decided there, not anew each time.
+What departs from it is fixed, or the rule is changed in the same commit with the reason.
+
 A push is checked and tested by CI (types, formatting, clippy, the tests); **no app is built**.
 To have the dev app:
 

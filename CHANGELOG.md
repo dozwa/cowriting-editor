@@ -219,6 +219,10 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### For those who build it
 
+- **`docs/INTERFACE.md`** is the rule for the window: when a thing is inline, a dialog, a small
+  panel, a message, an explanation, behind "More" or a tooltip, and how each behaves. It lists
+  where the window departs from it today. `DEVELOPING.md` makes it the check for a change to the
+  interface.
 - **`README-DEV.md`** says how to fetch the newest dev build from its CI run and install it on
   macOS, Windows and Linux.
 - **A dev app and an alpha.** What is built by default is "CoWriting Editor Dev", version
