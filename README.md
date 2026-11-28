@@ -54,7 +54,9 @@ export. The editor reads these files and never changes them.
   your cursor is.
 - **Check the references** looks up every DOI at Crossref and compares title and year. A reference
   without a DOI is looked up by title; a DOI found that way is a suggestion for you to check, never
-  a verification. No AI is involved.
+  a verification. No AI is involved. The check on offer is that of the references your text cites;
+  all of your files is the second choice. It shows how far it is and can be stopped, and what it
+  found by then is kept.
 - The Sources tab names keys your text cites that no bibliography file holds.
 - The AI can search your bibliography files (`search_bibliography`). It cannot search Zotero or the
   web, and it cannot change a reference.
@@ -393,8 +395,9 @@ change are sent to the AI once you pause for 20 seconds, at most once a minute a
 hour (the settings change these numbers), and the experts you chose leave short hints with line numbers. Each review is logged like
 any other AI input. What was in the document before you turned it on is not sent.
 
-**Plan** is your plan in plain text (`scope.md` in the project's folder): a goal, targets, sections and
-the points the text must make. The Plan tab shows how far the text is. "Check the points" sends
+**Plan** is your plan: a goal, targets, sections and the points the text must make. You fill it in
+in a dialog with a field for each of these; it is kept as plain text (`scope.md` in the project's
+folder) and can be edited as that text too. The Plan tab shows how far the text is. "Check the points" sends
 the points and the document to the AI and asks which points the text makes; that is logged too.
 The AI cannot change the plan.
 
