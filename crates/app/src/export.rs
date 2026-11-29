@@ -432,6 +432,12 @@ pub fn references(bibliography: &cowriting_core::sources::Bibliography, document
     References { files, from_zotero: cited.iter().filter(|key| from_zotero.contains(*key)).count(), missing }
 }
 
+/// The reference style an export uses when the author chose none and the document names none:
+/// Harvard as "Cite Them Right" has it (author and year), from the Citation Style Language project
+/// under CC BY-SA 3.0, unchanged. pandoc's own fallback is Chicago, which nobody chose. The words
+/// a style adds ("and", "available at") follow the document's language.
+pub const BUILT_IN_STYLE: &str = include_str!("../styles/harvard-cite-them-right.csl");
+
 /// What pandoc is called with. The document comes on standard input, so what is exported is what the editor shows.
 /// `pdf_engine` is the program's name and where it is.
 /// `style` is a CSL file the author chose in the editor; a style the document names itself (`csl:`) pandoc reads on its own.

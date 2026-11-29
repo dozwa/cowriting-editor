@@ -223,3 +223,54 @@ fn a_picture_with_a_width_written_after_it_is_that_share_of_the_texts_width() {
         assert!(made.warnings.is_empty(), "{:?}", made.warnings);
     }
 }
+
+/// The words of a Word file's page, without its marks.
+fn words_of(file: &str) -> String {
+    let page = part(file, "word/document.xml").replace("</w:p>", "\n");
+    let mut text = String::new();
+    let mut is_mark = false;
+    for c in page.chars() {
+        match c {
+            '<' => is_mark = true,
+            '>' => is_mark = false,
+            c if !is_mark => text.push(c),
+            _ => {}
+        }
+    }
+    text
+}
+
+/// Without a style of the author's the export uses the editor's own, Harvard, in the document's language (#45).
+#[test]
+fn citations_come_out_in_the_built_in_harvard_style_unless_the_author_or_the_document_names_another() {
+    if !has_pandoc() {
+        return;
+    }
+    let folder = Folder::new("built-in-style");
+    std::fs::write(folder.path("refs.bib"), "@article{smith2020,\n  author = {Smith, Anna and Lee, Ben},\n  title = {Walking breaks at work},\n  journal = {Journal of Work},\n  year = {2020},\n  volume = {4},\n  pages = {1--9}\n}\n").unwrap();
+    let numbers = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<style xmlns=\"http://purl.org/net/xbiblio/csl\" class=\"in-text\" version=\"1.0\">\n  <info><title>Numbers</title><id>numbers</id><updated>2026-01-01T00:00:00+00:00</updated></info>\n  <citation><layout prefix=\"[\" suffix=\"]\" delimiter=\", \"><text variable=\"citation-number\"/></layout></citation>\n  <bibliography><layout><text variable=\"citation-number\" suffix=\". \"/><text variable=\"title\"/></layout></bibliography>\n</style>\n";
+    std::fs::write(folder.path("numbers.csl"), numbers).unwrap();
+    let body = "@smith2020 asked people to walk. Breaks help [@smith2020].\n\n# References\n";
+    let english = format!("---\nbibliography: refs.bib\nlang: en-GB\n---\n\n{body}");
+    let german = format!("---\nbibliography: refs.bib\nlang: de-DE\n---\n\n{body}");
+    let named = format!("---\nbibliography: refs.bib\ncsl: numbers.csl\n---\n\n{body}");
+    std::fs::write(folder.path("thesis.md"), &english).unwrap();
+    let (session, _) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();
+    let words = |name: &str, text: &str| {
+        session.export_document(FileFormat::Docx, &folder.path(name), text, None, &PdfChoice::default()).unwrap_or_else(|e| panic!("{name}: {e}"));
+        words_of(&folder.path(name))
+    };
+
+    // one citation in the sentence and one in brackets, and the entry of the list as Harvard sets it
+    let page = words("english.docx", &english);
+    assert!(page.contains("Smith and Lee (2020) asked people to walk. Breaks help (Smith and Lee, 2020)."), "{page}");
+    assert!(page.contains("Smith, A. and Lee, B. (2020)"), "{page}");
+    // the words the style adds follow the document's language
+    let page = words("german.docx", &german);
+    assert!(page.contains("Smith und Lee (2020) asked people to walk. Breaks help (Smith und Lee, 2020)."), "{page}");
+
+    // a style the document names comes first, and so does one the author chose in the editor
+    assert!(words("named.docx", &named).contains("Breaks help [1]."));
+    session.set_style(&folder.path("numbers.csl"), &english).unwrap();
+    assert!(words("chosen.docx", &english).contains("Breaks help [1]."));
+}

@@ -1922,8 +1922,8 @@ test('the author chooses a reference style file for the export, and takes it off
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Sources' }))
-  // without a choice the export's style is named, so nobody wonders where "Chicago" came from
-  expect(await screen.findByText(/None chosen: citations and the reference list are exported in pandoc's standard style/)).toBeTruthy()
+  // without a choice the export's style is named, so nobody wonders where it came from
+  expect(await screen.findByText(/None chosen: citations and the reference list are exported in Harvard \(Cite Them Right; author and year\), the style built into the editor/)).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Choose a style file' }))
   expect(await screen.findByText('American Psychological Association 7th edition')).toBeTruthy()
   expect(screen.getByText('apa.csl')).toBeTruthy()

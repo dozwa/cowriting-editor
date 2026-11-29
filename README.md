@@ -119,11 +119,13 @@ journal has a Word template, choose it in the export dialog ("Choose a Word temp
 typefaces, the page and the header and footer then come from that file, and of the layout only
 the numbering of the headings is used. The template is read, never changed.
 
-**Reference style.** Without a choice, citations and the reference list are in pandoc's default
-style (Chicago author-date). In the Sources tab you can choose a style file (`.csl`, as
+**Reference style.** Without a choice, citations and the reference list are in Harvard as "Cite
+Them Right" has it (author and year), a style built into the editor; the words it adds ("and",
+"available at") follow the language of your document. In the Sources tab you can choose a style file (`.csl`, as
 zotero.org/styles has them) for this document; like a bibliography file it is read where it lies
 and never changed. A style the document names itself (`csl: apa.csl` in the front matter) comes
-first. Licences of the two programs: `src-tauri/tools/`.
+first. Licences of the two programs and of the built-in style (CC BY-SA 3.0, from the Citation
+Style Language project): `src-tauri/tools/`.
 
 ## Writing markdown
 

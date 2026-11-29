@@ -595,8 +595,9 @@ fn an_export_is_a_pdf_or_word_file_with_the_references_behind_the_citekeys() {
     let back = std::process::Command::new(pandoc).args([folder.path("thesis.docx").as_str(), "--to", "plain", "--wrap", "none"]).output().unwrap();
     let plain = String::from_utf8_lossy(&back.stdout);
     // citations are resolved, the unknown key is left visible, and the reference list has both sources
-    assert!(plain.contains("(Smith et al. 2020; ghost1999?)") && plain.contains("(Okafor 2024)"), "{plain}");
-    assert!(plain.contains("Okafor, Ada. 2024") && plain.contains("Smith, Jane, Min-Jung Lee, and Pieter Berg. 2020"), "{plain}");
+    // in the editor's own style, Harvard, since none was chosen
+    assert!(plain.contains("(Smith, Lee and Berg, 2020; ghost1999?)") && plain.contains("(Okafor, 2024)"), "{plain}");
+    assert!(plain.contains("Okafor, A. (2024)") && plain.contains("Smith, J., Lee, M.-J. and Berg, P. (2020)"), "{plain}");
     // a bibliography pandoc cannot read: the author is told which file and where, and no file is made
     std::fs::write(folder.path("refs.bib"), format!("{bib}@misc{{broken, title = {{unclosed\n")).unwrap();
     let refused = session.export_document(FileFormat::Docx, &folder.path("second.docx"), text, None, &PdfChoice::default()).unwrap_err();

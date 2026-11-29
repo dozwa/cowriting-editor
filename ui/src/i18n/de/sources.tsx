@@ -12,7 +12,7 @@ export const sources: typeof pattern = {
   citesWithoutFile: n => `Ihr Text zitiert ${n} ${n === 1 ? 'Literaturangabe' : 'Literaturangaben'}, und es gibt keine Literaturdatei. Beim Export schlägt der Editor in Zotero nach, wenn es läuft; was er dort nicht findet, bleibt im Text, wie Sie es getippt haben.`,
   notInBibliography: keys => <>Nicht in Ihrem Literaturverzeichnis: {keys}</>,
   styleHeading: 'Zitierstil',
-  noStyle: 'Keiner gewählt: Quellenangaben und Literaturverzeichnis werden im Standardstil von pandoc exportiert (Chicago, Autor und Jahr).',
+  noStyle: 'Keiner gewählt: Quellenangaben und Literaturverzeichnis werden in Harvard (Cite Them Right; Autor und Jahr) exportiert, dem Stil, den der Editor mitbringt.',
   noStyleMore: example => <>Für APA, Vancouver oder den Stil Ihrer Zeitschrift eine Stildatei (.csl) auswählen oder im Kopfbereich des Dokuments eine nennen ({example}).</>,
   takeOffStyle: 'Entfernen: zurück zum Standardstil',
   chooseStyle: 'Stildatei auswählen',

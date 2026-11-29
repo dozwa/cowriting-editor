@@ -238,6 +238,14 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- **A reference style of the editor's own.** With no style file chosen and none named in the
+  document, citations and the reference list come out in Harvard as "Cite Them Right" has it
+  (author and year) and no longer in pandoc's fallback, Chicago, which nobody chose. The Sources
+  tab names it. The words the style adds follow the document's language ("Smith und Lee" in a
+  German text). A style chosen in the editor or named in the front matter (`csl:`) still comes
+  first. An existing document without a style exports differently from before. The style is
+  from the Citation Style Language project, unchanged, under CC BY-SA 3.0; its notice ships
+  with the installer. (#45)
 - **A picture is put in with its size.** The button, a drop and a paste write
   `![description](path){width=60%}`: the width as a share of the text's width, which PDF and
   Word read alike, so that the author sees the value and can change it. Before, a picture

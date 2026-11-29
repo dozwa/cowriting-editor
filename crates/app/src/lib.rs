@@ -874,7 +874,11 @@ impl Session {
         let kept = kept.to_string_lossy().into_owned();
         let used = export::references(&export::bibliography_of(&self.workspace, document_text), document_text, zotero.map(|csl| (kept.as_str(), csl)));
         // a style the document names is pandoc's to read; one chosen here is handed over, if it can be read
-        let style = load_style(host, sidecar, document_text).filter(|style| !style.is_from_document);
+        let style = load_style(host, sidecar, document_text);
+        // with none chosen and none named, the editor's own: in a temporary file, as everything else pandoc is handed
+        let built_in = style.is_none().then(|| std::env::temp_dir().join(format!("cowriting-export-{}-{}.csl", std::process::id(), host.new_id())));
+        let built_in = built_in.map(|file| file.to_string_lossy().into_owned());
+        let style = style.filter(|style| !style.is_from_document);
         if let Some(Style { name, error: Some(why), .. }) = &style {
             return Err(format!("The reference style {name} {why}. Choose another in the Sources tab, or take it off there."));
         }
@@ -885,7 +889,7 @@ impl Session {
             &used.files,
             engine.as_ref().map(|(name, path)| (*name, path.as_str())),
             pdf.paper,
-            style.as_ref().map(|s| s.path.as_str()),
+            style.as_ref().map(|s| s.path.as_str()).or(built_in.as_deref()),
         );
         // the document's language (for hyphenation) and, for a PDF, the layout the author chose: in a file of
         // its own, so that what the document's front matter says comes first
@@ -916,12 +920,19 @@ impl Session {
         }
         written?;
         args.extend(["--metadata-file".to_string(), metadata.to_string_lossy().into_owned()]);
-        let made = match zotero.map(|csl| std::fs::write(&kept, csl)) {
-            Some(Err(e)) => Err(format!("The references from Zotero could not be handed to the export: {e}")),
+        let handed = built_in
+            .as_ref()
+            .map_or(Ok(()), |file| std::fs::write(file, export::BUILT_IN_STYLE).map_err(|e| format!("The reference style could not be handed to the export: {e}")));
+        let made = match (handed, zotero.map(|csl| std::fs::write(&kept, csl))) {
+            (Err(e), _) => Err(e),
+            (_, Some(Err(e))) => Err(format!("The references from Zotero could not be handed to the export: {e}")),
             _ => export::run_pandoc(document_text, folder, &args),
         };
         let _ = std::fs::remove_file(&metadata);
         let _ = std::fs::remove_file(&kept);
+        if let Some(file) = &built_in {
+            let _ = std::fs::remove_file(file);
+        }
         if let Some(styles) = &styles_made {
             let _ = std::fs::remove_file(styles);
         }
