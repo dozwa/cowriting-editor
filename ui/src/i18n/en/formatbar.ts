@@ -18,7 +18,7 @@ export const formatbar = {
     footnote: { name: 'Footnote', writes: '^[note]' },
     comment: { name: 'Comment out', writes: '<!-- text that stays in the file and is not exported -->' },
   },
-  intro: 'Markdown is plain text with a few marks that say what something is: a heading, a list, a quotation. You type the marks, or let the buttons above the text write them. The file stays readable in any program.',
+  intro: 'Markdown is plain text with a few marks that say what something is (a heading, a list, a quotation), and the file stays readable in any program. You type the marks, or let the buttons above the text write them.',
   // the marks worth knowing: `typed` is what the author types, an empty `note` is not shown
   syntax: {
     headings: { what: 'Title and headings', typed: '# Title\n## Heading\n### Subheading', note: '' },

@@ -20,7 +20,7 @@ export const dialogs = {
   movePicturesMore: (n: number) => `and ${n} more`,
   movePicturesChoice: (hasOutside: boolean) =>
     `Copies go to the same place beside the document's new file, and the text stays as it is; the pictures themselves stay where they are.${hasOutside ? ' Pictures outside the document’s folder are not copied: the text names them from the new place.' : ''} Without copies, the editor rewrites the ways in your text so that they lead from the new folder to the pictures where they lie.`,
-  movePicturesOutsideOnly: 'They lie outside the document’s folder. The editor rewrites the ways in your text so that they lead from the new folder to the pictures where they lie. Nothing else in the text changes.',
+  movePicturesOutsideOnly: 'They lie outside the document’s folder, so the editor rewrites the ways in your text to lead from the new folder to the pictures where they lie. Nothing else in the text changes.',
   movePicturesCopy: 'Copy them along',
   movePicturesLeave: 'Leave them, rewrite the ways',
   leaveQuestion: 'This document has changes that are not saved. Leave it anyway?',
@@ -167,7 +167,7 @@ export const dialogs = {
   // asking for support, every tenth start
   // usage figures
   termsTitle: 'Terms of use and privacy',
-  termsIntro: 'Before you start: the terms under which the editor is offered, and what it does with your data. The short of it: the editor is free and comes as it is, without warranty and without liability for damage or lost data as far as the law allows, so keep copies of your work. Your documents stay on your computer.',
+  termsIntro: 'Before you start: the terms under which the editor is offered, and what it does with your data. In short, it is free and comes as it is, without warranty and without liability for damage or lost data as far as the law allows, so keep copies of your work; your documents stay on your computer.',
   termsChanged: 'This version of the editor comes with changed terms of use or a changed privacy statement. Please read them again; the editor goes on when you agree.',
   termsTerms: 'Terms of use',
   termsPrivacy: 'Privacy statement',
@@ -189,7 +189,7 @@ export const dialogs = {
   updateClose: 'Close',
   updateInstall: 'Install and restart',
   usageTitle: 'May the editor say that it is used?',
-  usageIntro: 'The editor sends nothing about you to its maker. If you agree, it sends the few figures below, so that the maker can see whether the work on it is worth it. Both are your choice, and no changes nothing about what the editor can do.',
+  usageIntro: 'The editor sends nothing about you to its maker unless you agree here, and then only the few figures below, which show whether the work on it is worth it. Both are your choice, and a no changes nothing about what the editor can do.',
   usagePing: 'I agree: a sign of use at each start',
   usagePingWhat: 'A random number made for this installation, the editor’s version and the kind of system. Nothing derived from your name or your computer.',
   usageFigures: 'I agree, in addition: figures of each session when the editor closes',

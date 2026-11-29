@@ -217,6 +217,9 @@ to a new heading with its version and date; the release workflow does that (see 
   - A dialog's second button is "Cancel" until something was done, and "Close" after.
   - Short confirmations ("Copied.", "Deleted.") look alike everywhere, with the green tick, and
     go by themselves; those that say where a file went stay.
+  - The five explanations that ran to three sentences where they are shown at once (the terms'
+    and the usage figures' opening lines, what markdown is, what is sent, moved pictures) are
+    two, as the rule asks; nothing they said is gone.
   - The sizes of the window's type are one scale of five, where eight sizes half a pixel apart
     had grown; small corners are one radius. Nothing else about the look changes.
 

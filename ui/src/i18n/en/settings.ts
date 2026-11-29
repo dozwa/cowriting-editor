@@ -247,7 +247,7 @@ export const settings = {
   usageInstallation: (id: string): string => `This installation’s number: ${id}`,
   sentUsage: ' With your consent under “Usage figures”: the figures named there, to the editor’s maker.',
   sent: 'Sent to others',
-  sentWhat: 'Your question and document to the AI you chose, when you ask. A reference’s DOI or title to crossref.org, when you check references. Nothing else, and nothing about how you use the editor.',
+  sentWhat: 'Your question and document to the AI you chose, when you ask; a reference’s DOI or title to crossref.org, when you check references. Nothing else, and nothing about how you use the editor.',
   licences: 'Licences',
   licencesText: 'The editor is free software under the MIT licence.',
   licencesTextMore: 'It brings along pandoc (GPL, version 2 or later) and Typst (Apache 2.0) for the export, the typefaces Literata and Hanken Grotesk (SIL Open Font License 1.1), and is built with Tauri, React and CodeMirror (MIT, Apache 2.0).',

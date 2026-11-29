@@ -249,7 +249,7 @@ export const settings: typeof pattern = {
   usageInstallation: id => `Nummer dieser Installation: ${id}`,
   sentUsage: ' Mit Ihrer Einwilligung unter „Nutzungszahlen“: die dort genannten Zahlen, an den Hersteller des Editors.',
   sent: 'An andere gesendet',
-  sentWhat: 'Ihre Frage und Ihr Dokument an die gewählte KI, wenn Sie fragen. DOI oder Titel einer Literaturangabe an crossref.org, wenn Literaturangaben geprüft werden. Sonst nichts, und nichts darüber, wie Sie den Editor benutzen.',
+  sentWhat: 'Ihre Frage und Ihr Dokument an die gewählte KI, wenn Sie fragen; DOI oder Titel einer Literaturangabe an crossref.org, wenn Literaturangaben geprüft werden. Sonst nichts, und nichts darüber, wie Sie den Editor benutzen.',
   licences: 'Lizenzen',
   licencesText: 'Der Editor ist freie Software unter der MIT-Lizenz.',
   licencesTextMore: 'Er bringt pandoc (GPL, Version 2 oder später) und Typst (Apache 2.0) für den Export mit, dazu die Schriften Literata und Hanken Grotesk (SIL Open Font License 1.1), und ist mit Tauri, React und CodeMirror gebaut (MIT, Apache 2.0).',

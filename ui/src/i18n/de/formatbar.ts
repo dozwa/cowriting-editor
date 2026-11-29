@@ -19,7 +19,7 @@ export const formatbar: typeof pattern = {
     footnote: { name: 'Fußnote', writes: '^[Anmerkung]' },
     comment: { name: 'Auskommentieren', writes: '<!-- Text, der in der Datei bleibt und nicht exportiert wird -->' },
   },
-  intro: 'Markdown ist reiner Text mit ein paar Zeichen, die sagen, was etwas ist: eine Überschrift, eine Liste, ein Zitatblock. Die Zeichen werden getippt oder von den Schaltflächen über dem Text geschrieben. Die Datei bleibt in jedem Programm lesbar.',
+  intro: 'Markdown ist reiner Text mit ein paar Zeichen, die sagen, was etwas ist (eine Überschrift, eine Liste, ein Zitatblock), und die Datei bleibt in jedem Programm lesbar. Die Zeichen werden getippt oder von den Schaltflächen über dem Text geschrieben.',
   syntax: {
     headings: { what: 'Titel und Überschriften', typed: '# Titel\n## Überschrift\n### Unterüberschrift', note: '' },
     paragraph: { what: 'Neuer Absatz', typed: 'Ein Absatz.\n\nDer nächste.', note: 'Eine Leerzeile dazwischen. Ein einzelner Zeilenumbruch beginnt keinen Absatz.' },
