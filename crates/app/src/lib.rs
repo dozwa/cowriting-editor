@@ -45,7 +45,7 @@ use cowriting_core::types::{AiTextEntry, AnnotationEntry};
 use cowriting_core::types::{LogEntry, Stats, ThreadMessage};
 use cowriting_core::watch::Pace;
 use cowriting_core::words::{changed_paragraphs, paragraphs};
-use cowriting_core::words::{count_chars, count_words, Chars, Format};
+use cowriting_core::words::{count_chars, count_text_words, Chars, Format};
 pub use export::{DocumentExport, ExportTools, FileFormat, Paper, PdfChoice};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -1701,7 +1701,7 @@ impl Session {
                 }
             })
             .collect();
-        Ok(LogView { stats, turns: rows, guard, ai_text, external, words: count_words(document_text, Format::Markdown), chars: count_chars(document_text, Format::Markdown) })
+        Ok(LogView { stats, turns: rows, guard, ai_text, external, words: count_text_words(document_text, Format::Markdown), chars: count_chars(document_text, Format::Markdown) })
     }
 
     fn attached(&self, a: &cowriting_core::types::Attachment, uses: &std::collections::HashMap<String, AnnotationEntry>) -> Attached {

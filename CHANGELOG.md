@@ -238,6 +238,14 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- **One rule for the count of words and of characters.** The description of a picture and the
+  text of a link count as the author's text, in both numbers; the path, the address, a size
+  written after a picture and the marks around them count in neither. This holds for the
+  document, a selection, the sections and the files of a project alike, and for links and
+  pictures named by a reference (`[text][id]`). Before, the characters left a picture's
+  description out, and the words took a path or an address for a word. A word with a hyphen is
+  one word in the window now. The log and the disclosure keep the plugin's count of words, so
+  the number they state can differ a little from the one in the head of the window. (#57)
 - **A written disclosure is answered by a message** that names the files and the folder they are
   in, with "Show in Finder"; closed, the text of the disclosure stays in the dialog behind it, to
   read and to copy.

@@ -80,8 +80,17 @@ fn words_in(prose: &str) -> usize {
 }
 
 /// The words a reader reads: syntax, front matter, code, comments and citation keys are not counted.
+/// This is the plugin's count, kept as it is for the log and the disclosure: the path of a picture
+/// and the address of a link are words here, and a hyphen parts a word in two.
 pub fn count_words(text: &str, format: Format) -> usize {
     words_in(&prose_for_words(text, format))
+}
+
+/// The words of a text as the editor's window counts them, by the rule of `count_chars`: the
+/// description of a picture and the text of a link are the author's words, a path, an address and
+/// the marks around them are none. A word is what stands between two spaces.
+pub fn count_text_words(text: &str, format: Format) -> usize {
+    words_in(&prose_for_chars(text, format))
 }
 
 /// How many characters a text has, as a call for papers counts them.
@@ -96,9 +105,11 @@ pub struct Chars {
 /// that was escaped and a number in a sentence are the author's characters and stay.
 static MD_MARKS: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
     [
-        // a picture is not text; of a link the reader reads the text, not the address
-        (r"!\[[^\]]*\]\([^)]*\)", " "),
-        (r"\[([^\]]*)\]\([^)]*\)", "$1"),
+        // of a picture the reader reads its description (the caption under the figure), of a link its text:
+        // the path, the address, a size written after a picture and the name of a reference are not text
+        (r"!\[([^\]]*)\](\([^)]*\)|\[[^\]]*\])(\{[^}\n]*\})?", " $1 "),
+        (r"(?m)^[ \t]{0,3}\[[^\]^\n][^\]\n]*\]:[ \t]+\S.*$", " "),
+        (r"\[([^\]^@][^\]]*)\](\([^)]*\)|\[[^\]]*\])", "$1"),
         // a footnote's mark goes, its text stays
         (r"\[\^[^\]]*\]:?", " "),
         (r"\^\[([^\]]*)\]", " $1"),
@@ -123,7 +134,7 @@ static MD_MARKS: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
 
 /// The characters a reader reads, with and without spaces. What `count_words` leaves out is left
 /// out here too (front matter, code, comments, citation keys, marks), and so are the address of a
-/// link and a picture. A run of spaces and line ends is one space; a letter with its accent, or an
+/// link and the path of a picture; a picture's description and a link's text count. A run of spaces and line ends is one space; a letter with its accent, or an
 /// emoji, is one character however it is stored.
 pub fn count_chars(text: &str, format: Format) -> Chars {
     chars_in(&prose_for_chars(text, format))
@@ -209,7 +220,7 @@ pub fn figures(text: &str) -> Figures {
     Figures {
         sections: sections
             .into_iter()
-            .map(|(title, level, body)| SectionCount { words: count_words(&body, Format::Markdown), title, level })
+            .map(|(title, level, body)| SectionCount { words: count_text_words(&body, Format::Markdown), title, level })
             .filter(|section| section.level > 0 || section.words > 0)
             .collect(),
         pictures: PICTURE.find_iter(&prose).count(),
@@ -244,7 +255,8 @@ pub fn count_selection(text: &str, from: usize, to: usize) -> Counted {
         (Some(start), Some(end)) if start < end => prose[start + FROM.len_utf8()..end].to_string(),
         _ => String::new(),
     };
-    Counted { words: words_in(&between(prose_for_words(&marked, Format::Markdown))), chars: chars_in(&between(prose_for_chars(&marked, Format::Markdown))) }
+    let prose = between(prose_for_chars(&marked, Format::Markdown));
+    Counted { words: words_in(&prose), chars: chars_in(&prose) }
 }
 
 /// A run of non-blank lines, with 1-based line numbers; `end` is its last line.

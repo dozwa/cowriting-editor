@@ -51,7 +51,7 @@ export const app = {
   detailTables: (n: number) => `${n} ${n === 1 ? 'table' : 'tables'}`,
   detailCited: (n: number) => `${n} ${n === 1 ? 'source' : 'sources'} cited`,
   detailFootnotes: (n: number) => `${n} ${n === 1 ? 'footnote' : 'footnotes'}`,
-  detailLeftOut: 'Not counted: front matter, code, comments, citation keys, markdown’s marks, the addresses of links, and pictures.',
+  detailLeftOut: 'Not counted: front matter, code, comments, citation keys, markdown’s marks, the addresses of links and the paths of pictures. A picture’s description and a link’s text count.',
   detailCopy: 'Copy the figures',
   detailCopied: 'Copied.',
   /** How an answered question stands in a briefing. */

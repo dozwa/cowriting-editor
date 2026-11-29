@@ -160,8 +160,10 @@ document as it is, comments included: you may be asking about just that passage,
 records what the AI was given.
 
 The top bar counts the **words and characters** of your text (with spaces; the count without them
-is shown when the pointer rests on it). Front matter, code, comments, citation keys and markdown's
-marks are not counted, and of a link only its text is a character. While text is selected, the
+is shown by a click on it). Front matter, code, comments, citation keys and markdown's
+marks are not counted. Of a link its text counts and of a picture its description, as words and
+as characters; an address and a path count as neither. (The disclosure states the words as the
+CoWriting plugin counts them, where a path is a word, so its number can differ a little.) While text is selected, the
 bar shows the count of the selection instead ("Selected: 120 words · 790 characters"), by the same
 rules: a selection inside a comment counts nothing, one that cuts through a link counts the part
 of its text it holds. That is how you check an abstract or a summary against its limit.

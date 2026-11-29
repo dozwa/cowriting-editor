@@ -120,7 +120,7 @@ fn the_overview_counts_every_file_and_the_whole_against_the_projects_target() {
     let rows: Vec<_> = overview.files.iter().map(|row| (row.name.as_str(), row.is_open, row.is_missing)).collect();
     assert_eq!(rows, [("intro.md", true, false), ("chapters/method.md", false, false), ("gone.md", false, true)]);
     let (first, second) = (&overview.files[0], &overview.files[1]);
-    assert_eq!(first.words, cowriting_core::words::count_words(&typed, cowriting_core::words::Format::Markdown));
+    assert_eq!(first.words, cowriting_core::words::count_text_words(&typed, cowriting_core::words::Format::Markdown));
     assert_eq!((first.target, first.progress), (None, None), "a file without a plan has no target");
     assert_eq!((second.target, second.points, second.points_made), (Some(20.0), 2, 1));
     assert!(second.progress.is_some());

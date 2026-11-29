@@ -12,7 +12,7 @@ use cowriting_core::review::CheckFile;
 use cowriting_core::scope::{is_empty_plan, parse_scope, scope_progress, PointStatus};
 use cowriting_core::sidecar::Sidecar;
 use cowriting_core::stored;
-use cowriting_core::words::{count_chars, count_words, Format};
+use cowriting_core::words::{count_chars, count_text_words, Format};
 use serde::Serialize;
 
 /// How many folders above a document a project's file is looked for: chapters may lie in folders of their own.
@@ -305,7 +305,7 @@ pub fn overview(host: &dyn Host, projects: Option<&str>, project: &str, open: Op
         let text = in_window.or_else(|| host.read(&path).ok());
         let mut row = FileRow { path: path.clone(), name: entry.clone(), words: 0, target: None, points: 0, points_made: 0, progress: None, is_missing: text.is_none(), is_open };
         if let Some(text) = text {
-            row.words = count_words(&text, Format::Markdown);
+            row.words = count_text_words(&text, Format::Markdown);
             words += row.words;
             chars += count_chars(&text, Format::Markdown).with_spaces;
             let sidecar = sidecar(projects, &path);

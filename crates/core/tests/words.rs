@@ -46,9 +46,21 @@ fn the_authors_own_hyphens_stars_and_numbers_stay() {
 }
 
 #[test]
-fn of_a_link_the_text_counts_and_of_a_picture_nothing() {
+fn of_a_link_its_text_counts_and_of_a_picture_its_description_and_neither_address_nor_path() {
     assert_eq!(chars("See [the report](https://example.org/a/very/long/address) here."), chars("See the report here."));
-    assert_eq!(chars("Before. ![A description](figures/plot.png) After."), chars("Before. After."));
+    assert_eq!(chars("Before. ![A description](figures/plot.png) After."), chars("Before. A description After."));
+    // the size written after a picture is no text, and a picture without a description adds nothing
+    assert_eq!(chars("Before. ![A description](figures/plot.png){width=60%} After."), chars("Before. A description After."));
+    assert_eq!(chars("Before. ![](figures/plot.png) After."), chars("Before. After."));
+    // named by a reference instead of an address: the same rule, and the line that gives the address is no text
+    assert_eq!(chars("See [the report][r] and ![A plot][p] here.\n\n[r]: https://example.org/a\n[p]: figures/plot.png \"Title\"\n"), chars("See the report and A plot here."));
+    // the words follow the characters: a path and an address are no words in the window's count
+    use cowriting_core::words::count_text_words;
+    let text = "See [the report](https://example.org/a b) and ![A plot](images/1745680968607.jpeg) here.";
+    assert_eq!(count_text_words(text, Format::Markdown), 7);
+    assert_eq!(count_text_words("A well-known claim [@smith2020].", Format::Markdown), 3);
+    // the plugin's count, which the log and the disclosure state, stays what it was
+    assert_eq!(count_words("See ![A plot](images/plot.jpeg) here.", Format::Markdown), 4);
     assert_eq!(chars("A claim.[^1] More.\n\n[^1]: The note."), chars("A claim. More. The note."));
     assert_eq!(chars("A claim.^[The note.] More."), chars("A claim. The note. More."));
 }
@@ -87,7 +99,7 @@ fn a_selection_of_plain_text_counts_its_words_and_characters() {
     // the whole text selected is the count of the document
     let text = "---\ntitle: Try\n---\n\n# Heading\n\nA first **bold** line with a [link](https://example.org/long/address).\n\n<!-- aside -->\n\nA third line.\n";
     let all = count_selection(text, 0, text.encode_utf16().count());
-    assert_eq!((all.words, all.chars), (count_words(text, Format::Markdown), count_chars(text, Format::Markdown)));
+    assert_eq!((all.words, all.chars), (cowriting_core::words::count_text_words(text, Format::Markdown), count_chars(text, Format::Markdown)));
     // nothing selected, or the ends the other way round
     assert_eq!(selected("The [[]]sample."), (0, 0, 0));
     assert_eq!(count_selection("The sample was small.", 10, 4), count_selection("The sample was small.", 4, 10));
@@ -120,23 +132,22 @@ fn a_selection_that_cuts_through_a_link_counts_the_part_of_its_text_it_holds() {
     assert_eq!(with_spaces, 0);
     let (_, with_spaces, without_spaces) = selected("See [the long report](https://exam[[ple.org/a/b) here]].");
     assert_eq!((with_spaces, without_spaces), (4, 4));
-    // a picture is not text
-    let (_, with_spaces, without_spaces) = selected("[[![a plot](images/plot.png) shows it]].");
-    assert_eq!((with_spaces, without_spaces), (8, 7));
+    // of a picture its description is text, whole or in part; its path is not
+    assert_eq!(selected("[[![a plot](images/plot.png) shows it]]."), (4, 15, 12));
+    assert_eq!(selected("![a [[plot]]](images/plot.png) shows it."), (1, 4, 4));
+    assert_eq!(selected("![a plot]([[images/plot.png]]) shows it."), (0, 0, 0));
 }
 
 #[test]
-fn the_words_of_a_selection_are_counted_as_the_documents_are_so_the_two_numbers_agree() {
-    // the count of words is the plugin's and takes an address for a word; a selection does the same,
-    // or the parts of a text would not add up to the whole
+fn the_words_of_a_selection_are_counted_as_the_documents_are_so_the_parts_add_up_to_the_whole() {
+    use cowriting_core::words::count_text_words;
     let text = "See [the long report](https://example.org/a/b) here.";
-    let whole = count_words(text, Format::Markdown);
+    let whole = count_text_words(text, Format::Markdown);
     let units = text.encode_utf16().count();
-    // "report](https://example.org/a/b)" is one word there: five in all, cut at a space
+    // five words, cut at a space inside the link's text: the address is none of them
     let (first, second) = (count_selection(text, 0, 13).words, count_selection(text, 13, units).words);
     assert_eq!((whole, first, second), (5, 3, 2));
-    // the address alone is that word's rest: a word that is cut counts on both sides of the cut
-    assert_eq!(count_selection(text, 30, 41).words, 1);
+    assert_eq!(count_selection(text, 30, 41).words, 0);
 }
 
 #[test]
@@ -146,7 +157,7 @@ fn the_detail_of_a_count_names_the_sections_and_what_else_the_text_holds() {
     let found = figures(text);
     assert_eq!(found.sections.iter().map(|section| (section.title.as_str(), section.level)).collect::<Vec<_>>(), [("", 0), ("Walking breaks", 1), ("Methods", 2), ("Results", 2)]);
     assert_eq!(found.sections[0].words, 5);
-    assert_eq!(found.sections[2].words, 7, "the words of a table and of a note in the text count where they stand");
+    assert_eq!(found.sections[2].words, 8, "the words of a table and of a note in the text count where they stand");
     assert_eq!((found.pictures, found.tables, found.cited, found.footnotes), (1, 1, 2, 2));
     // a text without headings is one part without a name; an empty one has none
     assert_eq!(figures("Only this.").sections, [SectionCount { title: String::new(), level: 0, words: 2 }]);

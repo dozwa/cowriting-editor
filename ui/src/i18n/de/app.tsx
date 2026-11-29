@@ -48,7 +48,7 @@ export const app: typeof pattern = {
   detailTables: n => `${n} ${n === 1 ? 'Tabelle' : 'Tabellen'}`,
   detailCited: n => `${n} ${n === 1 ? 'Quelle' : 'Quellen'} zitiert`,
   detailFootnotes: n => `${n} ${n === 1 ? 'Fußnote' : 'Fußnoten'}`,
-  detailLeftOut: 'Nicht gezählt: Front Matter, Code, Kommentare, Zitierschlüssel, die Zeichen von Markdown, die Adressen von Links und Bilder.',
+  detailLeftOut: 'Nicht gezählt: Front Matter, Code, Kommentare, Zitierschlüssel, die Zeichen von Markdown, die Adressen von Links und die Pfade von Bildern. Die Beschreibung eines Bildes und der Text eines Links zählen mit.',
   detailCopy: 'Zahlen kopieren',
   detailCopied: 'Kopiert.',
   answeredQuestion: (question, answer) => `Gefragt: ${question}\nMeine Antwort: ${answer}`,
