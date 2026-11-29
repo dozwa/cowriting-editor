@@ -40,6 +40,10 @@ pub struct Preferences {
     pub hidden_tabs: Vec<String>,
     /// Save by itself once the author has paused this long; 0 for never.
     pub autosave_seconds: u32,
+    /// Keep the document as it was at earlier saves, to go back to (`crate::states`).
+    pub keep_states: bool,
+    /// How many of them are kept for a document.
+    pub kept_states: u32,
     /// Where "Open" and "New" start; empty for wherever the system's dialog was last.
     pub documents_folder: String,
     /// Where exports to PDF and Word go; empty for beside the document.
@@ -87,6 +91,8 @@ impl Default for Preferences {
             calm: false,
             hidden_tabs: Vec::new(),
             autosave_seconds: 0,
+            keep_states: false,
+            kept_states: 10,
             documents_folder: String::new(),
             export_folder: String::new(),
             reopen_last: false,
@@ -134,6 +140,7 @@ impl Preferences {
             .map(|tab| tab.to_string())
             .collect();
         self.autosave_seconds = if self.autosave_seconds == 0 { 0 } else { self.autosave_seconds.clamp(2, 600) };
+        self.kept_states = self.kept_states.clamp(1, 50);
         self.documents_folder = self.documents_folder.trim().to_string();
         self.export_folder = self.export_folder.trim().to_string();
         self.interface_language = one_of(&self.interface_language, &["system", "en", "de"], &standard.interface_language);
@@ -155,6 +162,15 @@ impl Preferences {
             _ => None,
         };
         Languages { manuscript: chosen(&self.writing_language), answers: chosen(&self.ai_language) }
+    }
+
+    /// How many saved states a document keeps: none where the author did not switch that on.
+    pub fn states_to_keep(&self) -> u32 {
+        if self.keep_states {
+            self.kept_states
+        } else {
+            0
+        }
     }
 
     /// How often live review asks, as set here.

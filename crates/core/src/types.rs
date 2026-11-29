@@ -228,6 +228,24 @@ pub struct ExternalEntry {
     pub extra: Map<String, Value>,
 }
 
+/// The document was set back to an earlier saved state (editor logs only). Nothing is taken out of
+/// the log for it: what was logged after that state stays in the file and is set aside, which
+/// `log::in_force` does for everything that reads the log.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct RestoreEntry {
+    pub id: String,
+    /// When the document was set back.
+    pub ts: String,
+    #[serde(default)]
+    pub session: String,
+    #[serde(default)]
+    pub paper: String,
+    /// The moment of the saved state it was set back to.
+    pub to: String,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
 /// The author's statements of outside AI use as they stand now: corrected ones in their last
 /// wording, withdrawn ones gone, in the order they were first made.
 pub fn external_uses(entries: &[LogEntry]) -> Vec<ExternalEntry> {
@@ -273,6 +291,7 @@ enum Known {
     #[serde(rename = "ai_text")]
     AiText(AiTextEntry),
     External(ExternalEntry),
+    Restore(RestoreEntry),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -283,6 +302,7 @@ pub enum LogEntry {
     Guard(GuardEntry),
     AiText(AiTextEntry),
     External(ExternalEntry),
+    Restore(RestoreEntry),
     /// An entry of a type this version does not know, or one it knows but cannot read: kept, not used.
     Other(Value),
 }
@@ -300,8 +320,23 @@ impl LogEntry {
             Ok(Known::Guard(e)) => LogEntry::Guard(e),
             Ok(Known::AiText(e)) => LogEntry::AiText(e),
             Ok(Known::External(e)) => LogEntry::External(e),
+            Ok(Known::Restore(e)) => LogEntry::Restore(e),
             Err(_) => LogEntry::Other(value),
         })
+    }
+
+    /// When the entry was written, as it says itself; empty when it does not.
+    pub fn ts(&self) -> &str {
+        match self {
+            LogEntry::Prompt(e) => &e.ts,
+            LogEntry::Response(e) => &e.ts,
+            LogEntry::Annotation(e) => &e.ts,
+            LogEntry::Guard(e) => &e.ts,
+            LogEntry::AiText(e) => &e.ts,
+            LogEntry::External(e) => &e.ts,
+            LogEntry::Restore(e) => &e.ts,
+            LogEntry::Other(value) => value["ts"].as_str().unwrap_or_default(),
+        }
     }
 
     /// The entry as one log line, without the newline.
@@ -313,6 +348,7 @@ impl LogEntry {
             LogEntry::Guard(e) => Known::Guard(e.clone()),
             LogEntry::AiText(e) => Known::AiText(e.clone()),
             LogEntry::External(e) => Known::External(e.clone()),
+            LogEntry::Restore(e) => Known::Restore(e.clone()),
             LogEntry::Other(v) => return v.to_string(),
         };
         serde_json::to_string(&known).expect("a log entry is plain data")

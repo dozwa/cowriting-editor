@@ -15,6 +15,16 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Added
 
+- **Going back to a saved state of a document, with its record of AI use.** Switched on in the
+  settings (Files), the editor keeps the text as you saved it, one state at most every five
+  minutes and as many as you set (10 unless you say otherwise). "States…" at the top of the
+  window lists them; choosing one shows which paragraphs would come back and which would go, and
+  "Restore" sets the document back to it. The text as it was just before is kept as one more
+  state, so going back can be taken back. The AI log is never cut for this: restoring adds one
+  line to it, and from then on the Log tab, the counts and the disclosure leave out what was
+  asked between that state and the restoring, while the file keeps every entry. The disclosure
+  lists each restoring. Text from an answer that was set aside this way is still found as the
+  AI's when it comes into the document. Off until you switch it on. (#55)
 - **A check of the markdown before the export.** The editor's view is more lenient than the
   export: it shows a list right under a line of text as a list, and every line on a line of
   its own. Where the export will read the text differently, the place is marked in the text

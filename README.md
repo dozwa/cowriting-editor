@@ -201,7 +201,8 @@ empty line mends it, a button puts it in. The export dialog names the count as w
   loses nothing (the log is kept as before), its shortcut still opens it. While Live review is
   on, the status bar says so and leads to it.
 - **Files**: the folder "Open" and "New" start in, a folder for exports, saving by itself after a
-  pause in typing, and opening the last document again at start.
+  pause in typing, opening the last document again at start, and whether saved states of a
+  document are kept to go back to, and how many (see "Going back to a saved state").
 - **Language**: four choices that need not agree. The editor's own language (English or German, or
   as the computer is set); the language you write in (for the spelling check, and the AI is told);
   the language the AI answers in (as you ask, or always English, or always German: a German
@@ -428,15 +429,45 @@ Entries are never removed; you can add a comment. Your own words that an answer 
 code, references, links and citation keys are not compared. Text from other AI tools cannot be
 detected, and the disclosure says so.
 
+## Going back to a saved state
+
+Switched on in the settings (Files), the editor keeps the text as you saved it: one state at most
+every five minutes, so that saving by itself does not fill the list, and as many as you set (10
+unless you say otherwise, 50 at most); beyond that the oldest go. They are whole copies in the
+document's `.cowriting` folder, under `states/`. It is off until you switch it on, and a folder
+under version control or in a cloud service has states of its own.
+
+"States…" at the top of the window lists them with date, time and words. Choosing one shows what
+would change against the text as it is now, paragraph by paragraph: what would come back and what
+would go. "Restore" writes that state into the document. The text as it was just before, saved or
+not, is kept as one more state, so going back can itself be taken back.
+
+**The record of AI use goes back with the text, and the log is never cut.** The log is only ever
+added to; that is what the disclosure rests on, and going back does not change it. Restoring
+adds one line to the log that says when the document was set back and to which state. From then
+on everything that reads the log (the Log tab, the answers waiting to be classified, the counts,
+the disclosure) leaves out what was logged between that state and the restoring: those questions
+and answers belong to a text that was given up. They stay in the file, and going back to the
+state kept just before the restoring brings them back with their text. The disclosure lists each
+restoring with its two moments and says what that means for its counts. Two things keep this
+from being a way around the record: text from an answer that was set aside is still found as
+the AI's when it comes into the document, and a state whose text is the present one cannot be
+restored. The CoWriting plugin and versions of the editor before this one do not know such a
+line; they pass it over and count every entry, so they disclose more, never less.
+
+What does not go back: the AI's notes, the plan, the hints ticked off, the last reference check
+and pictures. Each document of a project of several files has its own states.
+
 ## What it does with your files
 
 For `thesis.md` the editor keeps a folder `.cowriting/thesis.md/` beside it: the log
 (`ai-log/YYYY-MM.jsonl`), the document as it was at each question (`snapshots/`), the AI's notes
 (`notes/`, the only place it can write), the disclosure (`disclosure/`), chats and files you kept
 with a statement of outside AI use (`external/`), the last reference check
-(`verify.json`), and the hints you ticked off (`marks.json`). What you tell the
+(`verify.json`), the hints you ticked off (`marks.json`), and, where you have them kept, the
+saved states to go back to (`states/`). What you tell the
 experts is in `party.md`, experts you made in `party/<id>.md`, both in the project's folder (see Projects): plain files you can read and edit. Nothing is created
-until you first ask the AI, and nothing is written into the manuscript.
+until you first ask the AI (or, with saved states switched on, until you save), and nothing is written into the manuscript.
 
 The one other folder the editor makes is `images/` beside the document, and only when you have a
 picture copied there, or when "Move…" copies a document's pictures along (see below).

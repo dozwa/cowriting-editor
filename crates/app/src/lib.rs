@@ -13,6 +13,7 @@ pub mod preferences;
 pub mod project_files;
 pub mod sealed;
 pub mod shown;
+pub mod states;
 pub mod support;
 pub mod terms;
 pub mod update_check;
@@ -135,6 +136,8 @@ pub struct LogView {
     pub words: usize,
     /// The document's characters, counted as the words are, with and without spaces.
     pub chars: Chars,
+    /// How many saved states there are to go back to (`states`).
+    pub saved_states: usize,
 }
 
 /// AI use outside the editor as the author states it. `id` is empty for a new statement, and names the one a correction replaces.
@@ -400,6 +403,8 @@ pub struct Session {
     projects: Option<String>,
     /// The project of several files this document is one of, by its file (`*.cowriting.json`).
     project: Option<String>,
+    /// How many saved states the author wants kept to go back to; 0 for none (`states`).
+    kept_states: std::sync::atomic::AtomicU32,
 }
 
 /// Live review as the Live tab shows it.
@@ -540,8 +545,8 @@ fn ai_text_row(found: &AiTextEntry, entries: &[LogEntry], document_text: &str) -
         words: found.words,
         excerpt: found.excerpt.clone(),
         line: found.line,
-        // a passage from a kept chat has no turn in this log to open
-        turn: if outside.is_some() { String::new() } else { found.reference.clone() },
+        // a passage from a kept chat has no turn in this log to open, nor has one from an answer that was set aside
+        turn: if entries.iter().any(|e| matches!(e, LogEntry::Prompt(p) if p.id == found.reference)) && outside.is_none() { found.reference.clone() } else { String::new() },
         outside: outside.unwrap_or_default().to_string(),
         asked: asked.unwrap_or_default(),
         note: note.unwrap_or_default(),
@@ -603,7 +608,15 @@ impl Session {
         // live review left on: what is in the document now is the baseline, as when it is turned on
         let baseline = LiveSettings::load(&workspace).is_on.then(|| opened.text.clone());
         let live = Mutex::new(LiveState { baseline, ..Default::default() });
-        let session = Session { workspace, saved: Mutex::new(opened.text.clone()), live, is_reviewing: AtomicBool::new(false), projects: projects.map(String::from), project };
+        let session = Session {
+            workspace,
+            saved: Mutex::new(opened.text.clone()),
+            live,
+            is_reviewing: AtomicBool::new(false),
+            projects: projects.map(String::from),
+            project,
+            kept_states: Default::default(),
+        };
         session.remember_place();
         session.refresh_linked();
         Ok((session, opened))
@@ -629,13 +642,17 @@ impl Session {
         host.write(&self.workspace.sidecar.document, text).map_err(|e| format!("The document could not be saved: {e}"))?;
         let before = std::mem::replace(&mut *self.saved.lock().unwrap(), text.to_string());
         // a document that has a sidecar keeps it up to date; one that never asked the AI gets none
-        if self.workspace.sidecar.info(host).is_none() {
-            return Ok(Vec::new());
-        }
-        self.workspace.sidecar.ensure(host, text).map_err(error)?;
-        self.remember_place();
-        let changed = changed_paragraphs(&before, text, Format::Markdown);
-        self.log_ai_text(changed.iter().map(|p| (p.text.as_str(), p.start)), "typed", text)
+        let found = if self.workspace.sidecar.info(host).is_none() {
+            Vec::new()
+        } else {
+            self.workspace.sidecar.ensure(host, text).map_err(error)?;
+            self.remember_place();
+            let changed = changed_paragraphs(&before, text, Format::Markdown);
+            self.log_ai_text(changed.iter().map(|p| (p.text.as_str(), p.start)), "typed", text)?
+        };
+        // after the log has what this save found: a state's moment is what the log is set back to with it
+        self.keep_state(text)?;
+        Ok(found)
     }
 
     /// What was just pasted or dropped into the document, at this line: compared with the logged
@@ -649,8 +666,11 @@ impl Session {
     fn log_ai_text<'a>(&self, passages: impl Iterator<Item = (&'a str, usize)>, source: &str, document_text: &str) -> Result<Vec<AiTextRow>, String> {
         let host = self.workspace.host.as_ref();
         let mut entries = self.workspace.log.read().map_err(error)?;
+        // an answer stays an answer of the AI when the document was set back to before it was asked for:
+        // text taken from it is found like any other, so setting back is no way around the record
+        let all = self.workspace.log.read_all().map_err(error)?;
         let snapshots = self.workspace.sidecar.snapshots_dir();
-        let mut known = sources(&entries, &|id| host.read(&format!("{snapshots}/{id}.md")).ok());
+        let mut known = sources(&all, &|id| host.read(&format!("{snapshots}/{id}.md")).ok());
         let (outside, about) = self.outside_sources(&entries);
         known.extend(outside);
         let mut rows = Vec::new();
@@ -677,6 +697,12 @@ impl Session {
             if let Some((tool, asked)) = about.get(&entry.reference) {
                 entry.extra.insert("outside".into(), serde_json::json!(tool));
                 entry.extra.insert("asked".into(), serde_json::json!(readable(asked).chars().take(200).collect::<String>()));
+            }
+            let asked_of =
+                |entries: &[LogEntry]| entries.iter().find_map(|e| if let LogEntry::Prompt(p) = e { (p.id == entry.reference).then(|| readable(&p.text)) } else { None });
+            if let (None, Some(asked)) = (asked_of(&entries), asked_of(&all)) {
+                // the question is among what was set aside: the entry says itself what was asked
+                entry.extra.insert("asked".into(), serde_json::json!(asked.chars().take(200).collect::<String>()));
             }
             self.workspace.log.append(&LogEntry::AiText(entry.clone())).map_err(error)?;
             entries.push(LogEntry::AiText(entry.clone()));
@@ -1344,9 +1370,13 @@ impl Session {
         }
         // the new file first, then the log, the old file last: whatever fails, nothing is lost
         host.write(target, document_text).map_err(|e| format!("{target} could not be written: {e}"))?;
+        // saved states alone make no log: a document that never asked the AI has none at the new place either
+        let has_log = sidecar.info(host).is_some();
         if host.exists(&sidecar.dir()) {
             to.adopt(host, sidecar).map_err(|e| format!("The document is at its new place, but its AI log could not be moved from {}: {e}", sidecar.dir()))?;
-            to.ensure(host, document_text).map_err(error)?;
+            if has_log {
+                to.ensure(host, document_text).map_err(error)?;
+            }
         }
         to.take_settings(host, sidecar);
         if let Some(project) = &self.project {
@@ -1712,7 +1742,16 @@ impl Session {
                 }
             })
             .collect();
-        Ok(LogView { stats, turns: rows, guard, ai_text, external, words: count_text_words(document_text, Format::Markdown), chars: count_chars(document_text, Format::Markdown) })
+        Ok(LogView {
+            stats,
+            turns: rows,
+            guard,
+            ai_text,
+            external,
+            saved_states: self.saved_state_count(),
+            words: count_text_words(document_text, Format::Markdown),
+            chars: count_chars(document_text, Format::Markdown),
+        })
     }
 
     fn attached(&self, a: &cowriting_core::types::Attachment, uses: &std::collections::HashMap<String, AnnotationEntry>) -> Attached {
@@ -1797,18 +1836,7 @@ impl Session {
             entries.extend(log.read().map_err(|e| format!("The AI log of {path} could not be read: {e}"))?);
             kept.push(sidecar.external_dir());
         }
-        let time = |entry: &LogEntry| -> String {
-            match entry {
-                LogEntry::Prompt(e) => e.ts.clone(),
-                LogEntry::Response(e) => e.ts.clone(),
-                LogEntry::Annotation(e) => e.ts.clone(),
-                LogEntry::Guard(e) => e.ts.clone(),
-                LogEntry::AiText(e) => e.ts.clone(),
-                LogEntry::External(e) => e.ts.clone(),
-                LogEntry::Other(value) => value["ts"].as_str().unwrap_or_default().to_string(),
-            }
-        };
-        entries.sort_by_cached_key(time);
+        entries.sort_by_cached_key(|entry| entry.ts().to_string());
         let names: Vec<&str> = members.iter().map(|(name, _)| name.as_str()).collect();
         let name = format!("{} ({})", cowriting_core::project_file::ProjectFile::name_of(project), names.join(", "));
         let text = project_files::whole(host, project, None).ok().map(|whole| whole.text);

@@ -98,6 +98,12 @@ fn a_file_from_an_older_version_or_one_edited_by_hand_still_reads() {
     let hidden = Preferences { hidden_tabs: vec!["log".into(), "ask".into(), "nothing".into(), "live".into(), "log".into()], ..Default::default() }.within_limits();
     assert_eq!(hidden.hidden_tabs, ["live", "log"]);
 
+    // saved states: none unless switched on, then as many as said, within what is sensible
+    assert_eq!(Preferences::default().states_to_keep(), 0);
+    let keeping = Preferences { keep_states: true, kept_states: 400, ..Default::default() }.within_limits();
+    assert_eq!(keeping.states_to_keep(), 50);
+    assert_eq!(Preferences { keep_states: false, kept_states: 0, ..Default::default() }.within_limits().kept_states, 1);
+
     // 'another font' without a name is the standard font
     let nameless = Preferences { text_font: "other".into(), ..Default::default() }.within_limits();
     assert_eq!(nameless.text_font, "literata");

@@ -489,6 +489,7 @@ fn apply_here(session: &Session, general: &Preferences) {
     let here = session.preferences_here(general);
     session.set_pace(here.pace());
     session.set_languages(here.languages());
+    session.set_kept_states(general.states_to_keep());
 }
 
 /// The editor's folder for what belongs to single projects, one folder each.
@@ -1087,6 +1088,24 @@ fn annotate(editor: State<Editor>, reference: String, r#use: String, note: Strin
     editor.session()?.annotate(&reference, &r#use, &note)
 }
 
+/// The document as it was at earlier saves, newest first.
+#[tauri::command]
+fn saved_states(editor: State<Editor>) -> Result<Vec<cowriting_app::states::SavedState>, String> {
+    Ok(editor.session()?.saved_states())
+}
+
+/// The text of one of them, to compare with the present one.
+#[tauri::command]
+fn saved_state(editor: State<Editor>, id: String) -> Result<String, String> {
+    editor.session()?.saved_state(&id)
+}
+
+/// Sets the document back to one of them; the log gets a line for it and loses none.
+#[tauri::command]
+fn restore_state(editor: State<Editor>, id: String, text: String) -> Result<cowriting_app::states::Restored, String> {
+    noting_failure("restore", &text, editor.session()?.restore_state(&id, &text))
+}
+
 /// The hints the author marked as done, by answer.
 #[tauri::command]
 fn hint_marks(editor: State<Editor>) -> Result<std::collections::BTreeMap<String, Vec<usize>>, String> {
@@ -1238,6 +1257,9 @@ fn main() {
             log_view,
             thread,
             annotate,
+            saved_states,
+            saved_state,
+            restore_state,
             hint_marks,
             set_hint_marks,
             export_disclosure,

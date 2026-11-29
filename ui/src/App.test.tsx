@@ -50,7 +50,7 @@ async function documentOpened(name = 'thesis.md') {
   await screen.findByLabelText('Document')
 }
 
-function standIn(options: { /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string } = {}) {
+function standIn(options: { /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string } = {}) {
   let exportChoice: PdfChoice | null = options.exportChoice ?? null
   let book: { goal: string; words?: number; files: string[]; aiReadsFiles?: boolean } | null = options.book === undefined ? null : { goal: '', files: [...options.book] }
   let openPath = ''
@@ -58,7 +58,7 @@ function standIn(options: { /** Headings of the second level the document has. *
   let keptLayouts: KeptLayout[] = options.keptLayouts ?? []
   const turns: TurnRow[] = []
   let release = () => {}
-  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string }[]; annotated: [string, Use, string][]; exported: unknown[]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]> } = { marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [] }
+  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string }[]; annotated: [string, Use, string][]; exported: unknown[]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][] } = { restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [] }
   const watch = { isOn: false, personas: ['reviewer-2'], hints: [] as LiveHint[] }
   const pace = () => ({ pauseMs: settings.preferences.livePauseSeconds === STANDARD.livePauseSeconds ? 30 : settings.preferences.livePauseSeconds * 1000, gapMs: settings.preferences.liveGapSeconds * 1000, perHour: settings.preferences.livePerHour })
   let plan = ''
@@ -91,6 +91,7 @@ function standIn(options: { /** Headings of the second level the document has. *
     { id: 'clinician', name: 'The Clinician', short: 'Clinician', role: 'Clinical relevance', category: 'content', isCustom: false, isMember: false, brief: '', ...figure },
   ]
   let everyone = ''
+  const states = [...(options.states ?? [])]
   const view = (text = ''): LogView => ({
     stats: { turns: turns.length, today: turns.length, unannotated: turns.filter(t => t.isOpen).length, aiText: 0, annotations: turns.filter(t => t.use !== '').length, rejected: 0, guardEvents: 0 },
     turns: [...turns].reverse(),
@@ -99,6 +100,7 @@ function standIn(options: { /** Headings of the second level the document has. *
     external: external.map(row => ({ ...row })),
     words: 7,
     chars: { withSpaces: 12345, withoutSpaces: 10321 },
+    savedStates: states.length,
   })
   let settings: SettingsView = { backend: 'anthropic', model: 'claude-opus-5-5', baseUrl: '', maxTokens: 0, general: { backend: 'anthropic', model: 'claude-opus-5-5', baseUrl: '', maxTokens: 0 }, isAiOwn: false, preferences: { ...STANDARD }, version: '0.1.0', system: 'macos aarch64', feedbackByMail: true, contact: 'me@example.org', repository: 'https://github.com/dozwa/cowriting-editor', asking: { isDue: false, withStar: true }, showTour: false, usage: { isAvailable: false, isAsked: false, installation: null }, terms: { isDue: false, isChange: false, version: '2026-11-28' }, canCheckForUpdate: options.update !== undefined, notices: [], settingsFolder: '/home/me/.config/cowriting-editor', hasKey: options.isReady ?? true, isReady: options.isReady ?? true, modelStatus: 'tested', isFirstRun: false, openAtStart: '/work/thesis.md', ...options.settings }
   const api: Api = {
@@ -393,6 +395,22 @@ function standIn(options: { /** Headings of the second level the document has. *
     commentAiText: async (id, note) => {
       calls.comments.push([id, note])
       aiText.find(row => row.id === id)!.note = note
+    },
+    savedStates: async () => states.map(({ id, ts, words }) => ({ id, ts, words })),
+    savedState: async id => {
+      const state = states.find(state => state.id === id)
+      if (state === undefined) throw 'That saved state is no longer there.'
+      return state.text
+    },
+    restoreState: async (id, text) => {
+      const state = states.find(state => state.id === id)
+      if (state === undefined) throw 'That saved state is no longer there.'
+      calls.restored.push([id, text])
+      // as the app does: the text as it was is one more state, and what was asked after the state no longer counts
+      states.unshift({ id: 'before', ts: '2026-11-29T12:00:00.000Z', words: 9, text })
+      const setAside = turns.length
+      turns.length = 0
+      return { text: state.text, setAside }
     },
     hintMarks: async () => ({ ...calls.marks }),
     setHintMarks: async (turn, done) => void (calls.marks[turn] = done),
@@ -2891,4 +2909,133 @@ test('places the export reads differently are counted in the status bar, listed 
   await user.click(dialog.getByRole('button', { name: 'Show them' }))
   expect(screen.queryByRole('dialog', { name: 'Export the document' })).toBeNull()
   expect(screen.getByRole('group', { name: 'What the export reads differently' })).toBeTruthy()
+})
+
+const MORNING = { id: '2026-11-29T09-00-00-000Z', ts: '2026-11-29T09:00:00.000Z', words: 6, text: '# Thesis\n\nWe recruited 48 subjects.\n\nA paragraph of the morning.\n' }
+const EARLIER = { id: '2026-11-28T16-30-00-000Z', ts: '2026-11-28T16:30:00.000Z', words: 4, text: '# Thesis\n\nWe recruited 48 subjects.\n' }
+
+test('the author looks at a saved state, sees what would change and what happens to the record, and goes back to it', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { preferences: { ...STANDARD, keepStates: true } }, states: [MORNING, EARLIER] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  // a question to the AI, and a line that is not saved yet
+  await user.type(screen.getByLabelText('Ask the AI'), 'is this clear?')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await screen.findByText(/why subjects/)
+  await user.type(screen.getByLabelText('Document'), '\nA line I regret.')
+
+  await user.click(screen.getByRole('button', { name: 'States…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Saved states' }))
+  // what going back does to the record is said before anything is chosen, and nothing can be done yet
+  expect(dialog.getByText(/its record of AI use with it: questions and answers from after that state no longer count, but stay in the log/)).toBeTruthy()
+  expect(dialog.getByText('Choose a state to see what would change.')).toBeTruthy()
+  expect((dialog.getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled).toBe(true)
+  const list = within(dialog.getByRole('radiogroup', { name: 'The saved states, newest first' }))
+  expect(list.getAllByRole('radio')).toHaveLength(2)
+  expect(list.getByText('6 words')).toBeTruthy()
+
+  // the state of the morning: one paragraph would come back, the line just typed would go
+  await user.click(list.getAllByRole('radio')[0]!)
+  const changes = within(await dialog.findByRole('group', { name: 'What would change' }))
+  expect(await changes.findByText('Against the text as it is now: 1 paragraph would come back, 1 paragraph would go.')).toBeTruthy()
+  expect(changes.getByText('A paragraph of the morning.').closest('ins')).not.toBeNull()
+  expect(changes.getByText('A line I regret.').closest('del')).not.toBeNull()
+
+  await user.click(dialog.getByRole('button', { name: 'Restore' }))
+  // the outcome is a message of its own: what the document is now, what no longer counts, and where the text went
+  const done = within(await screen.findByRole('dialog', { name: 'Restored' }))
+  expect(done.getByText(/^The document is as it was on /)).toBeTruthy()
+  expect(done.getByText('1 question to the AI from after that state no longer counts; the log keeps it.')).toBeTruthy()
+  expect(done.getByText('The text as it was just before is the newest saved state.')).toBeTruthy()
+  // the unsaved text went along, so that it is kept; the editor shows the state, and it counts as saved
+  expect(calls.restored).toEqual([[MORNING.id, '# Thesis\n\nWe recruited 48 subjects.\n\nA line I regret.']])
+  expect((screen.getByLabelText('Document') as HTMLTextAreaElement).value).toBe(MORNING.text)
+  await user.click(done.getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(screen.getByText('saved')).toBeTruthy()
+  expect(calls.saved).toEqual([])
+})
+
+test('a state that is the present text cannot be gone back to, Cancel changes nothing, and a failure is said where it happened', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { preferences: { ...STANDARD, keepStates: true } }, states: [EARLIER] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'States…' }))
+  let dialog = within(await screen.findByRole('dialog', { name: 'Saved states' }))
+  await user.click(dialog.getByRole('radio'))
+  expect(await dialog.findByText('This state is the text as it is now.')).toBeTruthy()
+  expect((dialog.getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled).toBe(true)
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(calls.restored).toEqual([])
+
+  // the state is gone by the time it is asked for: an error, in the dialog, and the document as it was
+  await user.type(screen.getByLabelText('Document'), ' More.')
+  await user.click(screen.getByRole('button', { name: 'States…' }))
+  dialog = within(await screen.findByRole('dialog', { name: 'Saved states' }))
+  await user.click(dialog.getByRole('radio'))
+  await dialog.findByText(/1 paragraph would go/)
+  api.restoreState = async () => {
+    throw 'That saved state is no longer there.'
+  }
+  await user.click(dialog.getByRole('button', { name: 'Restore' }))
+  expect((await dialog.findByRole('alert')).textContent).toBe('That saved state is no longer there.')
+  expect((screen.getByLabelText('Document') as HTMLTextAreaElement).value).toBe('# Thesis\n\nWe recruited 48 subjects.\n More.')
+})
+
+test('states are reached only where some are kept or there are some, and the settings switch them on with their number', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  expect(screen.queryByRole('button', { name: 'States…' })).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Settings' }))
+  await user.click(dialog.getByRole('tab', { name: 'Files' }))
+  // the number is asked for only once states are kept, and what a state is stands at the field
+  expect(dialog.queryByLabelText(/^How many states are kept/)).toBeNull()
+  await user.click(dialog.getByLabelText('Keep saved states of a document, to go back to'))
+  const number = dialog.getByLabelText(/^How many states are kept/)
+  expect((number as HTMLInputElement).value).toBe('10')
+  expect(dialog.getByText(/kept at most every five minutes; beyond this number the oldest go\./)).toBeTruthy()
+  await user.clear(number)
+  await user.type(number, '400{Enter}')
+  expect((number as HTMLInputElement).value).toBe('50')
+  await user.click(dialog.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(calls.preferences).toEqual([{ ...STANDARD, keepStates: true, keptStates: 50 }])
+
+  // now there is a way to them, and a dialog that says there are none yet and what makes one
+  await user.click(await screen.findByRole('button', { name: 'States…' }))
+  const states = within(await screen.findByRole('dialog', { name: 'Saved states' }))
+  expect(states.getByText('No state has been kept yet. One is kept when you save, at most every five minutes.')).toBeTruthy()
+  expect((states.getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+test('with keeping switched off, states from before are still there to go back to, and the dialog says no new ones are added', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn({ states: [EARLIER] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(await screen.findByRole('button', { name: 'States…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Saved states' }))
+  expect(await dialog.findByText('Keeping states is switched off in the settings: these are from before, and no new ones are added.')).toBeTruthy()
+})
+
+test('the dialog of the saved states speaks German where the editor does', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn({ settings: { preferences: { ...STANDARD, interfaceLanguage: 'de', keepStates: true } }, states: [MORNING] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(await screen.findByRole('button', { name: 'Stände…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Gespeicherte Stände' }))
+  await user.click(await dialog.findByRole('radio'))
+  expect(await dialog.findByText('Gegenüber dem jetzigen Text: 1 Absatz käme zurück, 0 Absätze fielen weg.')).toBeTruthy()
+  expect(dialog.getByText('kommt zurück')).toBeTruthy()
+  await user.click(dialog.getByRole('button', { name: 'Zurücksetzen' }))
+  const done = within(await screen.findByRole('dialog', { name: 'Zurückgesetzt' }))
+  expect(done.getByText('Der Text, wie er unmittelbar davor war, ist der neueste gespeicherte Stand.')).toBeTruthy()
 })

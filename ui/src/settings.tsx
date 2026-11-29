@@ -442,6 +442,15 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                 <small>{m.settings.autosaveHint}</small>
               </label>
               <label className="check">
+                <input type="checkbox" checked={draft.keepStates} onChange={e => set('keepStates', e.target.checked)} /> {m.settings.keepStates}
+              </label>
+              {draft.keepStates && (
+                <NumberField label={m.settings.keptStates} value={draft.keptStates} limits={LIMITS.keptStates} unit={m.settings.keptStatesUnit} onChange={v => set('keptStates', v)}>
+                  {m.settings.keptStatesHint}
+                </NumberField>
+              )}
+              <More more={m.settings.keepStatesNoteMore}>{m.settings.keepStatesNote}</More>
+              <label className="check">
                 <input type="checkbox" checked={draft.reopenLast} onChange={e => set('reopenLast', e.target.checked)} /> {m.settings.reopenLast}
               </label>
             </>

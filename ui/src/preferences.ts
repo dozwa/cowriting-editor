@@ -20,6 +20,9 @@ export type Preferences = {
   hiddenTabs: HideableTab[]
   /** Save by itself once the author has paused this long; 0 for never. */
   autosaveSeconds: number
+  /** Keep the document as it was at earlier saves, to go back to, and how many of them. */
+  keepStates: boolean
+  keptStates: number
   documentsFolder: string
   exportFolder: string
   reopenLast: boolean
@@ -57,6 +60,8 @@ export const STANDARD: Preferences = {
   calm: false,
   hiddenTabs: [],
   autosaveSeconds: 0,
+  keepStates: false,
+  keptStates: 10,
   documentsFolder: '',
   exportFolder: '',
   reopenLast: false,
@@ -79,6 +84,7 @@ export const LIMITS = {
   livePauseSeconds: [5, 600],
   liveGapSeconds: [15, 3600],
   livePerHour: [1, 120],
+  keptStates: [1, 50],
 } as const
 
 const TEXT_FONTS: Record<Exclude<Preferences['textFont'], 'other'>, string> = {

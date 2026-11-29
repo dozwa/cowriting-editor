@@ -17,6 +17,8 @@ export const app = {
   save: 'Save',
   move: 'Move…',
   moveTitle: 'Rename or move this document. Its AI log goes with it.',
+  states: 'States…',
+  statesTitle: 'The document as it was at earlier saves, to go back to.',
   saved: 'saved',
   notSaved: 'not saved',
   words: (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'word' : 'words'}`,

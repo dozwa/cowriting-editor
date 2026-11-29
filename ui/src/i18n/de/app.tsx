@@ -16,6 +16,8 @@ export const app: typeof pattern = {
   save: 'Speichern',
   move: 'Verschieben…',
   moveTitle: 'Dieses Dokument umbenennen oder verschieben. Sein KI-Protokoll geht mit.',
+  states: 'Stände…',
+  statesTitle: 'Das Dokument, wie es bei früheren Speicherungen war, zum Zurückgehen.',
   saved: 'gespeichert',
   notSaved: 'nicht gespeichert',
   words: (n: number) => `${n.toLocaleString('de')} ${n === 1 ? 'Wort' : 'Wörter'}`,

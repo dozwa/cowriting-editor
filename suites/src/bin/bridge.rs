@@ -48,6 +48,7 @@ impl Bridge {
         // with COWRITING_SETTINGS the projects' settings and the kept layouts are in that folder, as in the app
         let projects = std::env::var("COWRITING_SETTINGS").ok().filter(|folder| !folder.trim().is_empty()).map(|folder| format!("{folder}/projects"));
         let (session, mut opened) = Session::open_in(Arc::new(DiskHost), &self.document.lock().unwrap().clone(), projects.as_deref())?;
+        session.set_kept_states(self.preferences.lock().unwrap().states_to_keep());
         *self.session.lock().unwrap() = Some(Arc::new(session));
         let mut notices = self.notices.lock().unwrap();
         notices.append(&mut opened.notices);
@@ -125,6 +126,7 @@ impl Bridge {
                 if let Ok(session) = self.session() {
                     session.set_pace(saved.pace());
                     session.set_languages(saved.languages());
+                    session.set_kept_states(saved.states_to_keep());
                 }
                 *self.preferences.lock().unwrap() = saved.clone();
                 Ok(json!(saved))
@@ -182,6 +184,9 @@ impl Bridge {
             "comment_ai_text" => self.session()?.comment_ai_text(&text("id"), &text("note")).map(|_| Value::Null),
             "log_view" => self.session()?.log_view(&text("documentText")).map(|view| json!(view)),
             "thread" => self.session()?.thread(&text("id")).map(|thread| json!(thread)),
+            "saved_states" => Ok(json!(self.session()?.saved_states())),
+            "saved_state" => self.session()?.saved_state(&text("id")).map(|state| json!(state)),
+            "restore_state" => self.session()?.restore_state(&text("id"), &text("text")).map(|restored| json!(restored)),
             "hint_marks" => Ok(json!(self.session()?.hint_marks())),
             "set_hint_marks" => {
                 let done: Vec<usize> = serde_json::from_value(args["done"].clone()).map_err(|e| e.to_string())?;

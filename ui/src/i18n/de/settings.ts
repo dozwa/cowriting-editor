@@ -118,6 +118,12 @@ export const settings: typeof pattern = {
     seconds === 0 ? 'Nur wenn ich speichere' : seconds === 1 ? 'Nach 1 Sekunde ohne Tippen' : seconds === 60 ? 'Nach einer Minute ohne Tippen' : seconds === 300 ? 'Nach 5 Minuten ohne Tippen' : `Nach ${seconds} Sekunden ohne Tippen`,
   autosaveHint: 'Das selbsttätige Speichern schreibt den Text in seine Datei, genau wie „Speichern“. Nichts wird irgendwohin gesendet.',
   reopenLast: 'Das letzte Dokument wieder öffnen, wenn der Editor startet',
+  keepStates: 'Gespeicherte Stände eines Dokuments aufbewahren, um zurückgehen zu können',
+  keptStates: 'Wie viele Stände aufbewahrt werden',
+  keptStatesUnit: 'Stände',
+  keptStatesHint: 'Ein Stand ist der Text, wie Sie ihn gespeichert haben, höchstens alle fünf Minuten einer; über diese Zahl hinaus entfallen die ältesten.',
+  keepStatesNote: 'Die Stände liegen neben dem Dokument, in dessen Ordner „.cowriting“, und sind über „Stände…“ oben im Fenster zu erreichen.',
+  keepStatesNoteMore: 'Wer zu einem Stand zurückgeht, setzt auch die Aufzeichnung der KI-Nutzung auf diesen Zeitpunkt zurück: Was danach gefragt wurde, zählt nicht mehr, bleibt aber im Protokoll, und die Offenlegung nennt das Zurücksetzen. Ausschalten behält die vorhandenen Stände und legt keine neuen an. Ein Ordner unter Versionsverwaltung oder in einem Cloud-Dienst hat eigene Stände.',
 
   // language
   interfaceLanguage: 'Sprache des Editors',

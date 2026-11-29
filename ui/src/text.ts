@@ -36,3 +36,11 @@ export const MODEL_NOTICE: Record<'tested' | 'failed' | 'untested', string> = {
   get untested() { return m.shared.modelUntested },
   get failed() { return m.shared.modelFailed },
 }
+
+/** "29 Nov 2026, 10:42": a moment in full, where the day matters as much as the hour. */
+export function whenInFull(ts: string): string {
+  const d = new Date(ts)
+  if (Number.isNaN(d.getTime())) return ts
+  const locale = navigator.language.toLowerCase().startsWith(language) ? [] : language
+  return d.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
+}

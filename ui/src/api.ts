@@ -206,7 +206,15 @@ export type LogView = {
   /** AI text the editor saw enter the document, newest first. */
   aiText: AiTextRow[]
   words: number
+  /** how many saved states there are to go back to */
+  savedStates: number
 }
+
+/** The document as it was at an earlier save. */
+export type SavedState = { id: string; ts: string; words: number }
+
+/** What going back to a saved state did: the text now, and the questions to the AI that no longer count. */
+export type Restored = { text: string; setAside: number }
 
 export type ThreadMessage = { id: string; role: 'ai' | 'author'; who: string; persona: string; ts: string; text: string }
 
@@ -521,6 +529,9 @@ export const api = {
   thread: (id: string) => invoke<ThreadMessage[]>('thread', { id }),
   annotate: (reference: string, use: Use, note: string) => invoke<void>('annotate', { reference, use, note }),
   /** The hints marked as done, by answer: each by its place among the answer's list items and table rows, from 0. */
+  savedStates: () => invoke<SavedState[]>('saved_states'),
+  savedState: (id: string) => invoke<string>('saved_state', { id }),
+  restoreState: (id: string, text: string) => invoke<Restored>('restore_state', { id, text }),
   hintMarks: () => invoke<Record<string, number[]>>('hint_marks'),
   setHintMarks: (turn: string, done: number[]) => invoke<void>('set_hint_marks', { turn, done }),
   /** Shows a file the editor has just written: marked in its folder, or opened with the system's program. */

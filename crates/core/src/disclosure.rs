@@ -610,6 +610,23 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
             "Das Protokoll wurde jeweils wiederhergestellt; die veränderte Fassung liegt im .cowriting-Ordner des Dokuments unter log-rewrites/.",
         ),
     };
+    // settings back to an earlier saved state: the entries they set aside are not in `entries` any more (`log::in_force`)
+    let set_back_head = pick("Earlier saved states restored", "Auf einen früheren Stand zurückgesetzt");
+    let set_back_lines: Vec<String> = entries
+        .iter()
+        .filter_map(|e| if let LogEntry::Restore(restore) = e { Some(restore) } else { None })
+        .map(|restore| {
+            if de {
+                format!("{}: zurückgesetzt auf den Stand vom {}", minute(&restore.ts), minute(&restore.to))
+            } else {
+                format!("{}: the state of {} was restored", minute(&restore.ts), minute(&restore.to))
+            }
+        })
+        .collect();
+    let set_back_note = pick(
+        "What was asked of the AI between such a state and the moment it was restored belongs to a text that was given up, and is not counted in this register unless that text was brought back later in the same way. The AI log keeps every entry.",
+        "Was zwischen einem solchen Stand und dem Zurücksetzen bei der KI angefragt wurde, gehört zu einem verworfenen Text und ist in diesem Verzeichnis nicht mitgezählt, sofern ein späteres Zurücksetzen diesen Text nicht wiedergeholt hat. Das KI-Protokoll bewahrt jeden Eintrag.",
+    );
     let none = pick("None.", "Keine.");
     let examples_head = pick("Example prompts", "Beispielhafte Anfragen");
     let resp = pick(
@@ -651,6 +668,10 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
             for (heading, lines, note) in [(&guard_head, &guard_lines, &guard_note), (&log_head, &log_lines, &log_note), (&refused_head, &refused_lines, &refused_note)] {
                 out.extend([String::new(), format!("## {heading}"), String::new()]);
                 out.extend(md_section(lines, note, &none));
+            }
+            if profile == Profile::Editor && !set_back_lines.is_empty() {
+                out.extend([String::new(), format!("## {set_back_head}"), String::new()]);
+                out.extend(md_section(&set_back_lines, &set_back_note, &none));
             }
             out.extend([String::new(), format!("*{resp}*"), String::new()]);
         }
@@ -732,6 +753,10 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
             for (heading, lines, note) in [(&guard_head, &guard_lines, &guard_note), (&log_head, &log_lines, &log_note), (&refused_head, &refused_lines, &refused_note)] {
                 out.push(sub(heading));
                 out.extend(tex_section(lines, note, &none));
+            }
+            if profile == Profile::Editor && !set_back_lines.is_empty() {
+                out.push(sub(&set_back_head));
+                out.extend(tex_section(&set_back_lines, &set_back_note, &none));
             }
             out.extend([String::new(), format!("\\textit{{{}}}", e(&resp)), String::new()]);
         }
