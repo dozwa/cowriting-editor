@@ -238,6 +238,11 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- **A picture is put in with its size.** The button, a drop and a paste write
+  `![description](path){width=60%}`: the width as a share of the text's width, which PDF and
+  Word read alike, so that the author sees the value and can change it. Before, a picture
+  filled the whole width and nothing in the text said how to change that. The markdown help
+  names it. Pictures already in a text are not touched. (#46)
 - **One rule for the count of words and of characters.** The description of a picture and the
   text of a link count as the author's text, in both numbers; the path, the address, a size
   written after a picture and the marks around them count in neither. This holds for the

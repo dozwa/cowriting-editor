@@ -94,6 +94,8 @@ const INLINE: Partial<Record<Format, [mark: string, placeholder: string]>> = { b
 const BLOCK: Partial<Record<Format, (n: number) => string>> = { title: () => '# ', heading: () => '## ', subheading: () => '### ', bullets: () => '- ', numbers: n => `${n}. `, quote: () => '> ' }
 /** What a line can start with as a block: heading hashes, a list mark, a quote mark. */
 const BLOCK_MARK = /^(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s?)/
+/** The size a picture is put in with, written out so that the author sees what to change: a share of the text's width, which every export reads alike. */
+export const PICTURE_SIZE = '{width=60%}'
 const TABLE = '| Column | Column |\n|--------|--------|\n| cell   | cell   |\n| cell   | cell   |'
 
 /** Marks around what is selected, or around a placeholder that is then selected; a second time takes them off. */
@@ -190,10 +192,10 @@ function format(view: EditorView, kind: Format, picture?: string) {
   if (inline !== undefined) wrap(view, inline[0], inline[1])
   else if (block !== undefined) prefix(view, block)
   else if (kind === 'link') put(view, `[${empty ? 'link text' : chosen}](https://)`, 'https://')
-  else if (kind === 'image' && picture === undefined) put(view, `![${empty ? 'description' : chosen}](picture.png)`, 'picture.png')
+  else if (kind === 'image' && picture === undefined) put(view, `![${empty ? 'description' : chosen}](picture.png)${PICTURE_SIZE}`, 'picture.png')
   else if (kind === 'image') {
     // the path is there already: what is left to write is the description, and with one selected the author goes on after the picture
-    const text = `![${empty ? 'description' : chosen}](${picture})`
+    const text = `![${empty ? 'description' : chosen}](${picture})${PICTURE_SIZE}`
     view.dispatch({ changes: { from, to, insert: text }, selection: empty ? { anchor: from + 2, head: from + 2 + 'description'.length } : { anchor: from + text.length }, userEvent: 'input.format', scrollIntoView: true })
   }
   else if (kind === 'footnote') put(view, `^[${empty ? 'note' : chosen}]`, empty ? 'note' : chosen)

@@ -196,3 +196,30 @@ fn a_text_mended_as_the_export_check_says_exports_with_its_list_its_line_breaks_
     assert!(after.contains("CaptionedFigure"), "{after}");
     assert_eq!(after.matches("<w:br").count(), 2, "{after}");
 }
+
+/// The size written after a picture (#46): a share of the text's width, which the export keeps to.
+#[test]
+fn a_picture_with_a_width_written_after_it_is_that_share_of_the_texts_width() {
+    if !has_pandoc() {
+        return;
+    }
+    let folder = Folder::new("picture-width");
+    std::fs::copy(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/pictures/picture.png"), folder.path("picture.png")).unwrap();
+    let text = "A text.\n\n![whole](picture.png){width=100%}\n\n![half](picture.png){width=50%}\n";
+    std::fs::write(folder.path("thesis.md"), text).unwrap();
+    let (session, _) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();
+    let made = session.export_document(FileFormat::Docx, &folder.path("thesis.docx"), text, None, &PdfChoice::default()).unwrap();
+    assert!(made.warnings.is_empty(), "{:?}", made.warnings);
+    let page = part(&folder.path("thesis.docx"), "word/document.xml");
+    // the width of each picture as Word has it, and the attribute itself nowhere in the text
+    let widths: Vec<f64> = page.split("<wp:extent cx=\"").skip(1).map(|rest| rest.split('"').next().unwrap().parse().unwrap()).collect();
+    assert_eq!(widths.len(), 2, "{page}");
+    assert!((widths[1] / widths[0] - 0.5).abs() < 0.01, "{widths:?}");
+    assert!(!page.contains("width="), "the size is no text of the document");
+
+    // a PDF takes the same text without a complaint about the picture or its size
+    if cowriting_app::export::local_tools().pdf_engines.iter().any(|engine| engine == "typst") {
+        let made = session.export_document(FileFormat::Pdf, &folder.path("thesis.pdf"), text, None, &PdfChoice::default()).unwrap();
+        assert!(made.warnings.is_empty(), "{:?}", made.warnings);
+    }
+}

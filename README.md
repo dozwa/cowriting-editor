@@ -146,6 +146,10 @@ into a folder `images` beside the document, so that both move together, or named
 the picture itself is never moved or changed. The dialog that asks lets you name that folder
 (`figures`, `Abbildungen`); the name is kept for the project.
 
+A picture is written with its size after it, `![description](images/plot.png){width=60%}`: the
+share of the text's width it takes in the export. Change the number, or leave the braces out
+for the full width.
+
 A picture can also be **dropped** on the text: while you hold it over the window, a line shows
 where it would go (at the cursor, when the pointer is outside the text). It otherwise
 works as the button does, or **pasted** from the clipboard (a screenshot, a figure copied from

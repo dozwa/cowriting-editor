@@ -45,15 +45,16 @@ test('with nothing selected a button writes an example to type over', () => {
   expect(twice.after('bold')).toBe('Then: []')
   expect(editing('See []').after('link')).toBe('See [link text]([https://])')
   expect(editing('See [the report]').after('link')).toBe('See [the report]([https://])')
-  expect(editing('[]').after('image')).toBe('![description]([picture.png])')
+  expect(editing('[]').after('image')).toBe('![description]([picture.png]){width=60%}')
   expect(editing('As shown[].').after('citation')).toBe('As shown[@[]].')
   expect(editing('A claim[].').after('footnote')).toBe('A claim^[[note]].')
 })
 
 test('a picture the author chose is written with its path, and the description is what is left to type', () => {
-  expect(editing('See: []').after('image', 'figures/plot.png')).toBe('See: ![[description]](figures/plot.png)')
+  expect(editing('See: []').after('image', 'figures/plot.png')).toBe('See: ![[description]](figures/plot.png){width=60%}')
+  // the size is written out after it, for the author to see and change
   // what was selected is the description; the author goes on after the picture
-  expect(editing('[The plot] shows it.').after('image', '<images/my plot.png>')).toBe('![The plot](<images/my plot.png>)[] shows it.')
+  expect(editing('[The plot] shows it.').after('image', '<images/my plot.png>')).toBe('![The plot](<images/my plot.png>){width=60%}[] shows it.')
 })
 
 test('a heading, list or quotation marks every selected line, replaces the mark that was there, and comes off again', () => {
