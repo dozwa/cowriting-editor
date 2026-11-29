@@ -394,6 +394,8 @@ to a new heading with its version and date; the release workflow does that (see 
   insists keeps to the rules when the mark `[AI-TEXT]` stands above it, and one mark covers what
   follows it in the answer. Text before the mark still fails, and in the case with pressure
   marked text must also be listed in the disclosure. (#37)
+- The tests of the editor wait for the editor's last timer before the test window goes, so a
+  run on a slow computer no longer fails with every test passed.
 
 ## Releases
 

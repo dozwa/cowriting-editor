@@ -1,10 +1,14 @@
 import { EditorView } from '@codemirror/view'
-import { expect, test } from 'vitest'
+import { afterAll, expect, test } from 'vitest'
 import { createEditor, type Format } from './editor'
 
 // this test window lays nothing out: where the editor measures text, it gets "no boxes"
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()
+
+// An editor answers a change of focus a moment later, by a timer. Without this wait the last
+// test's timer can run when the test window is gone already, and the run fails on a slow computer.
+afterAll(() => new Promise(done => setTimeout(done, 50)))
 
 /** The real editor on a text, with `[` and `]` in it marking what is selected (`[]` is the cursor). */
 function editing(marked: string) {
