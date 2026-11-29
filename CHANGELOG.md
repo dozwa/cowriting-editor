@@ -217,6 +217,8 @@ to a new heading with its version and date; the release workflow does that (see 
   - A dialog's second button is "Cancel" until something was done, and "Close" after.
   - Short confirmations ("Copied.", "Deleted.") look alike everywhere, with the green tick, and
     go by themselves; those that say where a file went stay.
+  - The sizes of the window's type are one scale of five, where eight sizes half a pixel apart
+    had grown; small corners are one radius. Nothing else about the look changes.
 
 - A picture dragged in from the Finder goes where it is let go. On macOS the point the system reports was taken for the screen's pixels and halved on a display that is scaled, so the picture landed elsewhere. While files are held over the window, a line in the text shows where they would go: at the pointer, or at the cursor when the pointer is outside the text. Not yet tried in a running window. (#44)
 - **The hints of a live review are classified where they are read, and wait in the log until they

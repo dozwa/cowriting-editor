@@ -543,7 +543,7 @@ function ExternalDialog({ start, chats, onSave, onClose }: { start: ExternalUse;
         {problem !== '' && <p className="error" role="alert">{problem}</p>}
       </section>
       <div className="row end">
-        <button onClick={onClose}>{m.dialogs.close}</button>
+        <button onClick={onClose}>{m.dialogs.pictureCancel}</button>
         <button className="primary" disabled={stated.tool.trim() === '' || stated.purpose.trim() === '' || offered !== null || pasted !== null} onClick={async () => (await onSave(stated)) && onClose()}>{start.id === '' ? t.externalSave : t.externalSaveEdit}</button>
       </div>
     </Dialog>

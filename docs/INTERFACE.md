@@ -75,6 +75,12 @@ the same in every one of them:
 - **Sign of work.** A thin line of ink that keeps being drawn while the author's own task runs,
   and grows to the share that is done once there is something to count. Where the AI is at work,
   it is the blue dot that pulses. Neither moves for someone who asked for less motion.
+- **Type and shape.** The window's own type has one scale of five sizes (the word on a mark, a
+  hint under a thing, what stands beside the main thing, controls and running text, the line a
+  place opens with) and titles in the serif of the text; corners have three radii (a mark inside
+  a line, a control or box, a dialog). Colours, sizes and radii are named values in one place,
+  the head of `ui/src/styles.css`, for the light and the dark look; no rule below it writes a
+  value of its own, so a colour scheme (#40) changes that one place.
 - **Fields.** The label above in the weight of a name; a hint on form small and grey under it; a
   wrong entry with a red edge and its reason in red under the field.
 

@@ -3073,3 +3073,14 @@ test('what is sent to whom, what one agrees to and why something cannot be done 
   stays('A report needs a subject and what happened.')
   expect(report.getByRole('button', { name: 'Cancel' })).toBeTruthy()
 })
+
+test('the second button of a dialog is Cancel until something was done in it', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'Export…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: /export/i }))
+  expect(dialog.getByRole('button', { name: 'Cancel' })).toBeTruthy()
+  expect(dialog.queryByRole('button', { name: 'Close' })).toBeNull()
+})

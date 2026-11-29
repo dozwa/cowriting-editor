@@ -568,7 +568,7 @@ export function ExportDialog({ api, getText, differs = 0, onShowDiffers, onClose
       )}
       {isWorking && <Working>{t.exporting}</Working>}
       <div className="actions">
-        <button onClick={onClose}>{t.close}</button>
+        <button onClick={onClose}>{previewed === null ? t.pictureCancel : t.close}</button>
         <button disabled={setup === null || cannot !== '' || isWorking} onClick={() => void preview()}>{t.previewButton}</button>
         <button className="primary" disabled={setup === null || cannot !== '' || isWorking} onClick={() => void write()}>{t.exportButton}</button>
       </div>
