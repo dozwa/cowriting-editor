@@ -11,7 +11,7 @@ import { type Preferences, STANDARD } from './preferences'
 import { linkLines } from './text'
 
 /** What the stand-in editor was told, for the tests to read. */
-type Seen = { jumps: number[]; formats: Format[]; pictures: string[]; finds: number[]; view: View | null; cursors: [number, number][]; /** What the real editor says when the selection changes. */ select(from: number, to: number): void; /** What the real editor says when a picture is pasted or dropped. */ picture(file: File): void }
+type Seen = { jumps: number[]; formats: Format[]; pictures: string[]; finds: number[]; view: View | null; cursors: [number, number][]; /** Where the mark of a drop was shown, null where it was taken away. */ drops: ({ x: number; y: number } | null)[]; /** What the real editor says when the selection changes. */ select(from: number, to: number): void; /** What the real editor says when a picture is pasted or dropped. */ picture(file: File): void }
 
 /** A text field in place of the real editor, which needs a browser's layout. */
 const plainEditor = (parent: HTMLElement, handlers: EditorHandlers): Editor & Seen => {
@@ -28,12 +28,14 @@ const plainEditor = (parent: HTMLElement, handlers: EditorHandlers): Editor & Se
   const jumps: number[] = []
   const formats: Format[] = []
   const pictures: string[] = []
-  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to), jumps, formats, pictures, finds: [], cursors: [], view: null }
+  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to), jumps, formats, pictures, finds: [], cursors: [], drops: [], view: null }
   return lastEditor
 }
 let lastEditor: Editor & Seen
 /** What the app's window calls when files are dropped on it; set by the stand-in. */
 let dropFiles: (paths: string[], x: number, y: number) => void = () => {}
+/** What the app's window calls while files are held over it, and with null when they leave. */
+let dragFiles: (at: { x: number; y: number } | null) => void = () => {}
 
 /** What the stand-in finds in an export of another tool. */
 const CHATS = { form: 'chatgpt', name: 'conversations.json', list: [{ index: 0, title: 'Mixed model in R', tool: 'ChatGPT', date: '2026-11-01', turns: 2 }, { index: 1, title: 'Holiday plans', tool: 'ChatGPT', date: '2026-11-02', turns: 1 }], canKeepAsFile: true }
@@ -166,8 +168,9 @@ function standIn(options: { /** Headings of the second level the document has. *
     },
     pastePicture: async (kind, content) => (calls.pictures.push(`pasted ${kind} of ${content.length} bytes`), { path: `${folder}/picture-2026-11-27.${kind}`, name: `picture-2026-11-27.${kind}`, isInside: true }),
     picturesFolder: async () => folder,
-    onFilesDropped: dropped => {
+    onFilesDropped: (dropped, dragged) => {
       dropFiles = dropped
+      dragFiles = dragged ?? (() => {})
       return () => void (dropFiles = () => {})
     },
     linkFile: async (path, personas) => {
@@ -1430,6 +1433,10 @@ test('pictures dropped on the window go where they are dropped, and one outside 
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
+  // while the files are held over the window, the text shows where they would go
+  act(() => dragFiles({ x: 300, y: 200 }))
+  act(() => dragFiles(null))
+  expect(lastEditor.drops).toEqual([{ x: 300, y: 200 }, null])
   act(() => dropFiles(['/work/figures/plot.png', '/home/me/logo.png'], 320, 240))
   await waitFor(() => expect(lastEditor.pictures).toEqual(['figures/plot.png']))
   expect(lastEditor.cursors).toEqual([[320, 240]])

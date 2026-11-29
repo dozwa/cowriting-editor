@@ -146,7 +146,8 @@ into a folder `images` beside the document, so that both move together, or named
 the picture itself is never moved or changed. The dialog that asks lets you name that folder
 (`figures`, `Abbildungen`); the name is kept for the project.
 
-A picture can also be **dropped** on the text, which places it where you drop it and otherwise
+A picture can also be **dropped** on the text: while you hold it over the window, a line shows
+where it would go (at the cursor, when the pointer is outside the text). It otherwise
 works as the button does, or **pasted** from the clipboard (a screenshot, a figure copied from
 another program). A pasted picture has no file yet: it is saved into the project's pictures
 folder as `picture-<date>.png` and named in the text. Neither is taken for pasted text.

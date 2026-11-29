@@ -173,6 +173,8 @@ code { font-family: var(--mono); font-size: 0.9em; }
 /* text and its line numbers sit together in the middle */
 .page .cm-scroller { justify-content: center; }
 .page .cm-content { flex: 0 1 var(--measure, 752px); min-width: 0; padding: 0 36px; caret-color: var(--ink); }
+/* where files held over the window would be put: a line of ink, heavier than the cursor so that it is not taken for it */
+.page .cm-drop-mark { display: inline-block; width: 0; height: 1.25em; margin: 0 -1.5px; border-left: 3px solid var(--ink); border-radius: 1px; vertical-align: text-bottom; pointer-events: none; }
 .page .cm-gutters { background: none; border: 0; color: var(--soft); font: 12px/1 var(--ui); font-variant-numeric: tabular-nums; opacity: 0.75; }
 .page .cm-lineNumbers .cm-gutterElement { display: flex; align-items: center; justify-content: flex-end; padding: 0 0 0 12px; min-width: 2.5em; }
 /* source view: the markdown as it is saved, every mark in place, nothing sized */

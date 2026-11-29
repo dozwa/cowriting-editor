@@ -690,7 +690,15 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }
   dropFilesRef.current = dropFiles
-  useEffect(() => api.onFilesDropped((paths, x, y) => void dropFilesRef.current(paths, x, y)), [api])
+  // while files are held over the window, the text shows where they would go; not behind a dialog, which takes no drop
+  useEffect(
+    () =>
+      api.onFilesDropped(
+        (paths, x, y) => void dropFilesRef.current(paths, x, y),
+        at => editor.current?.dropAt(dialogRef.current === null ? at : null),
+      ),
+    [api],
+  )
   const format = (kind: Format) => (kind === 'image' ? void insertPicture() : editor.current?.format(kind))
 
   // the shortcuts, as the author set them; they rest while a dialog is open

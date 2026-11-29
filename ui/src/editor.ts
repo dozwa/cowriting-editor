@@ -5,8 +5,8 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { yamlFrontmatter } from '@codemirror/lang-yaml'
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language'
-import { Compartment, EditorSelection, EditorState, type Range } from '@codemirror/state'
-import { Decoration, type DecorationSet, EditorView, keymap, lineNumbers, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { Compartment, EditorSelection, EditorState, type Range, StateEffect, StateField } from '@codemirror/state'
+import { Decoration, type DecorationSet, EditorView, keymap, lineNumbers, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { openSearch, searching } from './search'
 
@@ -209,6 +209,27 @@ function format(view: EditorView, kind: Format, picture?: string) {
   view.focus()
 }
 
+/** The line that shows where files held over the window would be put. */
+class DropMark extends WidgetType {
+  toDOM(): HTMLElement {
+    const mark = document.createElement('span')
+    mark.className = 'cm-drop-mark'
+    mark.setAttribute('aria-hidden', 'true')
+    return mark
+  }
+}
+const dropMark = Decoration.widget({ widget: new DropMark(), side: 1 })
+const setDrop = StateEffect.define<number | null>()
+/** Where a drop would go while files are held over the window; null when none are. */
+const dropPlace = StateField.define<number | null>({
+  create: () => null,
+  update(place, transaction) {
+    for (const effect of transaction.effects) if (effect.is(setDrop)) return effect.value
+    return place === null ? null : transaction.changes.mapPos(place)
+  },
+  provide: field => EditorView.decorations.from(field, place => (place === null ? Decoration.none : Decoration.set([dropMark.range(place)]))),
+})
+
 /** The picture in what was pasted or dropped, when that is a picture and not text that happens to come with one. */
 function pictureIn(carried: DataTransfer | null): File | null {
   const picture = [...(carried?.files ?? [])].find(file => file.type.startsWith('image/') || file.type === 'application/pdf')
@@ -230,6 +251,8 @@ export type Editor = {
   setView(view: View): void
   /** Puts the cursor at a point of the window, for what is dropped there. Outside the text it stays where it is. */
   cursorAt(x: number, y: number): void
+  /** Shows where files held over that point of the window would be put: there, or at the cursor when the point is outside the text. Null takes the mark away. */
+  dropAt(point: { x: number; y: number } | null): void
   focus(): void
   destroy(): void
 }
@@ -265,6 +288,7 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
         numbering.of([]),
         styling.of(livePreview),
         EditorView.lineWrapping,
+        dropPlace,
         // a picture from the clipboard or dropped as a file is no text: it is handed on, and nothing is typed here
         EditorView.domEventHandlers({
           paste(event) {
@@ -320,6 +344,10 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
     cursorAt: (x, y) => {
       const at = view.posAtCoords({ x, y })
       if (at !== null) view.dispatch({ selection: { anchor: at } })
+    },
+    dropAt: point => {
+      const place = point === null ? null : (view.posAtCoords(point) ?? view.state.selection.main.head)
+      if (place !== view.state.field(dropPlace)) view.dispatch({ effects: setDrop.of(place) })
     },
     focus: () => view.focus(),
     destroy: () => view.destroy(),

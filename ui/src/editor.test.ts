@@ -236,3 +236,23 @@ test('a picture that is pasted or dropped is handed on and not typed in, and tex
   carrying('drop', [new File(['x'], 'notes.txt', { type: 'text/plain' })], '')
   expect(pictures.length).toBe(2)
 })
+
+test('files held over the window show a mark where they would go, at the cursor when they are outside the text, and it goes when they leave', () => {
+  const { editor, parent } = editing('One line.\nAnother[] line.')
+  const view = EditorView.findFromDOM(parent.querySelector<HTMLElement>('.cm-editor')!)!
+  expect(parent.querySelector('.cm-drop-mark')).toBeNull()
+  // a point outside the text (this test window lays nothing out, so the answer is given here): the mark stands at the cursor
+  view.posAtCoords = (() => null) as unknown as typeof view.posAtCoords
+  editor.dropAt({ x: 5, y: 5 })
+  const mark = parent.querySelector('.cm-drop-mark')!
+  expect(view.posAtDOM(mark)).toBe(17)
+  // a point inside the text is where the mark goes
+  view.posAtCoords = (() => 3) as typeof view.posAtCoords
+  editor.dropAt({ x: 40, y: 12 })
+  expect(view.posAtDOM(parent.querySelector('.cm-drop-mark')!)).toBe(3)
+  // the mark is no text: nothing is written and nothing selected
+  expect(editor.getText()).toBe('One line.\nAnother line.')
+  expect(view.state.selection.main.head).toBe(17)
+  editor.dropAt(null)
+  expect(parent.querySelector('.cm-drop-mark')).toBeNull()
+})

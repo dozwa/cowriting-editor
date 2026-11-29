@@ -182,6 +182,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Fixed
 
+- A picture dragged in from the Finder goes where it is let go. On macOS the point the system reports was taken for the screen's pixels and halved on a display that is scaled, so the picture landed elsewhere. While files are held over the window, a line in the text shows where they would go: at the pointer, or at the cursor when the pointer is outside the text. Not yet tried in a running window. (#44)
 - **The hints of a live review are classified where they are read, and wait in the log until they
   are.** The four choices stand under the hints of each review in the tab "Live review", as under
   any other answer, with "Reply to these hints" beside them; before, a link "Classify or reply"

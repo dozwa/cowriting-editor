@@ -290,6 +290,18 @@ export type UpdateFound =
   | { state: 'newer'; version: string; /** what changed, in markdown */ notes: string; /** the day of the release, or '' */ date: string; /** the author was not told about it before */ isNews: boolean; /** this copy can fetch and install it by itself */ canInstall: boolean }
   | { state: 'newest' }
 
+export type Point = { x: number; y: number }
+
+/**
+ * Where the system says dragged files are, in the page's own measure. macOS and Linux report the
+ * point in the page's measure already, though Tauri calls it the screen's pixels; only Windows
+ * reports those, which a display that is scaled counts more of.
+ */
+export function pagePoint(reported: Point, system: string = navigator.userAgent, ratio: number = window.devicePixelRatio): Point {
+  const scale = /Windows/.test(system) && ratio > 0 ? ratio : 1
+  return { x: reported.x / scale, y: reported.y / scale }
+}
+
 export const api = {
   getSettings: () => invoke<SettingsView>('get_settings'),
   setSettings: (settings: Settings, apiKey: string | null) => invoke<void>('set_settings', { settings, apiKey }),
@@ -392,12 +404,19 @@ export const api = {
   /** The folder beside the document that this project's pictures are copied into. */
   picturesFolder: () => invoke<string>('pictures_folder'),
   /**
-   * Tells `dropped` when files are dropped on the window: their paths, and where, in the window's own
-   * measure. The app's window gets drops from the system, not from the page. Returns what ends the listening.
+   * Tells `dropped` when files are dropped on the window: their paths, and where, in the page's own
+   * measure. The app's window gets drops from the system, not from the page. `dragged` hears where the
+   * files are while they are held over the window, and null once they leave it or are let go.
+   * Returns what ends the listening.
    */
-  onFilesDropped: (dropped: (paths: string[], x: number, y: number) => void): (() => void) => {
+  onFilesDropped: (dropped: (paths: string[], x: number, y: number) => void, dragged?: (at: Point | null) => void): (() => void) => {
     const listening = getCurrentWebview().onDragDropEvent(event => {
-      if (event.payload.type === 'drop') dropped(event.payload.paths, event.payload.position.x / window.devicePixelRatio, event.payload.position.y / window.devicePixelRatio)
+      const { payload } = event
+      if (payload.type === 'leave') return dragged?.(null)
+      const at = pagePoint(payload.position)
+      if (payload.type !== 'drop') return dragged?.(at)
+      dragged?.(null)
+      dropped(payload.paths, at.x, at.y)
     })
     return () => void listening.then(stop => stop())
   },
