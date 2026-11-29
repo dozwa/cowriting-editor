@@ -25,3 +25,17 @@ fn a_report_arrives_as_written_and_only_where_the_editor_says() {
         Err(_) => assert!(!has_mail()),
     }
 }
+
+#[test]
+fn a_page_of_the_user_guide_is_opened_by_its_name_and_nothing_else_gets_an_address() {
+    use cowriting_app::feedback::{guide_page, GUIDE_PAGES, REPOSITORY};
+    assert_eq!(guide_page("guide:Settings").as_deref(), Some("https://github.com/dozwa/cowriting-editor/wiki/Settings"));
+    for page in GUIDE_PAGES {
+        assert_eq!(guide_page(&format!("guide:{page}")), Some(format!("{REPOSITORY}/wiki/{page}")));
+        // a name is a name: nothing that could lead elsewhere
+        assert!(page.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'), "{page}");
+    }
+    for other in ["Settings", "guide:", "guide:Nothing", "guide:../../issues/new", "guide:Settings?x=1", "guide:https://example.org"] {
+        assert_eq!(guide_page(other), None, "{other}");
+    }
+}

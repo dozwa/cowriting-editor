@@ -66,7 +66,7 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
       <section>
         <h3>{t.bibliographyHeading}</h3>
         {view.files.length === 0 ? (
-          <More more={t.noBibliographyMore(<code>bibliography: refs.bib</code>)}>{t.noBibliography}</More>
+          <More guide="Sources-and-citations" more={t.noBibliographyMore(<code>bibliography: refs.bib</code>)}>{t.noBibliography}</More>
         ) : (
           <ul className="bibfiles">
             {view.files.map(file => (
@@ -90,7 +90,7 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
       <section>
         <h3>{t.styleHeading}</h3>
         {style === null ? (
-          <More more={t.noStyleMore(<code>csl: apa.csl</code>)}>{t.noStyle}</More>
+          <More guide="Sources-and-citations" more={t.noStyleMore(<code>csl: apa.csl</code>)}>{t.noStyle}</More>
         ) : (
           <ul className="bibfiles">
             <li title={style.path}>
@@ -101,7 +101,7 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
           </ul>
         )}
         {style?.isFromDocument !== true && <button onClick={() => void onStyle()}>{style === null ? t.chooseStyle : t.chooseOtherStyle}</button>}
-        <More more={t.styleNoteMore}>{t.styleNote(<button className="link" onClick={onStyles}>{GUIDES.styles.name}</button>)}</More>
+        <More guide="Sources-and-citations" more={t.styleNoteMore}>{t.styleNote(<button className="link" onClick={onStyles}>{GUIDES.styles.name}</button>)}</More>
       </section>
       <section>
         <h3>{t.findHeading}</h3>
@@ -144,7 +144,7 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
       </section>
       <section>
         <h3>{t.checkHeading}</h3>
-        <More stays more={t.checkNoteMore}>{t.checkNote}</More>
+        <More stays guide="Sources-and-citations" more={t.checkNoteMore}>{t.checkNote}</More>
         {checking !== null ? (
           <Working done={checking.done} total={checking.total} onStop={() => (isStopped.current = true)}>{t.checking}</Working>
         ) : (

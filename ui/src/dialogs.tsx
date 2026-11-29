@@ -349,7 +349,7 @@ export function ExportDialog({ api, getText, differs = 0, onShowDiffers, onClose
   const cannot = tools === undefined ? '' : !tools.hasPandoc ? t.noPandoc : format === 'pdf' && engines.length === 0 ? t.noPdfEngine : ''
   return (
     <Dialog title={t.exportTitle} onClose={onClose}>
-      <More className="" more={t.exportIntroMore(<code>[@smith2020]</code>)}>{t.exportIntro}</More>
+      <More className="" guide="Exporting-to-PDF-and-Word" more={t.exportIntroMore(<code>[@smith2020]</code>)}>{t.exportIntro}</More>
       {differs > 0 && (
         <p className="export-differs">
           {t.exportDiffers(differs)} <button className="link" onClick={onShowDiffers}>{t.exportDiffersShow}</button>
@@ -398,7 +398,7 @@ export function ExportDialog({ api, getText, differs = 0, onShowDiffers, onClose
             <button onClick={() => void api.pickWordTemplate().then(picked => picked !== null && choose({ wordTemplate: picked }), e => setError(String(e)))}>{t.wordChooseTemplate}</button>
             {pdf.wordTemplate !== '' && <button className="link" onClick={() => choose({ wordTemplate: '' })}>{t.wordRemoveTemplate}</button>}
           </div>
-          {pdf.wordTemplate === '' ? <More more={t.wordNoteMore}>{t.wordNote}</More> : <p className="muted">{t.wordTemplateNote}</p>}
+          {pdf.wordTemplate === '' ? <More guide="Exporting-to-PDF-and-Word" more={t.wordNoteMore}>{t.wordNote}</More> : <p className="muted">{t.wordTemplateNote}</p>}
         </>
       )}
       {(format === 'pdf' ? engines.length > 0 : pdf.wordTemplate === '') && (
@@ -735,7 +735,7 @@ export function FeedbackDialog({ api, settings, kind: startsAs = 'idea', getText
           <label className="check">
             <input type="checkbox" checked={log !== null} disabled={!keepsLog} onChange={e => void addLog(e.target.checked)} /> {t.feedbackLog(LOG_MINUTES)}
           </label>
-          {keepsLog ? <More stays more={t.feedbackLogHintMore}>{t.feedbackLogHint}</More> : <p className="muted stays">{t.feedbackLogOff}</p>}
+          {keepsLog ? <More stays guide="Privacy-and-what-is-sent-where" more={t.feedbackLogHintMore}>{t.feedbackLogHint}</More> : <p className="muted stays">{t.feedbackLogOff}</p>}
         </>
       )}
       <label>
@@ -746,7 +746,7 @@ export function FeedbackDialog({ api, settings, kind: startsAs = 'idea', getText
       <button className="link" onClick={() => void copy()} disabled={!canSend}>{t.feedbackCopy}</button>
       {isBug && keepsLog && (
         <>
-          <More more={t.reportFileAboutMore(LOG_MINUTES)}>{t.reportFileAbout}</More>
+          <More guide="Troubleshooting-and-bug-reports" more={t.reportFileAboutMore(LOG_MINUTES)}>{t.reportFileAbout}</More>
           {getText !== undefined && (
             <label className="check">
               <input type="checkbox" checked={withText} onChange={e => setWithText(e.target.checked)} /> {t.reportFileWithText}

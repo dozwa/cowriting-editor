@@ -14,6 +14,7 @@ import { FormatBar, MarkdownHelp } from './formatbar'
 import { AskPanel, LogPanel } from './panels'
 import { language as shownLanguage, languageFor, m, setLanguage } from './i18n'
 import { type Action, type Preferences, STANDARD, TABS, TAB_OF, type Tab, type TabAction, applyLook, keysOf, shortcutsOf } from './preferences'
+import { guideOpensWith } from './more'
 import { SettingsDialog } from './settings'
 import { StatesDialog } from './states'
 import { MODEL_NOTICE, when } from './text'
@@ -122,6 +123,11 @@ export function App({ api, makeEditor = createEditor }: Props) {
   /** The preferences as the settings dialog has them while it is open, to show at once. */
   const [preview, setPreview] = useState<Preferences | null>(null)
   const preferences = settings?.preferences ?? STANDARD
+  // an opened explanation may end with a link to its page of the user guide; this is how that page is opened
+  useEffect(() => {
+    guideOpensWith(page => void api.openGuide(`guide:${page}`).catch(e => setError(String(e))))
+    return () => guideOpensWith(null)
+  }, [api])
   const preferencesRef = useRef(preferences)
   preferencesRef.current = preferences
   useEffect(() => applyLook(preview ?? preferences), [preview, preferences])

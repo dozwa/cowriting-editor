@@ -50,7 +50,10 @@ export const bridgeApi: Api = {
   clearDiagnostics: async () => {},
   pickReportFile: async () => null,
   writeReportFile: () => Promise.reject('The bridge keeps no technical log.'),
-  openGuide: async which => (which === 'repository' || which === 'coffee' || which === 'releases' ? Promise.reject('The bridge opens guides only.') : void window.open(`https://${GUIDES[which].address}`, '_blank', 'noopener')),
+  openGuide: async which =>
+    which === 'repository' || which === 'coffee' || which === 'releases'
+      ? Promise.reject('The bridge opens guides only.')
+      : void window.open(which.startsWith('guide:') ? `https://github.com/dozwa/cowriting-editor/wiki/${which.slice(6)}` : `https://${GUIDES[which as keyof typeof GUIDES].address}`, '_blank', 'noopener'),
   stateExternal: stated => call('state_external', { stated }),
   pickChat: () => call('pick_chat'),
   readChats: path => call('read_chats', { path }),

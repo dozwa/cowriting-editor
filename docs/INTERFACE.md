@@ -24,8 +24,8 @@ a form the rule does not allow changes the rule here first, in the same commit, 
 | **Sign of work** | Everything that takes longer than a second. | |
 | **Label** | Always: a field or button says what it is by its own words. | |
 | **Explanation, always shown** | What is sent to whom, what cannot be undone, what the author agrees to, and why something does not do what was asked. | How-to and background. |
-| **Explanation, hidden in the calm mode** | What a newcomer needs once and a practised author does not. | The cases of the row above. |
-| **"More"** | The second level of an explanation: detail, reasons, exceptions. | Anything one must know to act; anything one agrees to. |
+| **Explanation, hidden in the calm mode** | What a newcomer needs once and a practised author does not. The calm mode hides these and nothing else; it stays as it is. | The cases of the row above. |
+| **"More"** | The second level of an explanation: detail, reasons, exceptions; at its end, where there is one, the way to the page of the user guide. | Anything one must know to act; anything one agrees to. |
 | **Tooltip** | The name of a button that shows only a sign, its keyboard shortcut, the full form of something cut short. | Instructions, warnings, anything that stands nowhere else. |
 | **Hint on form at the field** | The form an entry must have (a date, a number): an example in or under the field, and the mark of a wrong entry at that field. | A paragraph that describes a format to type by hand. |
 
@@ -52,8 +52,9 @@ a form the rule does not allow changes the rule here first, in the same commit, 
   the calm mode leaves it. A button that cannot be used has its reason in words beside it, not in
   its tooltip; where a click can say the reason itself ("Explain" with nothing typed), the button
   stays usable and says it. One sentence, two at most. What goes beyond is behind "More" (`ui/src/more.tsx`),
-  the one way to show further information on request. There is no third level: beyond "More" is
-  the README.
+  the one way to show further information on request, and closed whenever it is drawn. There is
+  no third level in the window: where there is more to say, the opened text ends with a link to
+  its page of the user guide (the repository's wiki), which opens in the browser.
 - **Tooltip.** A few words. Whatever it says is also reachable without a pointer.
 
 ## What each form looks like

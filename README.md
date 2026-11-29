@@ -175,8 +175,11 @@ rules: a selection inside a comment counts nothing, one that cuts through a link
 of its text it holds. That is how you check an abstract or a summary against its limit.
 
 "How markdown works", at the end of the row, shows the marks worth knowing. Its two links open
-commonmark.org/help and pandoc's manual in your browser. With zotero.org/styles (from the Sources
-tab) these are the only web pages the editor ever opens, and their addresses are fixed in the app.
+commonmark.org/help and pandoc's manual in your browser; zotero.org/styles is reached from the
+Sources tab. Beside these the editor opens only pages of its own project on GitHub (the user guide
+in the wiki, from "In the guide" at the end of an opened explanation; the releases; the
+repository) and the page for a coffee. Every address is fixed in the app: the window names a
+page and cannot name an address.
 
 The editor's view is more lenient with markdown than the export is: it shows a list as a list
 even right under a line of text, where the export wants an empty line first, and it shows every

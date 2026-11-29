@@ -137,7 +137,7 @@ function AiPane({ ai }: { ai: ReturnType<typeof useAi> }) {
         <label>
           {m.settings.longestAnswer}
           <input inputMode="numeric" value={ai.limit} onChange={e => ai.setLimit(e.target.value)} placeholder={m.settings.noLimit} aria-invalid={!ai.isLimitFine} />
-          {ai.isLimitFine ? <More as="small" className="" more={m.settings.limitHintMore}>{m.settings.limitHint}</More> : <small>{m.settings.limitTooLow(FEWEST_TOKENS)}</small>}
+          {ai.isLimitFine ? <More as="small" className="" guide="Setting-up-the-AI" more={m.settings.limitHintMore}>{m.settings.limitHint}</More> : <small>{m.settings.limitTooLow(FEWEST_TOKENS)}</small>}
         </label>
       )}
       <p className="muted stays">{m.settings.kinds[kind].sent}</p>
@@ -418,11 +418,11 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                   </label>
                 ))}
               </fieldset>
-              <More more={m.settings.shownTabsHintMore}>{m.settings.shownTabsHint}</More>
+              <More guide="Settings" more={m.settings.shownTabsHintMore}>{m.settings.shownTabsHint}</More>
               <label className="check">
                 <input type="checkbox" checked={draft.spellcheck} onChange={e => set('spellcheck', e.target.checked)} /> {m.settings.spellcheck}
               </label>
-              <More more={m.settings.lookNoteMore}>{m.settings.lookNote}</More>
+              <More guide="Settings" more={m.settings.lookNoteMore}>{m.settings.lookNote}</More>
             </>
           )}
 
@@ -430,7 +430,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
             <>
               <FolderField label={m.settings.documentsFolder} folder={draft.documentsFolder} unset={m.settings.documentsFolderUnset} onPick={api.pickFolder} onChange={v => set('documentsFolder', v)} />
               <FolderField label={m.settings.exportFolder} folder={draft.exportFolder} unset={m.settings.exportFolderUnset} onPick={api.pickFolder} onChange={v => set('exportFolder', v)} />
-              <More more={m.settings.foldersNoteMore}>{m.settings.foldersNote}</More>
+              <More guide="Files-and-folders" more={m.settings.foldersNoteMore}>{m.settings.foldersNote}</More>
               <label>
                 {m.settings.saving}
                 <select value={draft.autosaveSeconds} onChange={e => set('autosaveSeconds', Number(e.target.value))}>
@@ -588,7 +588,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
               {settings.canCheckForUpdate && (
                 <>
                   <h3>{m.settings.updateHeading}</h3>
-                  <More stays more={m.settings.updateAboutMore}>{m.settings.updateAbout}</More>
+                  <More stays guide="Privacy-and-what-is-sent-where" more={m.settings.updateAboutMore}>{m.settings.updateAbout}</More>
                   <label className="check">
                     <input type="checkbox" checked={draft.updateCheck} onChange={e => set('updateCheck', e.target.checked)} /> {m.settings.updateCheck}
                   </label>
@@ -606,7 +606,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                 </>
               )}
               <h3>{m.settings.diagnosticsHeading}</h3>
-              <More stays more={m.settings.diagnosticsAboutMore}>{m.settings.diagnosticsAbout}</More>
+              <More stays guide="Privacy-and-what-is-sent-where" more={m.settings.diagnosticsAboutMore}>{m.settings.diagnosticsAbout}</More>
               <label className="check">
                 <input type="checkbox" checked={draft.diagnostics} onChange={e => set('diagnostics', e.target.checked)} /> {m.settings.diagnostics}
               </label>

@@ -290,8 +290,11 @@ export const GUIDES = {
   },
 }
 export type Guide = keyof typeof GUIDES
+/** The pages of the user guide (the repository's wiki) an explanation can lead to; the app has the same list and the address. */
+export const GUIDE_PAGES = ['Setting-up-the-AI', 'First-steps', 'Writing-markdown', 'Plan-and-progress', 'Sources-and-citations', 'Exporting-to-PDF-and-Word', 'Asking-the-AI', 'Classifying-answers', 'Experts', 'Live-review', 'The-AI-log', 'AI-text-in-your-document', 'Disclosure', 'Briefing-the-experts', 'Your-own-experts', 'Background-files', 'Settings', 'Keyboard-shortcuts', 'Languages', 'Files-and-folders', 'Privacy-and-what-is-sent-where', 'Limits-and-known-issues', 'Troubleshooting-and-bug-reports', 'FAQ'] as const
+export type GuidePage = (typeof GUIDE_PAGES)[number]
 /** A page the app opens in the browser: a guide, the project's page, or the page for a coffee. */
-export type Page = Guide | 'repository' | 'coffee' | 'releases'
+export type Page = Guide | 'repository' | 'coffee' | 'releases' | `guide:${GuidePage}`
 
 /** What a check for a newer version found: one, with what changed, or that this is the newest. */
 export type UpdateFound =

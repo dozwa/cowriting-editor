@@ -654,10 +654,13 @@ fn show_settings_folder(app: tauri::AppHandle) -> Result<(), String> {
     show(&folder.to_string_lossy()).map_err(|e| format!("The folder could not be shown ({e}). It is {}", folder.display()))
 }
 
-/// Shows one of a few pages in the author's browser. The window names the guide; it cannot name an address.
+/// Shows one of a few pages in the author's browser: a guide, or a page of the user guide (`guide:<page>`).
+/// The window names the page; it cannot name an address.
 #[tauri::command]
 fn open_guide(which: String) -> Result<(), String> {
+    let page = cowriting_app::feedback::guide_page(&which);
     let url = match which.as_str() {
+        _ if page.is_some() => page.as_deref().unwrap_or_default(),
         "markdown" => "https://commonmark.org/help/",
         "pandoc" => "https://pandoc.org/MANUAL.html#pandocs-markdown",
         "styles" => "https://www.zotero.org/styles",

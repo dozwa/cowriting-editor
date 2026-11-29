@@ -11,6 +11,8 @@ export const shared: typeof pattern = {
   modelFailed: 'Dieses Modell hat sich im Test nicht an die Assist-only-Regeln gehalten. Alles, was es sagt, wird trotzdem protokolliert, und Ihren Text kann es nicht ändern.',
   more: 'Mehr',
   less: 'Weniger',
+  inGuide: 'In der Anleitung',
+  inGuideTitle: 'Öffnet die Seite der Anleitung im Browser (github.com, auf Englisch)',
   close: 'Schließen',
   doneOf: (done, total) => `${done} von ${total}`,
   stop: 'Anhalten',

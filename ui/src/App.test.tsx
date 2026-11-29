@@ -3084,3 +3084,27 @@ test('the second button of a dialog is Cancel until something was done in it', a
   expect(dialog.getByRole('button', { name: 'Cancel' })).toBeTruthy()
   expect(dialog.queryByRole('button', { name: 'Close' })).toBeNull()
 })
+
+test('an opened explanation leads on to its page of the user guide, and is closed again whenever it is drawn', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  let dialog = within(await screen.findByRole('dialog', { name: 'Settings' }))
+  await user.click(dialog.getByRole('tab', { name: 'Files' }))
+  // closed: one line and "More"; the link to the guide is part of what opens
+  const note = dialog.getByText(/^Both are only where the dialogs start/)
+  expect(within(note).queryByRole('button', { name: 'In the guide' })).toBeNull()
+  await user.click(within(note).getByRole('button', { name: 'More' }))
+  await user.click(within(note).getByRole('button', { name: 'In the guide' }))
+  // the window names the page; the address is the app's
+  expect(calls.pages).toEqual(['guide:Files-and-folders'])
+
+  // opened anew, the explanation is one line again
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }))
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  dialog = within(await screen.findByRole('dialog', { name: 'Settings' }))
+  await user.click(dialog.getByRole('tab', { name: 'Files' }))
+  expect(within(dialog.getByText(/^Both are only where the dialogs start/)).getByRole('button', { name: 'More' }).getAttribute('aria-expanded')).toBe('false')
+})

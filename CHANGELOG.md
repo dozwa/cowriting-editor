@@ -15,6 +15,9 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Added
 
+- **"More" leads on to the user guide.** An opened explanation ends, where the guide has a page
+  for it, with "In the guide": the page of the wiki opens in your browser (in English). The
+  pages are fixed in the app, as every address it opens is. (#41)
 - **Going back to a saved state of a document, with its record of AI use.** Switched on in the
   settings (Files), the editor keeps the text as you saved it, one state at most every five
   minutes and as many as you set (10 unless you say otherwise). "States…" at the top of the

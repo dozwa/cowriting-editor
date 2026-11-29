@@ -131,7 +131,7 @@ function FilesDialog({ whose, onWhose, party, files, onLink, onLinkFor, onFor, o
   const expert = party.experts.find(e => e.id === whose)
   return (
     <Dialog title={m.experts.files} onClose={onClose} className="files-dialog">
-      <More className="" more={m.experts.filesHintMore}>{m.experts.filesHint}</More>
+      <More className="" guide="Background-files" more={m.experts.filesHintMore}>{m.experts.filesHint}</More>
       <label>
         {m.experts.filesShown}
         <select value={expert === undefined ? '' : whose} onChange={e => onWhose(e.target.value)}>

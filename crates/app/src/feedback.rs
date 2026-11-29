@@ -10,6 +10,41 @@ pub const REPOSITORY: &str = "https://github.com/dozwa/cowriting-editor";
 /// Where the author of the editor can be bought a coffee.
 pub const COFFEE: &str = "https://buymeacoffee.com/dzwanzig";
 
+/// The pages of the user guide the window can lead to: the repository's wiki, by the names its pages have there.
+pub const GUIDE_PAGES: &[&str] = &[
+    "Setting-up-the-AI",
+    "First-steps",
+    "Writing-markdown",
+    "Plan-and-progress",
+    "Sources-and-citations",
+    "Exporting-to-PDF-and-Word",
+    "Asking-the-AI",
+    "Classifying-answers",
+    "Experts",
+    "Live-review",
+    "The-AI-log",
+    "AI-text-in-your-document",
+    "Disclosure",
+    "Briefing-the-experts",
+    "Your-own-experts",
+    "Background-files",
+    "Settings",
+    "Keyboard-shortcuts",
+    "Languages",
+    "Files-and-folders",
+    "Privacy-and-what-is-sent-where",
+    "Limits-and-known-issues",
+    "Troubleshooting-and-bug-reports",
+    "FAQ",
+];
+
+/// The address of a page of the user guide, asked for as `guide:<page>`. Only a page of the list has one:
+/// the window names a page, never an address.
+pub fn guide_page(which: &str) -> Option<String> {
+    let page = which.strip_prefix("guide:")?;
+    GUIDE_PAGES.contains(&page).then(|| format!("{REPOSITORY}/wiki/{page}"))
+}
+
 /// Where a new issue is written.
 const ISSUES: &str = "https://github.com/dozwa/cowriting-editor/issues/new";
 
