@@ -205,6 +205,9 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Fixed
 
+- For builders: `DEVELOPING.md` says that the user guide in the wiki describes the released state
+  and is brought up to date when an alpha is made, before its draft is published.
+
 - **The rest of the window follows the window's rules** (`docs/INTERFACE.md`): head, bars, the
   tabs Ask, Project and Log, the dialogs Settings, Disclosure and "Report a bug", the first start.
   What changed for an author: (#60, #41)

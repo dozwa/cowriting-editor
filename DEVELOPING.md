@@ -29,6 +29,14 @@ A change to the window is checked against `docs/INTERFACE.md` before it is commi
 a thing takes (inline, dialog, message, explanation, tooltip) is decided there, not anew each time.
 What departs from it is fixed, or the rule is changed in the same commit with the reason.
 
+**The user guide in the wiki describes the released state** (an alpha or higher), never `dev`. A
+change on `dev` does not touch the wiki; its issue gets a note on which pages are due, and the
+wiki is brought up to date when the alpha that carries the change is made (see below). The window
+leads to wiki pages from "More" ("In the guide"), by a list of pages fixed in the app
+(`GUIDE_PAGES` in `crates/app/src/feedback.rs` and `ui/src/api.ts`): a page added to the wiki for
+a release is added to that list on `dev` before the release, and a page is never renamed or
+removed while a released version still leads to it.
+
 A push is checked and tested by CI (types, formatting, clippy, the tests); **no app is built**.
 To have the dev app:
 
@@ -65,6 +73,11 @@ The merge starts `.github/workflows/release.yml`, which does the rest:
 - **The installers** of CoWriting Editor are built for macOS, Windows and Linux and put into a
   **draft** pre-release, with those changelog entries as its notes.
 - **On `dev`:** `main` is merged back and the version becomes `0.1.2-dev`.
+
+**Before the draft is published, the wiki is brought up to date** with everything this alpha
+brings: go through the issues in the board's column "Dev", each of which names its pages, and
+push the wiki (`git clone https://github.com/dozwa/cowriting-editor.wiki.git`). The wiki and the
+release then say the same thing on the day testers get it.
 
 Testers see nothing until the draft is published on GitHub: look at the installers first, then
 publish. Afterwards `git pull` on `dev` before going on: the workflow has added commits to it.
