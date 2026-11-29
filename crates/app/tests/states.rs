@@ -12,8 +12,56 @@ const STATES: &str = "/work/.cowriting/thesis.md/states";
 const TEXT: &str = "# Walking breaks\n\nWe recruited 48 subjects from two offices.\n";
 const SENTENCE: &str = "Participants were randomly assigned to the walking or the sitting condition by a colleague who was not involved in data collection.";
 
-fn opened() -> (Arc<MemoryHost>, Session) {
-    let host = Arc::new(MemoryHost::default());
+/// Files in memory with a clock the test sets, under one spelling of a path: on Windows the editor
+/// names a document with backslashes and what lies beside it with slashes, which a disk takes as one place.
+struct Memory(MemoryHost);
+
+impl std::ops::Deref for Memory {
+    type Target = MemoryHost;
+    fn deref(&self) -> &MemoryHost {
+        &self.0
+    }
+}
+
+fn one(path: &str) -> String {
+    path.replace('\\', "/")
+}
+
+impl Host for Memory {
+    fn read(&self, path: &str) -> std::io::Result<String> {
+        self.0.read(&one(path))
+    }
+    fn write(&self, path: &str, text: &str) -> std::io::Result<()> {
+        self.0.write(&one(path), text)
+    }
+    fn append(&self, path: &str, text: &str) -> std::io::Result<()> {
+        self.0.append(&one(path), text)
+    }
+    fn remove(&self, path: &str) -> std::io::Result<()> {
+        self.0.remove(&one(path))
+    }
+    fn exists(&self, path: &str) -> bool {
+        self.0.exists(&one(path))
+    }
+    fn list(&self, path: &str) -> std::io::Result<Vec<String>> {
+        self.0.list(&one(path))
+    }
+    fn folders(&self, path: &str) -> std::io::Result<Vec<String>> {
+        self.0.folders(&one(path))
+    }
+    fn rename(&self, from: &str, to: &str) -> std::io::Result<()> {
+        self.0.rename(&one(from), &one(to))
+    }
+    fn now(&self) -> String {
+        self.0.now()
+    }
+    fn new_id(&self) -> String {
+        self.0.new_id()
+    }
+}
+
+fn opened() -> (Arc<Memory>, Session) {
+    let host = Arc::new(Memory(MemoryHost::default()));
     host.write(DOCUMENT, TEXT).unwrap();
     let (session, _) = Session::open(host.clone(), DOCUMENT).unwrap();
     (host, session)
