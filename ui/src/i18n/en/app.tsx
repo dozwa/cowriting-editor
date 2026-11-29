@@ -25,6 +25,19 @@ export const app = {
   // while text is selected: its count in place of the document's, which the tooltip still names
   selectedCount: (words: number, chars: number) => `Selected: ${words.toLocaleString('en')} ${words === 1 ? 'word' : 'words'} · ${chars.toLocaleString('en')} ${chars === 1 ? 'character' : 'characters'}`,
   /** The detail behind the count: a small panel that opens under it. */
+  exportDiffers: (n: number) => `${n} ${n === 1 ? 'place' : 'places'} the export reads differently`,
+  exportDiffersTitle: 'Shows where the export will set the text differently from this view',
+  exportDiffersLabel: 'What the export reads differently',
+  exportDiffersIntro: 'The export reads markdown more strictly than this view does.',
+  exportDiffersLine: (line: number) => `Line ${line}`,
+  exportDiffersMend: (lines: number): string => (lines === 1 ? 'Insert the empty line' : 'Insert the empty lines'),
+  exportDiffersRule: {
+    listNeedsEmptyLine: () => 'An empty line is missing before this list: the export sets it as running text.',
+    textJoinsList: () => 'An empty line is missing after the list: the export takes this line into the last item.',
+    pictureInText: () => 'Text stands right above or below this picture: the export sets it inside that text, not as a figure of its own.',
+    linesRunTogether: (n: number) => `These ${n} lines become one in the export, where a single line break is a space. An empty line makes a new paragraph, a backslash at the end of a line a line break.`,
+    listBeginsLater: (n: number) => `This list begins with ${n}, and the export numbers it from there.`,
+  },
   countDetail: 'The count in detail',
   countDetailTitle: 'Shows the count in detail: by section, and what is left out',
   detailDocument: 'Document',

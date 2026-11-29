@@ -175,6 +175,16 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .page .cm-content { flex: 0 1 var(--measure, 752px); min-width: 0; padding: 0 36px; caret-color: var(--ink); }
 /* where files held over the window would be put: a line of ink, heavier than the cursor so that it is not taken for it */
 .page .cm-drop-mark { display: inline-block; width: 0; height: 1.25em; margin: 0 -1.5px; border-left: 3px solid var(--ink); border-radius: 1px; vertical-align: text-bottom; pointer-events: none; }
+/* a place the export will read differently from this view: a note for the author, in the ink of a note */
+.page .cm-export-differs { text-decoration: underline dashed var(--highlight); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+.status .popover.differs .popover-opener { border: 0; padding: 0 2px; background: none; color: var(--marker); font-size: 12px; font-weight: 650; white-space: nowrap; }
+.status .popover.differs .popover-opener:hover, .status .popover.differs .popover-opener[aria-expanded='true'] { text-decoration: underline; }
+.status .popover.differs .popover-panel { top: auto; bottom: calc(100% + 8px); max-height: min(60vh, 26rem); overflow: auto; color: var(--ink); }
+.popover.differs ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 12px; }
+.popover.differs li { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; align-items: baseline; }
+.popover.differs li > button.link { font-variant-numeric: tabular-nums; font-weight: 650; white-space: nowrap; }
+.popover.differs li > button:not(.link) { grid-column: 2; justify-self: start; }
+dialog .export-differs { margin: 10px 0 0; padding: 8px 12px; border-left: 3px solid var(--highlight); background: var(--marker-wash); color: var(--marker); border-radius: 0 var(--radius) var(--radius) 0; }
 .page .cm-gutters { background: none; border: 0; color: var(--soft); font: 12px/1 var(--ui); font-variant-numeric: tabular-nums; opacity: 0.75; }
 .page .cm-lineNumbers .cm-gutterElement { display: flex; align-items: center; justify-content: flex-end; padding: 0 0 0 12px; min-width: 2.5em; }
 /* source view: the markdown as it is saved, every mark in place, nothing sized */

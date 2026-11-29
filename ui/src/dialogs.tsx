@@ -245,7 +245,7 @@ export function layoutInFrontMatter(text: string): string[] {
 }
 
 /** The document as a PDF or a Word file, made by pandoc, with the references behind its citekeys. */
-export function ExportDialog({ api, getText, onClose }: { api: Api; getText(): string; onClose(): void }) {
+export function ExportDialog({ api, getText, differs = 0, onShowDiffers, onClose }: { api: Api; getText(): string; /** How many places the export will read differently from the view, and what leads to them. */ differs?: number; onShowDiffers?(): void; onClose(): void }) {
   const [setup, setSetup] = useState<{ tools: ExportTools; targets: Record<FileFormat, string>; whole: WholeExport | null } | null>(null)
   /** All files of the project as one. Chosen each time: it is not kept with the layout. */
   const [isWhole, setWhole] = useState(false)
@@ -349,6 +349,11 @@ export function ExportDialog({ api, getText, onClose }: { api: Api; getText(): s
   return (
     <Dialog title={t.exportTitle} onClose={onClose}>
       <More className="" more={t.exportIntroMore(<code>[@smith2020]</code>)}>{t.exportIntro}</More>
+      {differs > 0 && (
+        <p className="export-differs">
+          {t.exportDiffers(differs)} <button className="link" onClick={onShowDiffers}>{t.exportDiffersShow}</button>
+        </p>
+      )}
       {setup != null && setup.whole !== null && (
         <label>
           {t.madeOf}

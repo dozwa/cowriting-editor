@@ -170,6 +170,13 @@ of its text it holds. That is how you check an abstract or a summary against its
 commonmark.org/help and pandoc's manual in your browser. With zotero.org/styles (from the Sources
 tab) these are the only web pages the editor ever opens, and their addresses are fixed in the app.
 
+The editor's view is more lenient with markdown than the export is: it shows a list as a list
+even right under a line of text, where the export wants an empty line first, and it shows every
+line on a line of its own, where the export joins them with a space. Where the export will read
+your text differently, the place is underlined with a dashed line and the status bar counts
+them. A click on the count lists the places with what will happen and what to write; where one
+empty line mends it, a button puts it in. The export dialog names the count as well.
+
 ## Settings
 
 "Settings…" (Cmd or Ctrl with the comma) has seven pages. Everything is kept in one file,

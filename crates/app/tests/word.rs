@@ -164,3 +164,35 @@ fn a_word_file_of_the_authors_can_be_the_template_and_comes_before_the_layout() 
     assert!(refused.contains("faculty.docx") && refused.contains("not there any more"), "{refused}");
     assert!(!std::path::Path::new(&folder.path("second.docx")).exists());
 }
+
+/// The document of the report that asked for the check of the markdown (#48): written as the
+/// editor's view accepts it, and as the check's fixes and the author's line breaks leave it.
+#[test]
+fn a_text_mended_as_the_export_check_says_exports_with_its_list_its_line_breaks_and_its_picture() {
+    if !has_pandoc() {
+        return;
+    }
+    let folder = Folder::new("export-check");
+    std::fs::create_dir_all(folder.path("images")).unwrap();
+    std::fs::copy(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/pictures/picture.png"), folder.path("images/picture.png")).unwrap();
+    let written = "Ein Text zum Üben.\n- Eine Liste\n- besteht aus mehreren Punkten\n  - und Unterpunkten\n- a\nNach der Liste\n![description](images/picture.png)\nasd\nas\ndas\n";
+    let mended = "Ein Text zum Üben.\n\n- Eine Liste\n- besteht aus mehreren Punkten\n  - und Unterpunkten\n- a\n\nNach der Liste\n\n![description](images/picture.png)\n\nasd\\\nas\\\ndas\n";
+    std::fs::write(folder.path("thesis.md"), written).unwrap();
+    let (session, _) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();
+    let page = |name: &str, text: &str| {
+        session.export_document(FileFormat::Docx, &folder.path(name), text, None, &PdfChoice::default()).unwrap_or_else(|e| panic!("{name}: {e}"));
+        part(&folder.path(name), "word/document.xml")
+    };
+
+    // as written: no list, the picture inside the running text, the lines run together
+    let before = page("written.docx", written);
+    assert!(!before.contains("<w:numPr>"), "a list right under a line of text is none for the export");
+    assert!(!before.contains("CaptionedFigure"), "a picture with text right below it is no figure");
+    assert!(!before.contains("<w:br"), "single line breaks are spaces");
+
+    // mended: four items of a list, a figure of its own, two line breaks
+    let after = page("mended.docx", mended);
+    assert_eq!(after.matches("<w:numPr>").count(), 4, "{after}");
+    assert!(after.contains("CaptionedFigure"), "{after}");
+    assert_eq!(after.matches("<w:br").count(), 2, "{after}");
+}

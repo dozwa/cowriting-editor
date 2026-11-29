@@ -53,6 +53,8 @@ export const dialogs: typeof pattern = {
 
   exportTitle: 'Dokument exportieren',
   exportIntro: 'Erstellt ein PDF oder eine Word-Datei aus dem Dokument, wie es jetzt im Editor steht. Ihr Dokument wird nicht verändert.',
+  exportDiffers: n => (n === 1 ? 'Eine Stelle des Textes kommt anders heraus, als der Editor sie zeigt.' : `${n} Stellen des Textes kommen anders heraus, als der Editor sie zeigt.`),
+  exportDiffersShow: 'Zeigen',
   exportIntroMore: example => <>Quellenangaben wie {example} werden zu Literaturangaben, aus Ihren Literaturdateien und aus Zotero, wenn es läuft.</>,
   paper: 'Papier',
   layout: 'Schrift und Layout',

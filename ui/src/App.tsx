@@ -9,6 +9,7 @@ import { Popover } from './parts'
 import { DisclosureDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
 import { Tour, TOUR } from './tour'
 import { createEditor, type Editor, type Format } from './editor'
+import type { Finding } from './exportcheck'
 import { FormatBar, MarkdownHelp } from './formatbar'
 import { AskPanel, LogPanel } from './panels'
 import { language as shownLanguage, languageFor, m, setLanguage } from './i18n'
@@ -114,6 +115,9 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [storedSeen, setStoredSeen] = useState(false)
   const [panelWidth, setPanelWidth] = useState(rememberedPanel)
   const [look, setLook] = useState(rememberedLook)
+  /** The places the export will read differently from the view, and what opens their list from the export dialog. */
+  const [differs, setDiffers] = useState<Finding[]>([])
+  const [differsOpened, setDiffersOpened] = useState(0)
   /** The preferences as the settings dialog has them while it is open, to show at once. */
   const [preview, setPreview] = useState<Preferences | null>(null)
   const preferences = settings?.preferences ?? STANDARD
@@ -375,6 +379,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       onPaste: (text, line) => void pastedRef.current(text, line),
       onPicture: file => void pastePictureRef.current(file),
       // what is selected is counted once the selection rests; a bare cursor shows the document's count again
+      onChecked: setDiffers,
       onSelect: (from, to) => {
         window.clearTimeout(selecting.current)
         if (from === to) return setSelected(null)
@@ -1056,6 +1061,20 @@ export function App({ api, makeEditor = createEditor }: Props) {
           <button aria-pressed={look.source} onClick={() => turn('source')} title={m.app.sourceTitle}>{m.app.source}</button>
           <button data-tour="around" aria-pressed={preferences.calm} onClick={() => void setCalm(!preferences.calm)} title={m.app.calmTitle}>{m.app.calm}</button>
         </span>
+        {doc !== null && differs.length > 0 && (
+          <Popover className="differs" label={m.app.exportDiffersLabel} title={m.app.exportDiffersTitle} opened={differsOpened} opener={m.app.exportDiffers(differs.length)}>
+            <p className="muted">{m.app.exportDiffersIntro}</p>
+            <ul>
+              {differs.map(finding => (
+                <li key={`${finding.rule}-${finding.from}`}>
+                  <button className="link" onClick={() => editor.current?.jumpToLine(finding.line)}>{m.app.exportDiffersLine(finding.line)}</button>
+                  <span>{m.app.exportDiffersRule[finding.rule](finding.count ?? 0)}</span>
+                  {finding.fix !== undefined && <button onClick={() => editor.current?.mend(finding)}>{m.app.exportDiffersMend(finding.fix.length)}</button>}
+                </li>
+              ))}
+            </ul>
+          </Popover>
+        )}
         {watching?.isOn === true && <button className="live-on" title={m.app.liveOnTitle} onClick={() => setTab('live')}>{m.app.liveOn}</button>}
         <span>{m.app.logged(log.stats.turns, open_, log.guard.length)}</span>
         {version}
@@ -1065,7 +1084,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {moving !== null && <MovePicturesDialog inside={moving.pictures.inside} outside={moving.pictures.outside} onCopy={() => void moveWith('copy')} onLeave={() => void moveWith('leave')} onClose={() => setMoving(null)} />}
       {chosenPicture !== null && <PictureDialog name={chosenPicture.seen.name} linkedAs={chosenPicture.seen.path} folder={picturesFolder} onCopy={into => void copyPicture(chosenPicture.file, into)} onLink={() => (editor.current?.format('image', chosenPicture.seen.path), setChosenPicture(null))} onClose={() => setChosenPicture(null)} />}
       {dialog === 'markdown' && <MarkdownHelp onOpen={which => void api.openGuide(which).catch(fail)} onClose={() => setDialog(null)} />}
-      {dialog === 'export' && <ExportDialog api={api} getText={() => editor.current?.getText() ?? ''} onClose={() => setDialog(null)} />}
+      {dialog === 'export' && <ExportDialog api={api} getText={() => editor.current?.getText() ?? ''} differs={differs.length} onShowDiffers={() => (setDialog(null), setDiffersOpened(n => n + 1))} onClose={() => setDialog(null)} />}
       {dialog === 'disclosure' && <DisclosureDialog api={api} language={here.disclosureLanguage !== 'document' ? here.disclosureLanguage : writing} open={open_} hasOutside={log.external.some(stated => stated.attachments.length > 0)} project={files === null ? null : { name: files.name, files: files.files.length }} onClose={() => setDialog(null)} />}
     </div>
   )

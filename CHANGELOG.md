@@ -15,6 +15,16 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Added
 
+- **A check of the markdown before the export.** The editor's view is more lenient than the
+  export: it shows a list right under a line of text as a list, and every line on a line of
+  its own. Where the export will read the text differently, the place is marked in the text
+  and counted in the status bar ("5 places the export reads differently"); a click there lists
+  them, each with its line, what will happen and what to write, and with "Insert the empty
+  line" where that mends it beyond doubt. The export dialog names the count and leads to the
+  list; it does not refuse the export. Found: a list without an empty line before it, text
+  right under a list, a picture with text right above or below it, lines that will run
+  together, a numbered list that begins later than 1. The rules are the editor's own, checked
+  against pandoc for these cases; lines wrapped by hand are left alone. (#48)
 - The plan’s dialog takes the headings of your text as its sections on request ("Take the headings
   of your text"): those the plan does not name yet, and never a lone title above them.
 - **A question an expert asks the author can be answered where it stands.** The answer is kept in

@@ -57,6 +57,8 @@ export const dialogs = {
 
   exportTitle: 'Export the document',
   exportIntro: 'Makes a PDF or a Word file of the document as it is in the editor now. Your document is not changed.',
+  exportDiffers: (n: number) => (n === 1 ? 'One place of the text will come out differently from what the editor shows.' : `${n} places of the text will come out differently from what the editor shows.`),
+  exportDiffersShow: 'Show them',
   exportIntroMore: (example: ReactNode) => <>Citations like {example} become references, from your bibliography files and from Zotero when it is running.</>,
   paper: 'Paper',
   typesetWith: 'Typeset with',

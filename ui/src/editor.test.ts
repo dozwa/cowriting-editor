@@ -256,3 +256,22 @@ test('files held over the window show a mark where they would go, at the cursor 
   editor.dropAt(null)
   expect(parent.querySelector('.cm-drop-mark')).toBeNull()
 })
+
+test('what the export will read differently is marked in the text and told whenever the text changes, and mending it is the author\'s own edit', () => {
+  const told: string[][] = []
+  const pasted: string[] = []
+  const parent = document.createElement('div')
+  document.body.append(parent)
+  const editor = createEditor(parent, { onChange: () => {}, onPaste: text => void pasted.push(text), onChecked: found => void told.push(found.map(finding => finding.rule)) })
+  expect(told).toEqual([[]])
+  editor.setText('Some text.\n- one\n- two\n')
+  expect(told[told.length - 1]).toEqual(['listNeedsEmptyLine'])
+  expect(parent.querySelector('.cm-export-differs')!.textContent).toBe('- one')
+  const view = EditorView.findFromDOM(parent.querySelector<HTMLElement>('.cm-editor')!)!
+  editor.mend({ rule: 'listNeedsEmptyLine', line: 2, from: 11, to: 16, fix: [11] })
+  expect(editor.getText()).toBe('Some text.\n\n- one\n- two\n')
+  expect(told[told.length - 1]).toEqual([])
+  expect(parent.querySelector('.cm-export-differs')).toBeNull()
+  expect(pasted).toEqual([])
+  expect(view.state.doc.lines).toBe(5)
+})

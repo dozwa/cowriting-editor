@@ -8,6 +8,7 @@ import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/lang
 import { Compartment, EditorSelection, EditorState, type Range, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, lineNumbers, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
+import { exportCheck, type Finding, mended } from './exportcheck'
 import { openSearch, searching } from './search'
 
 const styles = HighlightStyle.define([
@@ -230,6 +231,14 @@ const dropPlace = StateField.define<number | null>({
   provide: field => EditorView.decorations.from(field, place => (place === null ? Decoration.none : Decoration.set([dropMark.range(place)]))),
 })
 
+/** A place the export will read differently from what this view shows: marked, and said in the status bar. */
+const differs = Decoration.mark({ class: 'cm-export-differs' })
+const exportDifferences = StateField.define<Finding[]>({
+  create: state => exportCheck(state.doc.toString()),
+  update: (found, transaction) => (transaction.docChanged ? exportCheck(transaction.newDoc.toString()) : found),
+  provide: field => EditorView.decorations.from(field, found => Decoration.set(found.filter(finding => finding.to > finding.from).map(finding => differs.range(finding.from, finding.to)), true)),
+})
+
 /** The picture in what was pasted or dropped, when that is a picture and not text that happens to come with one. */
 function pictureIn(carried: DataTransfer | null): File | null {
   const picture = [...(carried?.files ?? [])].find(file => file.type.startsWith('image/') || file.type === 'application/pdf')
@@ -253,6 +262,8 @@ export type Editor = {
   cursorAt(x: number, y: number): void
   /** Shows where files held over that point of the window would be put: there, or at the cursor when the point is outside the text. Null takes the mark away. */
   dropAt(point: { x: number; y: number } | null): void
+  /** Mends a place the export reads differently, where one click can: writes the empty lines it lacks. The author's own edit. */
+  mend(finding: Finding): void
   focus(): void
   destroy(): void
 }
@@ -261,6 +272,8 @@ export type EditorHandlers = {
   onChange(): void
   /** Text was pasted or dropped into the document; `line` is where it starts now, 1-based. */
   onPaste(pasted: string, line: number): void
+  /** The places the export will read differently from the view, whenever the text changed. */
+  onChecked?(found: Finding[]): void
   /** A picture was pasted from the clipboard, or dropped where a browser hands the page the file itself. The cursor is where it belongs. */
   onPicture?(file: File): void
   /** What is selected changed: from where to where, in the editor's positions; the same twice for a bare cursor. */
@@ -289,6 +302,7 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
         styling.of(livePreview),
         EditorView.lineWrapping,
         dropPlace,
+        exportDifferences,
         // a picture from the clipboard or dropped as a file is no text: it is handed on, and nothing is typed here
         EditorView.domEventHandlers({
           paste(event) {
@@ -313,6 +327,7 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
           if (update.selectionSet || update.docChanged) handlers.onSelect?.(update.state.selection.main.from, update.state.selection.main.to)
           if (!update.docChanged) return
           handlers.onChange()
+          handlers.onChecked?.(update.state.field(exportDifferences))
           for (const transaction of update.transactions) {
             if (!transaction.isUserEvent('input.paste') && !transaction.isUserEvent('input.drop')) continue
             transaction.changes.iterChanges((_fromA, _toA, fromB, _toB, inserted) => {
@@ -323,6 +338,8 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
       ],
     }),
   })
+  // a new text starts with what is found in it, which may be nothing
+  handlers.onChecked?.(view.state.field(exportDifferences))
   return {
     getText: () => view.state.doc.toString(),
     setText: text => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: 0 } }),
@@ -348,6 +365,10 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
     dropAt: point => {
       const place = point === null ? null : (view.posAtCoords(point) ?? view.state.selection.main.head)
       if (place !== view.state.field(dropPlace)) view.dispatch({ effects: setDrop.of(place) })
+    },
+    mend: finding => {
+      view.dispatch({ changes: mended(finding), userEvent: 'input.format' })
+      view.focus()
     },
     focus: () => view.focus(),
     destroy: () => view.destroy(),

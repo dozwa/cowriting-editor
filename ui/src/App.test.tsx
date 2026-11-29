@@ -1,5 +1,6 @@
 // The window with the app behind it replaced by a stand-in that keeps a log the way the real
 // one does. What is checked is what the author sees and what the window asks the app to do.
+import type { Finding } from './exportcheck'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
@@ -11,7 +12,7 @@ import { type Preferences, STANDARD } from './preferences'
 import { linkLines } from './text'
 
 /** What the stand-in editor was told, for the tests to read. */
-type Seen = { jumps: number[]; formats: Format[]; pictures: string[]; finds: number[]; view: View | null; cursors: [number, number][]; /** Where the mark of a drop was shown, null where it was taken away. */ drops: ({ x: number; y: number } | null)[]; /** What the real editor says when the selection changes. */ select(from: number, to: number): void; /** What the real editor says when a picture is pasted or dropped. */ picture(file: File): void }
+type Seen = { jumps: number[]; formats: Format[]; pictures: string[]; finds: number[]; view: View | null; cursors: [number, number][]; /** Where the mark of a drop was shown, null where it was taken away. */ drops: ({ x: number; y: number } | null)[]; /** What the real editor says when the selection changes. */ select(from: number, to: number): void; /** What the real editor says when a picture is pasted or dropped. */ picture(file: File): void; /** What the real editor says it found that the export reads differently, and what it was asked to mend. */ check(found: Finding[]): void; mends: Finding[] }
 
 /** A text field in place of the real editor, which needs a browser's layout. */
 const plainEditor = (parent: HTMLElement, handlers: EditorHandlers): Editor & Seen => {
@@ -28,7 +29,7 @@ const plainEditor = (parent: HTMLElement, handlers: EditorHandlers): Editor & Se
   const jumps: number[] = []
   const formats: Format[] = []
   const pictures: string[] = []
-  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to), jumps, formats, pictures, finds: [], cursors: [], drops: [], view: null }
+  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to), jumps, formats, pictures, finds: [], cursors: [], drops: [], view: null }
   return lastEditor
 }
 let lastEditor: Editor & Seen
@@ -2859,4 +2860,35 @@ test('the terms and the privacy statement can be read again in the settings', as
   await user.click(settings.getByRole('button', { name: 'Privacy statement' }))
   expect(await settings.findByText('Privacy statement: usage figures')).toBeTruthy()
   expect(settings.queryByText('The provider is not liable.')).toBeNull()
+})
+
+test('places the export reads differently are counted in the status bar, listed with what to do, mended by a click, and named in the export dialog', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  // a text the export reads as the view shows it has no such count
+  expect(screen.queryByRole('button', { name: /the export reads differently/ })).toBeNull()
+  const list: Finding = { rule: 'listNeedsEmptyLine', line: 3, from: 20, to: 30, fix: [20] }
+  const lines: Finding = { rule: 'linesRunTogether', line: 12, from: 80, to: 99, count: 4 }
+  act(() => lastEditor.check([list, lines]))
+  await user.click(screen.getByRole('button', { name: '2 places the export reads differently' }))
+  const panel = within(screen.getByRole('group', { name: 'What the export reads differently' }))
+  expect(panel.getByText('An empty line is missing before this list: the export sets it as running text.')).toBeTruthy()
+  expect(panel.getByText(/These 4 lines become one in the export/)).toBeTruthy()
+  // each place leads to its line; only what an empty line mends beyond doubt has a button for it
+  await user.click(panel.getByRole('button', { name: 'Line 12' }))
+  expect(lastEditor.jumps).toEqual([12])
+  expect(panel.getAllByRole('button', { name: 'Insert the empty line' }).length).toBe(1)
+  await user.click(panel.getByRole('button', { name: 'Insert the empty line' }))
+  expect(lastEditor.mends).toEqual([list])
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('group', { name: 'What the export reads differently' })).toBeNull()
+  // the export dialog says it and does not refuse the export; its link leads to the list
+  await user.click(screen.getByRole('button', { name: 'Export…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Export the document' }))
+  expect(dialog.getByText(/2 places of the text will come out differently/)).toBeTruthy()
+  await user.click(dialog.getByRole('button', { name: 'Show them' }))
+  expect(screen.queryByRole('dialog', { name: 'Export the document' })).toBeNull()
+  expect(screen.getByRole('group', { name: 'What the export reads differently' })).toBeTruthy()
 })
