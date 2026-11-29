@@ -152,6 +152,8 @@ export const dialogs: typeof pattern = {
   feedbackIssueNote: 'Ein Issue braucht ein GitHub-Konto, und alle, die das Projekt sehen können, können es lesen.',
   feedbackMail: 'Als E-Mail öffnen',
   feedbackCopy: 'Bericht kopieren',
+  feedbackNeeds: (isBug: boolean) => (isBug ? 'Eine Meldung braucht einen Betreff und was passiert ist.' : 'Es braucht einen Betreff und einen Text.'),
+  feedbackTooLong: 'Der Text ist zu lang, um als E-Mail oder Issue geöffnet zu werden: Kürzen Sie ihn oder lassen Sie das technische Protokoll weg.',
   feedbackCopied: 'Kopiert.',
   feedbackSelected: 'Der Bericht ist markiert: mit den Tasten für Kopieren kopieren.',
   feedbackOpened: way => (way === 'issue' ? 'Im Browser geöffnet. Gesendet wird erst, wenn Sie es dort abschicken.' : 'Im E-Mail-Programm geöffnet. Gesendet wird erst, wenn Sie dort senden.'),

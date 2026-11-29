@@ -159,6 +159,8 @@ export const dialogs = {
   feedbackIssueNote: 'An issue needs a GitHub account, and everyone who can see the project can read it.',
   feedbackMail: 'Open as mail',
   feedbackCopy: 'Copy the report',
+  feedbackNeeds: (isBug: boolean): string => (isBug ? 'A report needs a subject and what happened.' : 'It needs a subject and a text.'),
+  feedbackTooLong: 'The text is too long to be opened as a mail or an issue: shorten it, or leave the technical log out.',
   feedbackCopied: 'Copied.',
   feedbackSelected: 'The report is selected: copy it with the keys for copying.',
   feedbackOpened: (way: 'issue' | 'mail'): string => (way === 'issue' ? 'Opened in your browser. It is sent only when you submit it there.' : 'Opened in your mail program. It is sent only when you send it there.'),

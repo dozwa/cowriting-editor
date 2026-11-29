@@ -44,6 +44,7 @@ export const panels = {
   readyMade: 'Ready-made requests',
 
   // asking
+  needsText: (request: string) => `“${request}” needs something to go on: type what you want explained, then click it again.`,
   askHint: 'Ask for feedback, a question to think about, or an explanation. The AI reads your document as it is now.',
   askRules: 'It cannot change your text. If you ask it to write for you, it will say no, or mark what it wrote as AI text for your disclosure.',
   you: 'You',

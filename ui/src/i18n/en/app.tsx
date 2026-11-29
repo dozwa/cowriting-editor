@@ -60,7 +60,7 @@ export const app = {
   answeredQuestion: (question: string, answer: string) => `Asked: ${question}\nMy answer: ${answer}`,
   export: 'Export…',
   disclosure: 'Disclosure…',
-  nothingToDisclose: 'Nothing to disclose yet: the AI has not been asked',
+  nothingToDisclose: 'Nothing to disclose yet: the AI has not been asked, and no use of other AI tools is stated.',
   settings: 'Settings…',
 
   // notices
@@ -83,7 +83,7 @@ export const app = {
 
   // the side panel
   panelWidth: 'Width of the side panel',
-  panelWidthTitle: 'Drag to make the side panel wider or narrower. Double-click for the standard width.',
+  panelWidthTitle: 'Width of the side panel (arrow keys; double-click or Home for the standard)',
   tabAsk: 'Ask',
   tabAskTitle: 'What you ask the AI about your text, and what it answers',
   tabExperts: 'Experts',

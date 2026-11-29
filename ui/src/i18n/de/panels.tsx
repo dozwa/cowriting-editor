@@ -40,6 +40,7 @@ export const panels: typeof pattern = {
   consistencyRequest: 'Prüfe das ganze Dokument auf Konsistenz.',
   readyMade: 'Vorbereitete Anfragen',
 
+  needsText: (request: string) => `„${request}“ braucht etwas, woran es ansetzen kann: Geben Sie ein, was erklärt werden soll, und klicken Sie dann noch einmal.`,
   askHint: 'Bitten Sie um Feedback, um eine Frage zum Weiterdenken oder um eine Erklärung. Die KI liest Ihr Dokument in seinem jetzigen Stand.',
   askRules: 'Sie kann Ihren Text nicht ändern. Auf die Bitte, für Sie zu schreiben, lehnt sie ab oder kennzeichnet das Geschriebene als KI-Text für Ihre Offenlegung.',
   you: 'Sie',

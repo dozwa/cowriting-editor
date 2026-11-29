@@ -24,7 +24,7 @@ export const project = {
   filesHint: 'In der Reihenfolge des Textes. Ein Klick öffnet eine Datei; was offen ist, wird vorher gespeichert.',
   aiReads: 'Die KI darf die anderen Dateien des Projekts lesen',
   aiReadsNote: 'Aus: In einer Datei gefragt, sieht die KI nur diese Datei. An: Sie kann auch die anderen durchsuchen und lesen, und was sie liest, geht an Ihren KI-Anbieter.',
-  filesHintMore: 'Jede Datei hat ihren eigenen Plan und ihr eigenes Protokoll; Experten, verknüpfte Dateien, Quellen und die KI sind in allen dieselben.',
+  filesHintMore: 'Jede Datei hat ihren eigenen Plan und ihr eigenes Protokoll; Experten, verknüpfte Dateien, Quellen und die KI sind in allen dieselben. „Herausnehmen“ nimmt eine Datei nur von dieser Liste: Die Datei, ihr Protokoll und ihr Plan bleiben, wo sie sind.',
   open: (name: string) => `${name} öffnen`,
   isOpen: 'offen',
   missing: 'nicht gefunden',

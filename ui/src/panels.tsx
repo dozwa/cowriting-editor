@@ -8,6 +8,7 @@ import type { Live } from './App'
 import { m } from './i18n'
 import { linkLines, USE_LABELS, when } from './text'
 import { More } from './more'
+import { Confirmed } from './parts'
 
 type Node = { type: string; children?: Node[]; data?: { hProperties?: Record<string, unknown> } }
 
@@ -89,7 +90,7 @@ function Question({ className, children }: { className: string; children: React.
     <li className={className}>
       <span ref={asked}>{children}</span>{' '}
       {answer === null && !isKept && <button className="link" onClick={() => setAnswer('')}>{m.panels.answerQuestion}</button>}
-      {isKept && <span className="muted" role="status">{m.panels.answerKept(answering.name)}</span>}
+      {isKept && <Confirmed stays>{m.panels.answerKept(answering.name)}</Confirmed>}
       {answer !== null && (
         <form
           className="answer-question"
@@ -253,6 +254,8 @@ export const ACTIONS: { id: string; label: string; hint: string; request: string
 
 export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, onAnnotate, marks, onMark, onAnswerQuestion, onJump, onNew, onStop, onSettings }: AskProps) {
   const [text, setText] = useState('')
+  /** The ready-made request that was clicked with nothing typed, though it needs something to go on. */
+  const [needs, setNeeds] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const byId = new Map(turns.map(t => [t.id, t]))
   const last = thread[thread.length - 1]
@@ -279,7 +282,9 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, o
   /** An action button: what is typed narrows it; with nothing typed it asks its own question. */
   const start = (action: (typeof ACTIONS)[number]) => {
     const typed = text.trim()
-    if (live !== null || (typed === '' && action.request === '')) return
+    if (live !== null) return
+    // nothing to ask with: the reason is said at the field, not left to a greyed button's tooltip
+    if (typed === '' && action.request === '') return setNeeds(action.id)
     onAsk(typed === '' ? action.request : typed, null, null, action.id)
     setText('')
   }
@@ -320,7 +325,7 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, o
               {live.steps.map((step, i) => (
                 <p key={i} className="step">{step}</p>
               ))}
-              {live.text === '' ? <p className="muted">{m.panels.thinking}</p> : <Answer text={live.text} onJump={onJump} />}
+              {live.text === '' ? <p className="muted" role="status">{m.panels.thinking}</p> : <Answer text={live.text} onJump={onJump} />}
             </article>
           </>
         )}
@@ -344,7 +349,7 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, o
             placeholder={isReply ? m.panels.replyPlaceholder(toName) : m.panels.askPlaceholder(toName)}
             rows={3}
             value={text}
-            onChange={e => setText(e.target.value)}
+            onChange={e => (setText(e.target.value), setNeeds(''))}
             onKeyDown={e => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send()
             }}
@@ -352,12 +357,13 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, o
           {!isReply && to === '' && (
             <div className="actions" role="group" aria-label={m.panels.readyMade}>
               {ACTIONS.map(action => (
-                <button key={action.id} type="button" title={action.hint} disabled={live !== null || (action.request === '' && text.trim() === '')} onClick={() => start(action)}>
+                <button key={action.id} type="button" title={action.hint} disabled={live !== null} onClick={() => start(action)}>
                   {action.label}
                 </button>
               ))}
             </div>
           )}
+          {needs !== '' && <p className="hint" role="status">{m.panels.needsText(ACTIONS.find(action => action.id === needs)?.label ?? '')}</p>}
           <div className="row">
             <button className="primary" type="submit" disabled={live !== null || text.trim() === ''}>
               {live !== null ? m.panels.answering : isReply ? m.panels.reply : m.panels.ask}
@@ -481,7 +487,7 @@ function ExternalDialog({ start, chats, onSave, onClose }: { start: ExternalUse;
       {field('checked', t.externalChecked, '', 2)}
       <section className="kept" aria-label={t.keptHeading}>
         <h3>{t.keptHeading}</h3>
-        <More more={t.keptExplainedMore}>{t.keptExplained}</More>
+        <More stays more={t.keptExplainedMore}>{t.keptExplained}</More>
         {(stated.attachments.length > 0 || stated.add.length > 0) && (
           <ul>
             {stated.attachments.map(kept => (
@@ -587,7 +593,7 @@ function External({ rows, chats, onSave, onWithdraw, onAnnotate }: { rows: Exter
         </ul>
       )}
       <button onClick={() => setEditing(NOTHING_STATED)}>{t.externalAdd}</button>
-      {rows.length > 0 && <More more={t.externalKeptMore}>{t.externalKept}</More>}
+      {rows.length > 0 && <More stays more={t.externalKeptMore}>{t.externalKept}</More>}
       {editing !== null && <ExternalDialog start={editing} chats={chats} onSave={onSave} onClose={() => setEditing(null)} />}
     </section>
   )
@@ -651,7 +657,7 @@ export function LogPanel({ log, onOpen, onJump, onComment, chats, onExternal, on
               </li>
             ))}
           </ul>
-          <p className="muted">{m.panels.nothingChanged}</p>
+          <p className="muted stays">{m.panels.nothingChanged}</p>
         </>
       )}
       {external}

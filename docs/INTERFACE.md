@@ -39,7 +39,8 @@ a form the rule does not allow changes the rule here first, in the same commit, 
   goes into the dialog when it opens, stays in it, and returns to where it came from.
 - **Small panel at its place.** Opens by a click on the thing it belongs to and closes by a click
   elsewhere or Esc. No "Save": it shows, or what is chosen in it holds at once.
-- **Message.** What worked and needs nothing more is a short confirmation that goes by itself.
+- **Message.** What worked and needs nothing more is a short confirmation that goes by itself
+  ("Copied."); one that also says something to read (where a file went) stays.
   What worked and has a next step stays, with that step as a button and "Close" (an export: "Show
   in Finder"). "Close" ends the task with it, unless the dialog behind the
   message still holds something to read (the text of a disclosure): then it closes the message alone. An error always stays, is marked as an error, and says what happened and what to do.
@@ -47,7 +48,10 @@ a form the rule does not allow changes the rule here first, in the same commit, 
 - **Sign of work.** A moving mark, not a greyed button alone: grey says "cannot be used". Where
   there is a count, it is shown and rises ("112 of 378"). What runs longer than ten seconds can be
   stopped, and what it found up to then is kept.
-- **Explanation.** One sentence, two at most. What goes beyond is behind "More" (`ui/src/more.tsx`),
+- **Explanation.** An explanation of the kind that is always shown is marked as such (`stays`), and
+  the calm mode leaves it. A button that cannot be used has its reason in words beside it, not in
+  its tooltip; where a click can say the reason itself ("Explain" with nothing typed), the button
+  stays usable and says it. One sentence, two at most. What goes beyond is behind "More" (`ui/src/more.tsx`),
   the one way to show further information on request. There is no third level: beyond "More" is
   the README.
 - **Tooltip.** A few words. Whatever it says is also reachable without a pointer.
@@ -80,8 +84,8 @@ the same in every one of them:
   under an expert's review, at a hint of the live review and in the log.
 - One thing has one name in every tab and in both languages of the interface.
 - Where a setting cannot do what its box says, the window says so at the box.
-- Each form is one component (`More` for the second level of an explanation; a dialog, a small
-  panel, a message and a sign of work likewise). A new place uses the component and builds no form
+- Each form is one component (`More` for the second level of an explanation; `Dialog`, `Popover`,
+  `Done` and `Confirmed` for the two kinds of message, and `Working` in `ui/src/parts.tsx`). A new place uses the component and builds no form
   of its own.
 
 ## What it rests on
@@ -96,9 +100,12 @@ self-descriptiveness, conformity with expectations, learnability.
 
 ## Where the window departs from the rule today
 
-The departures found in the feedback on the dev build 0.2.0-dev (November 2026) are mended. An entry
-goes when its issue is done; a newly found departure is added with its issue.
+The departures found in the feedback on the dev build 0.2.0-dev (November 2026) are mended, and
+the rest of the window was gone through with the check afterwards (#60): head of the window,
+markdown bar, status bar, the tabs Ask, Project and Log, the dialogs Settings, Disclosure, Report
+a bug, the first start with the terms, the messages of the update check. What that found is
+mended too. A newly found departure is added here with its issue, and goes when the issue is done.
 
 | Place | Departure | Issue |
 |---|---|---|
-| The rest of the window | Not yet gone through with the check: head of the window, markdown bar, status bar, the tabs Ask, Project and Log, the dialogs Settings, Disclosure, Report a bug, the first start | #60 |
+| | None known. | |

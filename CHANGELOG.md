@@ -202,6 +202,22 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Fixed
 
+- **The rest of the window follows the window's rules** (`docs/INTERFACE.md`): head, bars, the
+  tabs Ask, Project and Log, the dialogs Settings, Disclosure and "Report a bug", the first start.
+  What changed for an author: (#60, #41)
+  - The calm mode no longer hides what must always be readable: what is sent to whom (the line
+    under the AI's settings, the usage figures, the note on a report), what cannot be undone
+    (kept chats deleted for good), what one agrees to, and why something cannot be done. While
+    the AI is at work, its moving dot stays as well.
+  - "Disclosure…" can always be opened; with nothing to disclose yet, the dialog says so in its
+    text, where before a greyed button said it in a tooltip only. The same for who can read a
+    GitHub issue, and for a report that cannot be sent yet: the reason stands beside the button.
+  - "Explain" among the ready-made requests answers a click with what it needs, instead of
+    standing greyed until something is typed.
+  - A dialog's second button is "Cancel" until something was done, and "Close" after.
+  - Short confirmations ("Copied.", "Deleted.") look alike everywhere, with the green tick, and
+    go by themselves; those that say where a file went stay.
+
 - A picture dragged in from the Finder goes where it is let go. On macOS the point the system reports was taken for the screen's pixels and halved on a display that is scaled, so the picture landed elsewhere. While files are held over the window, a line in the text shows where they would go: at the pointer, or at the cursor when the pointer is outside the text. Not yet tried in a running window. (#44)
 - **The hints of a live review are classified where they are read, and wait in the log until they
   are.** The four choices stand under the hints of each review in the tab "Live review", as under

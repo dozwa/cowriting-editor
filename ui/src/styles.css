@@ -99,6 +99,9 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row.end { justify-content: flex-end; margin-top: 20px; }
 .ok { color: var(--ok); font-size: 13px; }
+/* the short confirmation: the proofreader's tick and a few words, in the green of what is done */
+.confirmed { display: inline-flex; gap: 5px; align-items: center; color: var(--ok); font-size: 13px; }
+.confirmed svg { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .flag { background: var(--marker-wash); color: var(--marker); border-radius: 3px; padding: 0 5px; font-size: 12px; font-weight: 500; margin-left: 6px; white-space: nowrap; }
 
 /* bands under the title bar: something happened that the author should see */
@@ -631,11 +634,13 @@ dialog.files-dialog .own-files li { padding: 7px 10px; border: 1px solid var(--r
 dialog label.check.own { flex-wrap: wrap; padding: 9px 12px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--desk); margin: 0 0 14px; font-weight: 650; }
 dialog label.check.own small { flex-basis: 100%; }
 
-/* distraction-free: the explanations and hints go, the controls and the warnings stay */
-:root[data-calm] .panel p.muted:not([role='status']),
+/* distraction-free: the explanations and hints go, the controls and the warnings stay, and so does every explanation marked
+   `stays`: what is sent to whom, what cannot be undone, what someone agrees to, why something does not do what was asked
+   (docs/INTERFACE.md, "Explanation, always shown") */
+:root[data-calm] .panel p.muted:not([role='status']):not(.stays),
 :root[data-calm] .panel .messages .hint,
-:root[data-calm] dialog p.muted:not([role='status']),
-:root[data-calm] dialog label small:not(.over),
+:root[data-calm] dialog p.muted:not([role='status']):not(.stays),
+:root[data-calm] dialog label small:not(.over):not(.stays),
 :root[data-calm] .settings .about,
 :root[data-calm] .formatbar button.help,
 :root[data-calm] .welcome .margin-note { display: none; }

@@ -5,7 +5,7 @@ import { m } from './i18n'
 /*
  * The forms a thing in the window takes, each built once (docs/INTERFACE.md): the dialog for a task
  * with a beginning and an end, the message for the outcome of something the author started, the sign
- * of work for whatever takes longer than a second. `More` (more.tsx) is the second level of an
+ * of work for whatever takes longer than a second, the short confirmation for what worked and needs nothing more. `More` (more.tsx) is the second level of an
  * explanation. A place in the window uses these and builds no form of its own.
  */
 
@@ -57,6 +57,28 @@ export function Done({ title, actions, onClose, children }: { title: string; /**
         <button className="primary" onClick={onClose}>{m.shared.close}</button>
       </div>
     </Dialog>
+  )
+}
+
+/**
+ * The short confirmation for something that worked and needs nothing more ("Copied."): the tick in
+ * green beside a few words, said to a screen reader, and gone by itself after a moment. With `stays`
+ * it is kept, for a confirmation that also says something to read (where a file went, what was found).
+ * An error is never shown this way.
+ */
+export function Confirmed({ children, onGone, stays = false }: { children: ReactNode; /** Takes it away again; called after a moment. */ onGone?: () => void; stays?: boolean }) {
+  const gone = useRef(onGone)
+  gone.current = onGone
+  useEffect(() => {
+    if (stays) return
+    const waiting = window.setTimeout(() => gone.current?.(), 4000)
+    return () => window.clearTimeout(waiting)
+  }, [stays])
+  return (
+    <span className="confirmed" role="status">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5.2 5.2L20 6.5" /></svg>
+      {children}
+    </span>
   )
 }
 

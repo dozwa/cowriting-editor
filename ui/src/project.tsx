@@ -132,7 +132,7 @@ export function ProjectPanel({ view, onMake, onOpen, onAdd, onAddNew, onRemove, 
         <label className="check">
           <input type="checkbox" checked={view.aiReadsFiles} onChange={e => onAiReads(e.target.checked)} /> {m.project.aiReads}
         </label>
-        <p className="muted">{m.project.aiReadsNote}</p>
+        <p className="muted stays">{m.project.aiReadsNote}</p>
       </section>
     </div>
   )

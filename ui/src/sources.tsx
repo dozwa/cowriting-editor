@@ -144,7 +144,7 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
       </section>
       <section>
         <h3>{t.checkHeading}</h3>
-        <More more={t.checkNoteMore}>{t.checkNote}</More>
+        <More stays more={t.checkNoteMore}>{t.checkNote}</More>
         {checking !== null ? (
           <Working done={checking.done} total={checking.total} onStop={() => (isStopped.current = true)}>{t.checking}</Working>
         ) : (

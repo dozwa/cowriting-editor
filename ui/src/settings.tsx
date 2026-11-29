@@ -5,7 +5,7 @@ import { Dialog, FeedbackDialog, UsageChoice } from './dialogs'
 import { LANGUAGES, type LanguageId, language, languageFor, m } from './i18n'
 import { ACTIONS, type Action, HIDEABLE_TABS, LIMITS, type Preferences, STANDARD, keysOf, showKeys, shortcutsOf, whyNot } from './preferences'
 import { More } from './more'
-import { Working } from './parts'
+import { Confirmed, Working } from './parts'
 
 type Kind = 'anthropic' | 'local' | 'other' | 'claudeCode'
 
@@ -97,10 +97,10 @@ function AiPane({ ai }: { ai: ReturnType<typeof useAi> }) {
         <label>
           {m.settings.apiKey}
           <input type="password" autoComplete="off" value={ai.key} onChange={e => ai.setKey(e.target.value)} placeholder={ai.hasStoredKey ? m.settings.keyStored : ''} />
-          <small>{m.settings.keyKept}</small>
+          <small className="stays">{m.settings.keyKept}</small>
         </label>
       )}
-      {kind === 'claudeCode' && <p className="muted">{m.settings.claudeCodeNeeds}</p>}
+      {kind === 'claudeCode' && <p className="muted stays">{m.settings.claudeCodeNeeds}</p>}
       {kind !== 'claudeCode' && (
         <label>
           {kind === 'anthropic' ? m.settings.addressOptional : m.settings.address}
@@ -129,10 +129,10 @@ function AiPane({ ai }: { ai: ReturnType<typeof useAi> }) {
       {ai.isTesting && <Working>{m.settings.testing}</Working>}
       <div className="row">
         <button onClick={() => void ai.test()} disabled={ai.isTesting}>{m.settings.test}</button>
-        {choices !== null && <span className="ok" role="status">{kind === 'claudeCode' ? m.settings.claudeCodeInstalled : m.settings.connected(choices.length)}</span>}
+        {choices !== null && <Confirmed stays>{kind === 'claudeCode' ? m.settings.claudeCodeInstalled : m.settings.connected(choices.length)}</Confirmed>}
       </div>
       {kind === 'claudeCode' ? (
-        <p className="muted">{m.settings.claudeCodeLength}</p>
+        <p className="muted stays">{m.settings.claudeCodeLength}</p>
       ) : (
         <label>
           {m.settings.longestAnswer}
@@ -140,7 +140,7 @@ function AiPane({ ai }: { ai: ReturnType<typeof useAi> }) {
           {ai.isLimitFine ? <More as="small" className="" more={m.settings.limitHintMore}>{m.settings.limitHint}</More> : <small>{m.settings.limitTooLow(FEWEST_TOKENS)}</small>}
         </label>
       )}
-      <p className="muted">{m.settings.kinds[kind].sent}</p>
+      <p className="muted stays">{m.settings.kinds[kind].sent}</p>
       {ai.error !== '' && <p className="error" role="alert">{ai.error}</p>}
     </>
   )
@@ -588,7 +588,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
               {settings.canCheckForUpdate && (
                 <>
                   <h3>{m.settings.updateHeading}</h3>
-                  <More more={m.settings.updateAboutMore}>{m.settings.updateAbout}</More>
+                  <More stays more={m.settings.updateAboutMore}>{m.settings.updateAbout}</More>
                   <label className="check">
                     <input type="checkbox" checked={draft.updateCheck} onChange={e => set('updateCheck', e.target.checked)} /> {m.settings.updateCheck}
                   </label>
@@ -600,19 +600,19 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
               {settings.usage.isAvailable && (
                 <>
                   <h3>{m.settings.usageHeading}</h3>
-                  <p className="muted">{m.settings.usageAbout}</p>
+                  <p className="muted stays">{m.settings.usageAbout}</p>
                   <UsageChoice api={api} ping={draft.usagePing} figures={draft.usageFigures} onChange={(ping, figures) => (set('usagePing', ping), set('usageFigures', figures))} />
                   {settings.usage.installation !== null && <p className="muted">{m.settings.usageInstallation(settings.usage.installation)}</p>}
                 </>
               )}
               <h3>{m.settings.diagnosticsHeading}</h3>
-              <More more={m.settings.diagnosticsAboutMore}>{m.settings.diagnosticsAbout}</More>
+              <More stays more={m.settings.diagnosticsAboutMore}>{m.settings.diagnosticsAbout}</More>
               <label className="check">
                 <input type="checkbox" checked={draft.diagnostics} onChange={e => set('diagnostics', e.target.checked)} /> {m.settings.diagnostics}
               </label>
               <div className="row">
                 <button onClick={() => void api.clearDiagnostics().then(() => setLogDeleted(true), e => setError(String(e)))}>{m.settings.diagnosticsDelete}</button>
-                {isLogDeleted && <span className="ok" role="status">{m.settings.diagnosticsDeleted}</span>}
+                {isLogDeleted && <Confirmed onGone={() => setLogDeleted(false)}>{m.settings.diagnosticsDeleted}</Confirmed>}
               </div>
               <h3>{m.settings.feedbackHeading}</h3>
               <p className="muted">{m.settings.feedbackAbout}</p>

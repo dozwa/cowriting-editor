@@ -4,7 +4,7 @@ import type { Api, UpdateFound, SettingsView, ExportOptions, Exported, DocumentE
 import { language, m } from './i18n'
 import type { Preferences } from './preferences'
 import { More } from './more'
-import { Dialog, Done, Working } from './parts'
+import { Confirmed, Dialog, Done, Working } from './parts'
 
 export { Dialog }
 
@@ -21,7 +21,7 @@ export function PictureDialog({ name, linkedAs, folder, onCopy, onLink, onClose 
   return (
     <Dialog title={t.pictureTitle} onClose={onClose}>
       <p>{t.pictureOutside(name)}</p>
-      <p className="muted">{t.pictureChoice(linkedAs)}</p>
+      <p className="muted stays">{t.pictureChoice(linkedAs)}</p>
       <label>
         {t.pictureFolder}
         <input value={into} onChange={e => setInto(e.target.value)} spellCheck={false} />
@@ -46,7 +46,7 @@ export function MovePicturesDialog({ inside, outside, onCopy, onLeave, onClose }
         {all.slice(0, 6).map(way => <li key={way}><code>{way}</code></li>)}
         {all.length > 6 && <li>{t.movePicturesMore(all.length - 6)}</li>}
       </ul>
-      <p className="muted">{inside.length > 0 ? t.movePicturesChoice(outside.length > 0) : t.movePicturesOutsideOnly}</p>
+      <p className="muted stays">{inside.length > 0 ? t.movePicturesChoice(outside.length > 0) : t.movePicturesOutsideOnly}</p>
       <div className="actions">
         <button onClick={onClose}>{t.pictureCancel}</button>
         <button className={inside.length > 0 ? undefined : 'primary'} onClick={onLeave}>{t.movePicturesLeave}</button>
@@ -57,7 +57,7 @@ export function MovePicturesDialog({ inside, outside, onCopy, onLeave, onClose }
 }
 
 
-export function DisclosureDialog({ api, language, open, hasOutside, project, onClose }: { api: Api; language: 'en' | 'de'; open: number; hasOutside: boolean; /** The project this document is a file of. */ project?: { name: string; files: number } | null; onClose(): void }) {
+export function DisclosureDialog({ api, language, open, hasOutside, project, nothing = '', onClose }: { api: Api; language: 'en' | 'de'; open: number; hasOutside: boolean; /** Why there is nothing to write yet; empty when there is. */ nothing?: string; /** The project this document is a file of. */ project?: { name: string; files: number } | null; onClose(): void }) {
   const [options, setOptions] = useState<ExportOptions>({ language, format: 'md', withPrompts: false, withAnswers: false, withOutside: false })
   const [exported, setExported] = useState<Exported | null>(null)
   const [error, setError] = useState('')
@@ -91,6 +91,7 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, onC
   return (
     <Dialog title={t.disclosureTitle} onClose={onClose}>
       <p>{t.disclosureIntro}</p>
+      {nothing !== '' && <p className="hint">{nothing}</p>}
       {open > 0 && <p className="hint">{t.notClassified(open)}</p>}
       {project != null && (
         <label>
@@ -148,15 +149,15 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, onC
           <div className="row written">
             <button onClick={() => void api.showWritten(exported.paths[0]!, 'folder').catch(e => setError(String(e)))}>{showInFolder()}</button>
             <button onClick={() => void copy()}>{t.copyText}</button>
-            {isCopied && <span className="muted" role="status">{t.copied}</span>}
+            {isCopied && <Confirmed onGone={() => setCopied(false)}>{t.copied}</Confirmed>}
           </div>
           <p className="muted">{t.hiddenFolder}</p>
           <pre className="preview" ref={preview}>{exported.register}</pre>
         </>
       )}
       <div className="row end">
-        <button onClick={onClose}>{t.close}</button>
-        <button className="primary" onClick={() => void write()}>{exported === null ? t.writeDisclosure : t.writeAgain}</button>
+        <button onClick={onClose}>{exported === null ? t.pictureCancel : t.close}</button>
+        <button className="primary" disabled={nothing !== ''} onClick={() => void write()}>{exported === null ? t.writeDisclosure : t.writeAgain}</button>
       </div>
     </Dialog>
   )
@@ -458,7 +459,7 @@ export function ExportDialog({ api, getText, differs = 0, onShowDiffers, onClose
               })}>{t.keptRemove(keptName)}</button>
             </div>
           )}
-          {savedTo !== '' && <p className="muted" role="status">{t.keptSavedTo(<code>{savedTo}</code>)}</p>}
+          {savedTo !== '' && <p><Confirmed stays>{t.keptSavedTo(<code>{savedTo}</code>)}</Confirmed></p>}
           <div className="row">
             <label>
               {t.layoutFont}
@@ -528,12 +529,12 @@ export function ExportDialog({ api, getText, differs = 0, onShowDiffers, onClose
           {fonts.length > 0 && namedFonts.filter(font => !fonts.some(name => name.toLowerCase() === font.toLowerCase())).map(font => <p key={font} className="hint">{t.layoutFontMissing(font)}</p>)}
           {format === 'pdf' && namedFonts.length > 0 && engine === 'pdflatex' && <p className="hint">{t.layoutFontPdflatex}</p>}
           {format === 'pdf' && engine !== null && engine !== 'typst' && layout.fontSize !== null && (layout.fontSize < 10 || layout.fontSize > 12) && <p className="muted">{t.layoutSizeLatex}</p>}
-          {format === 'pdf' && inDocument.length > 0 && <p className="muted">{t.layoutInDocument(inDocument.join(', '))}</p>}
+          {format === 'pdf' && inDocument.length > 0 && <p className="muted stays">{t.layoutInDocument(inDocument.join(', '))}</p>}
           {isOwnLayout && <button className="link" onClick={() => lay(STANDARD_LAYOUT)}>{t.layoutReset}</button>}
         </details>
       )}
       {tools !== undefined && (
-        <p className="muted">{tools.hasZotero ? t.fromZotero : t.zoteroNotRunning}</p>
+        <p className="muted stays">{tools.hasZotero ? t.fromZotero : t.zoteroNotRunning}</p>
       )}
       {cannot !== '' && <p className="hint">{cannot}</p>}
       {error !== '' && <p className="error" role="alert">{error}</p>}
@@ -734,13 +735,13 @@ export function FeedbackDialog({ api, settings, kind: startsAs = 'idea', getText
           <label className="check">
             <input type="checkbox" checked={log !== null} disabled={!keepsLog} onChange={e => void addLog(e.target.checked)} /> {t.feedbackLog(LOG_MINUTES)}
           </label>
-          {keepsLog ? <More more={t.feedbackLogHintMore}>{t.feedbackLogHint}</More> : <p className="muted">{t.feedbackLogOff}</p>}
+          {keepsLog ? <More stays more={t.feedbackLogHintMore}>{t.feedbackLogHint}</More> : <p className="muted stays">{t.feedbackLogOff}</p>}
         </>
       )}
       <label>
         {t.feedbackPreview}
         <textarea ref={preview} className="outgoing" readOnly rows={7} value={`${title}\n\n${report}`} />
-        <small>{t.feedbackNothingElse}</small>
+        <small className="stays">{t.feedbackNothingElse}</small>
       </label>
       <button className="link" onClick={() => void copy()} disabled={!canSend}>{t.feedbackCopy}</button>
       {isBug && keepsLog && (
@@ -758,11 +759,12 @@ export function FeedbackDialog({ api, settings, kind: startsAs = 'idea', getText
         </>
       )}
       {error !== '' && <p className="error" role="alert">{error}</p>}
-      {status !== '' && <p className="ok" role="status">{status}</p>}
-      {!settings.feedbackByMail && <p className="muted">{t.feedbackIssueNote}</p>}
+      {status !== '' && <p><Confirmed stays>{status}</Confirmed></p>}
+      <p className="muted stays">{t.feedbackIssueNote}</p>
+      {!canSend && <p className="muted stays">{left < 0 ? t.feedbackTooLong : t.feedbackNeeds(isBug)}</p>}
       <div className="row end">
-        <button onClick={onClose}>{t.close}</button>
-        <button className={settings.feedbackByMail ? undefined : 'primary'} onClick={() => void send('issue')} disabled={!canSend} title={t.feedbackIssueNote}>{t.feedbackIssue}</button>
+        <button onClick={onClose}>{status === '' ? t.pictureCancel : t.close}</button>
+        <button className={settings.feedbackByMail ? undefined : 'primary'} onClick={() => void send('issue')} disabled={!canSend}>{t.feedbackIssue}</button>
         {settings.feedbackByMail && <button className="primary" onClick={() => void send('mail')} disabled={!canSend}>{t.feedbackMail}</button>}
       </div>
     </Dialog>
@@ -784,11 +786,11 @@ export function UsageChoice({ api, ping, figures, onChange }: { api: Api; ping: 
       <label className="check">
         <input type="checkbox" checked={ping} onChange={e => onChange(e.target.checked, figures)} /> {t.usagePing}
       </label>
-      <p className="muted">{t.usagePingWhat}</p>
+      <p className="muted stays">{t.usagePingWhat}</p>
       <label className="check">
         <input type="checkbox" checked={figures} onChange={e => onChange(ping, e.target.checked)} /> {t.usageFigures}
       </label>
-      <p className="muted">{t.usageFiguresWhat}</p>
+      <p className="muted stays">{t.usageFiguresWhat}</p>
       <div className="row">
         <button className="link" aria-expanded={preview !== null} onClick={() => show(preview, api.usagePreview, setPreview)}>{t.usageShowSent}</button>
         <button className="link" aria-expanded={statement !== null} onClick={() => show(statement, () => api.privacyStatement(language), setStatement)}>{t.usageShowStatement}</button>
@@ -827,7 +829,7 @@ export function UsageDialog({ api, onAnswered }: { api: Api; onAnswered(saved: P
     <Dialog title={t.usageTitle} onClose={() => answer(false, false)}>
       <p>{t.usageIntro}</p>
       <UsageChoice api={api} ping={ping} figures={figures} onChange={(p, f) => (setPing(p), setFigures(f))} />
-      <p className="muted">{t.usageChange}</p>
+      <p className="muted stays">{t.usageChange}</p>
       {error !== '' && <p className="error" role="alert">{error}</p>}
       <div className="row end">
         <button onClick={() => answer(false, false)}>{t.usageNo}</button>
@@ -868,7 +870,7 @@ export function TermsDialog({ api, isChange, onAgreed }: { api: Api; isChange: b
       <div className="notes terms" role="tabpanel" aria-label={reading === 'terms' ? t.termsTerms : t.termsPrivacy} tabIndex={0}>
         {text === null ? <p className="muted">…</p> : <Markdown components={NOTES_PARTS}>{text}</Markdown>}
       </div>
-      <p className="muted">{t.termsNotUsage}</p>
+      <p className="muted stays">{t.termsNotUsage}</p>
       {error !== '' && <p className="error" role="alert">{error}</p>}
       <div className="row end">
         <button onClick={() => void api.quit().catch(e => setError(String(e)))}>{t.termsQuit}</button>
@@ -929,7 +931,7 @@ export function UpdateDialog({ api, version, found, beforeInstall, onFound, onCl
               <Markdown components={NOTES_PARTS}>{now.notes}</Markdown>
             </div>
           )}
-          {now.canInstall ? <More more={t.updateHowMore}>{t.updateHow}</More> : <p className="muted">{t.updateByHand}</p>}
+          {now.canInstall ? <More stays more={t.updateHowMore}>{t.updateHow}</More> : <p className="muted stays">{t.updateByHand}</p>}
         </>
       )}
       {isInstalling && <Working>{t.updateInstalling}</Working>}
@@ -962,7 +964,7 @@ export function SupportDialog({ api, withStar, onFeedback, onClose }: { api: Api
         <button onClick={() => answer('feedback')}>{t.supportFeedback}</button>
         {withStar && <button onClick={() => answer('star')}>{t.supportStar}</button>}
       </div>
-      <p className="muted">{t.supportNote}</p>
+      <p className="muted stays">{t.supportNote}</p>
       <div className="row end">
         <button onClick={() => answer('later')}>{t.supportLater}</button>
       </div>

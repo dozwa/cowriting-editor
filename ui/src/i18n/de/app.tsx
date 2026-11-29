@@ -56,7 +56,7 @@ export const app: typeof pattern = {
   answeredQuestion: (question, answer) => `Gefragt: ${question}\nMeine Antwort: ${answer}`,
   export: 'Exportieren…',
   disclosure: 'Offenlegung…',
-  nothingToDisclose: 'Noch nichts offenzulegen: Die KI wurde nicht gefragt',
+  nothingToDisclose: 'Noch nichts offenzulegen: Die KI wurde nicht gefragt, und es ist keine Nutzung anderer KI-Werkzeuge angegeben.',
   settings: 'Einstellungen…',
 
   orphan: (name: ReactNode, questions: number, isSameText: boolean, document: string) => (
@@ -77,7 +77,7 @@ export const app: typeof pattern = {
   withoutTools: 'Dieses Modell kann keine Werkzeuge nutzen: Das Dokument wird mit jeder Frage mitgeschickt, und Notizen kann es nicht schreiben.',
 
   panelWidth: 'Breite der Seitenleiste',
-  panelWidthTitle: 'Ziehen, um die Seitenleiste breiter oder schmaler zu machen. Doppelklick für die Standardbreite.',
+  panelWidthTitle: 'Breite der Seitenleiste (Pfeiltasten; Doppelklick oder Pos1 für die Standardbreite)',
   tabAsk: 'Fragen',
   tabAskTitle: 'Was Sie die KI zu Ihrem Text fragen und was sie antwortet',
   tabExperts: 'Experten',

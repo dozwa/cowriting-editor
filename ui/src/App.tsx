@@ -5,7 +5,7 @@ import { LivePanel, ScopePanel, span } from './plan'
 import { SourcesPanel } from './sources'
 import { ProjectPanel } from './project'
 import { seeView } from './diagnostics'
-import { Popover } from './parts'
+import { Confirmed, Popover } from './parts'
 import { DisclosureDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
 import { Tour, TOUR } from './tour'
 import { createEditor, type Editor, type Format } from './editor'
@@ -873,7 +873,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
           <CountDetail whole={{ words: log.words, chars: log.chars }} selected={selected} figures={figures} />
         </Popover>
         <button data-tour="finish" onClick={() => setDialog('export')}>{m.app.export}</button>
-        <button data-tour="finish" onClick={() => setDialog('disclosure')} disabled={nothingToDisclose} title={nothingToDisclose ? m.app.nothingToDisclose : undefined}>{m.app.disclosure}</button>
+        <button data-tour="finish" onClick={() => setDialog('disclosure')}>{m.app.disclosure}</button>
         <button data-tour="settings around" onClick={() => setDialog('settings')}>{m.app.settings}</button>
         {bugButton}
       </header>
@@ -1088,7 +1088,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {dialog === 'states' && <StatesDialog api={api} getText={() => editor.current?.getText() ?? ''} isKeeping={preferences.keepStates} onRestored={text => (editor.current?.setText(text), setDirty(false), setError(''), void refreshLog())} onClose={() => setDialog(null)} />}
       {dialog === 'markdown' && <MarkdownHelp onOpen={which => void api.openGuide(which).catch(fail)} onClose={() => setDialog(null)} />}
       {dialog === 'export' && <ExportDialog api={api} getText={() => editor.current?.getText() ?? ''} differs={differs.length} onShowDiffers={() => (setDialog(null), setDiffersOpened(n => n + 1))} onClose={() => setDialog(null)} />}
-      {dialog === 'disclosure' && <DisclosureDialog api={api} language={here.disclosureLanguage !== 'document' ? here.disclosureLanguage : writing} open={open_} hasOutside={log.external.some(stated => stated.attachments.length > 0)} project={files === null ? null : { name: files.name, files: files.files.length }} onClose={() => setDialog(null)} />}
+      {dialog === 'disclosure' && <DisclosureDialog api={api} nothing={nothingToDisclose ? m.app.nothingToDisclose : ''} language={here.disclosureLanguage !== 'document' ? here.disclosureLanguage : writing} open={open_} hasOutside={log.external.some(stated => stated.attachments.length > 0)} project={files === null ? null : { name: files.name, files: files.files.length }} onClose={() => setDialog(null)} />}
     </div>
   )
 }
@@ -1138,7 +1138,7 @@ function CountDetail({ whole, selected, figures }: { whole: Counted; selected: C
       <p className="muted">{t.detailLeftOut}</p>
       <div className="row">
         <button onClick={() => void navigator.clipboard.writeText(asText()).then(() => setCopied(true), () => {})}>{t.detailCopy}</button>
-        {isCopied && <span className="muted" role="status">{t.detailCopied}</span>}
+        {isCopied && <Confirmed onGone={() => setCopied(false)}>{t.detailCopied}</Confirmed>}
       </div>
     </div>
   )

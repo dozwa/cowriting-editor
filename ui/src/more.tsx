@@ -10,12 +10,14 @@ import { m } from './i18n'
  * What goes where: the first line holds what someone needs to act safely (what is sent to whom,
  * what cannot be undone, what a choice costs) and is one sentence, two at most. `more` holds what
  * is good to know once and what is there to look up. What someone agrees to is never put behind it.
+ *
+ * `stays` marks a first line of that kind: the calm mode, which hides explanations, leaves it.
  */
-export function More({ children, more, as: Tag = 'p', className = 'muted' }: { children: ReactNode; more: ReactNode; as?: 'p' | 'small'; className?: string }) {
+export function More({ children, more, as: Tag = 'p', className = 'muted', stays = false }: { children: ReactNode; more: ReactNode; as?: 'p' | 'small'; className?: string; stays?: boolean }) {
   const [isOpen, setOpen] = useState(false)
   const id = useId()
   return (
-    <Tag className={`${className} more`}>
+    <Tag className={[className, 'more', stays ? 'stays' : ''].filter(Boolean).join(' ')}>
       {children}{' '}
       <button type="button" className="link more-toggle" aria-expanded={isOpen} aria-controls={id} onClick={() => setOpen(!isOpen)}>
         {isOpen ? m.shared.less : m.shared.more}

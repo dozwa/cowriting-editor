@@ -1583,8 +1583,13 @@ test('an action button asks with what was typed, or its own question, and names 
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
   const actions = within(screen.getByRole('group', { name: 'Ready-made requests' }))
-  // explaining needs something to explain
-  expect((actions.getByRole('button', { name: 'Explain' }) as HTMLButtonElement).disabled).toBe(true)
+  // explaining needs something to explain: a click says so at the field, asks nothing, and typing takes the note away
+  await user.click(actions.getByRole('button', { name: 'Explain' }))
+  expect(screen.getByText('“Explain” needs something to go on: type what you want explained, then click it again.')).toBeTruthy()
+  expect(calls.asked).toEqual([])
+  await user.type(screen.getByLabelText('Ask the AI'), 'x')
+  expect(screen.queryByText(/needs something to go on/)).toBeNull()
+  await user.clear(screen.getByLabelText('Ask the AI'))
 
   await user.click(actions.getByRole('button', { name: 'Language' }))
   await waitFor(() => expect(calls.asked.length).toBe(1))
@@ -2205,8 +2210,13 @@ test('AI use outside the editor is stated in a form with two things needed, corr
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
-  // nothing logged yet: no disclosure, but the way to state outside use is there
-  expect((screen.getByRole('button', { name: 'Disclosure…' }) as HTMLButtonElement).disabled).toBe(true)
+  // nothing logged yet: the dialog says why there is nothing to write, in its text and not in a tooltip, and writes nothing
+  await user.click(screen.getByRole('button', { name: 'Disclosure…' }))
+  const empty = within(await screen.findByRole('dialog', { name: /disclosure/i }))
+  expect(empty.getByText('Nothing to disclose yet: the AI has not been asked, and no use of other AI tools is stated.')).toBeTruthy()
+  expect((empty.getByRole('button', { name: 'Write the disclosure' }) as HTMLButtonElement).disabled).toBe(true)
+  await user.click(empty.getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   await user.click(screen.getByRole('tab', { name: /Log/ }))
   await user.click(screen.getByRole('button', { name: 'State AI use elsewhere…' }))
   let dialog = within(screen.getByRole('dialog', { name: 'AI use outside the editor' }))
@@ -3038,4 +3048,28 @@ test('the dialog of the saved states speaks German where the editor does', async
   await user.click(dialog.getByRole('button', { name: 'Zurücksetzen' }))
   const done = within(await screen.findByRole('dialog', { name: 'Zurückgesetzt' }))
   expect(done.getByText('Der Text, wie er unmittelbar davor war, ist der neueste gespeicherte Stand.')).toBeTruthy()
+})
+
+test('what is sent to whom, what one agrees to and why something cannot be done is marked to stay when the calm mode hides explanations', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn({ settings: { preferences: { ...STANDARD, calm: true } } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await waitFor(() => expect(document.documentElement.dataset.calm).toBe(''))
+  // the calm mode hides a dialog's and the panel's muted explanations, except those marked "stays" (styles.css)
+  const stays = (text: string | RegExp) => expect(screen.getByText(text).closest('.stays')).not.toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  stays('Your questions and your document are sent to Anthropic when you ask.')
+  stays('Kept in your system’s key store, not in a file.')
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+  await user.click(screen.getByRole('button', { name: /Report a bug/ }))
+  const report = within(await screen.findByRole('dialog', { name: /bug/i }))
+  stays(/^Nothing of your document, your questions or the AI log is added\./)
+  // who can read an issue stands in the text for everyone, not in the button's tooltip
+  stays('An issue needs a GitHub account, and everyone who can see the project can read it.')
+  expect(report.getByRole('button', { name: /GitHub/ }).getAttribute('title')).toBeNull()
+  // and a button that cannot be used yet has its reason beside it
+  stays('A report needs a subject and what happened.')
+  expect(report.getByRole('button', { name: 'Cancel' })).toBeTruthy()
 })
