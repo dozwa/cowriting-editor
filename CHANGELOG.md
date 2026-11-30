@@ -13,7 +13,13 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-### Added
+Nothing yet.
+
+## Releases
+
+### 0.2.1, alpha (2026-11-30)
+
+#### Added
 
 - **QuesKat has a logo.** The meerkat with glasses is the app's icon, stands above the welcome
   page and beside the version in the settings (About). The logo files, in every size and for
@@ -206,7 +212,7 @@ to a new heading with its version and date; the release workflow does that (see 
   address, and that such figures are pseudonymous. Switched off as built: the texts are drafts
   with parts to fill in, and nobody is asked to agree to a draft.
 
-### Fixed
+#### Fixed
 
 - For builders: `DEVELOPING.md` says that the user guide in the wiki describes the released state
   and is brought up to date when an alpha is made, before its draft is published.
@@ -276,7 +282,7 @@ to a new heading with its version and date; the release workflow does that (see 
   temporary file that is removed after the export. A file an earlier export left there is not
   used any more and can be deleted. (#35)
 
-### Changed
+#### Changed
 
 - **Four tabs as standard: Ask, Experts, Sources and Log.** Live review, Plan and Project are
   out of the row until you tick them in the settings (Text and look). Their shortcuts open them
@@ -366,7 +372,7 @@ to a new heading with its version and date; the release workflow does that (see 
   shown as tested; `mistral:7b` through Ollama did not and is shown as such. Every other model
   is still "untested". (#22, open; #37)
 
-### For those who build it
+#### For those who build it
 
 - **The README is a short overview**: what the editor does, for whom, how to get or build it,
   the two branches and a summary of this changelog. Every feature is described in the user guide
@@ -414,8 +420,6 @@ to a new heading with its version and date; the release workflow does that (see 
   marked text must also be listed in the disclosure. (#37)
 - The tests of the editor wait for the editor's last timer before the test window goes, so a
   run on a slow computer no longer fails with every test passed.
-
-## Releases
 
 ### 0.1.0, alpha (2026-11-24)
 

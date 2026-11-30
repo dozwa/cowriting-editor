@@ -3065,7 +3065,7 @@ dependencies = [
 
 [[package]]
 name = "queskat"
-version = "0.2.1-dev"
+version = "0.2.1-alpha"
 dependencies = [
  "keyring",
  "objc2-foundation",
@@ -3081,7 +3081,7 @@ dependencies = [
 
 [[package]]
 name = "queskat-app"
-version = "0.2.1-dev"
+version = "0.2.1-alpha"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3100,7 +3100,7 @@ dependencies = [
 
 [[package]]
 name = "queskat-backends"
-version = "0.2.1-dev"
+version = "0.2.1-alpha"
 dependencies = [
  "async-trait",
  "queskat-core",
@@ -3112,7 +3112,7 @@ dependencies = [
 
 [[package]]
 name = "queskat-core"
-version = "0.2.1-dev"
+version = "0.2.1-alpha"
 dependencies = [
  "async-trait",
  "getrandom 0.2.17",
@@ -3125,7 +3125,7 @@ dependencies = [
 
 [[package]]
 name = "queskat-suites"
-version = "0.2.1-dev"
+version = "0.2.1-alpha"
 dependencies = [
  "queskat-app",
  "queskat-core",
