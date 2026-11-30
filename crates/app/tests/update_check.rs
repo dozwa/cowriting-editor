@@ -91,7 +91,7 @@ fn only_files_of_the_projects_releases_on_github_are_ours() {
 
 #[test]
 fn a_release_asks_at_the_file_on_github_and_a_dev_version_does_not_ask() {
-    // the README and the privacy statement name this address; a change here changes them too
+    // the privacy statement and the guide in the wiki name this address; a change here changes them too
     assert_eq!(update_check::SERVER, "https://raw.githubusercontent.com/dozwa/queskat/updates/latest.json");
     assert_eq!(update_check::server(None, "0.1.1-alpha").as_deref(), Some(update_check::SERVER));
     assert_eq!(update_check::server(None, "0.1.1-dev"), None);

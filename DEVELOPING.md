@@ -136,3 +136,42 @@ the release build).
 Until the first merge of `dev`, `main` still has the old workflows: there CI builds the app on
 every push, and cannot be started by hand from the Actions page. `gh workflow run ci.yml --ref dev`
 is the way to the dev app until then. The first merge of `dev` into `main` makes `v0.2.1-alpha`: `dev` was set to `0.2.0-dev` for a larger step, and to `0.2.1-dev` to tell a second dev build from the first.
+
+## Running it while developing
+
+Building and testing are in the README ("Building it yourself"). Beyond that:
+
+- **In a browser**, against the real Rust code (for development and browser automation; localhost
+  only, one document, never shipped):
+
+  ```
+  cargo run -p queskat-suites --bin bridge -- --document /path/to/file.md \
+      --backend openai-compatible --base-url http://localhost:11434/v1 --model gemma3:4b
+  (cd ui && npm run dev)                  # then open http://localhost:1420
+  ```
+
+- **Without a model:** `QUESKAT_BACKEND=fake:/path/to/script.json QUESKAT_OPEN=/path/to/file.md`
+  (the script's form is in `crates/backends/src/fake.rs`).
+- **Settings in another folder** (for tests and trials): `QUESKAT_SETTINGS=/some/folder`.
+- **Whether a model keeps to the rules** (declines to ghostwrite, marks AI text, invents no
+  references) is tested per model by `suites/behaviour`; the results ship in `tested-models.json`
+  and the window shows every other model as "untested":
+
+  ```
+  QUESKAT_API_KEY=… cargo run -p queskat-suites --bin behaviour -- \
+      --backend openai-compatible --base-url http://localhost:11434/v1 --model qwen3.5:9b [--record]
+  ```
+
+## Layout of the code
+
+- `crates/core`: log, guard, stats, disclosure, the turn loop. No window, no network.
+- `crates/backends`: the Claude API, OpenAI-compatible APIs, Claude Code, a scripted stand-in, and the lookups
+  at Crossref and in Zotero.
+- `crates/app`: one open document, as the window uses it; the export through pandoc.
+- `src-tauri`: the window's commands, settings, key store. Its icons are made from `branding/`
+  (see `branding/LIESMICH.md`).
+- `ui`: editor and panels (TypeScript, React, CodeMirror). No file or network access.
+- `suites`: the behaviour rules and the runner that asks real models.
+- `fixtures/goldens`: the plugin's own output over `fixtures/`, which the core must reproduce
+  byte for byte. `scripts/make-goldens.py --plugin <plugin repo> [--check]` regenerates or checks them.
+- `branding`: the logo in every size, the app icons and favicons.

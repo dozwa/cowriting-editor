@@ -368,6 +368,9 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### For those who build it
 
+- **The README is a short overview**: what the editor does, for whom, how to get or build it,
+  the two branches and a summary of this changelog. Every feature is described in the user guide
+  in the wiki; running it while developing and the layout of the code are in `DEVELOPING.md`.
 - `docs/INTERFACE.md` says what each form looks like (buttons, dialog, message, sign of work,
   fields), and its list of departures names what is left of the rebuild.
 - `Popover` in `ui/src/parts.tsx` is the small panel at its place of `docs/INTERFACE.md`;
