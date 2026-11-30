@@ -1,6 +1,6 @@
 //! When the editor asks for support, counted over real starts on a real file.
 
-use cowriting_app::support::{answered, started, Asking};
+use queskat_app::support::{answered, started, Asking};
 
 fn starts(file: &std::path::Path, count: u32) -> Vec<bool> {
     (0..count).map(|_| started(file).is_due).collect()
@@ -8,7 +8,7 @@ fn starts(file: &std::path::Path, count: u32) -> Vec<bool> {
 
 #[test]
 fn the_editor_asks_every_tenth_start_waits_twenty_after_a_gift_and_asks_for_a_star_once() {
-    let folder = std::env::temp_dir().join(format!("cowriting-support-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("queskat-support-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     let file = folder.join("state.json");
     std::fs::create_dir_all(&folder).unwrap();

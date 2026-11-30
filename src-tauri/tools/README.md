@@ -9,7 +9,7 @@ as separate programs the editor starts:
 | [Typst](https://typst.app) | 0.15.1 | Apache-2.0 | https://github.com/typst/typst/tree/v0.15.1 |
 
 The licence texts are in `licenses/`. The binaries are the projects' own release files; their
-source code is at the links above. The CoWriting Editor is not derived from either program.
+source code is at the links above. QuesKat is not derived from either program.
 
 The editor also brings one reference style, built into the program itself: "Cite Them Right 12th
 edition (author-date/Harvard)" from the Citation Style Language project, unchanged, under CC BY-SA

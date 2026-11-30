@@ -3,11 +3,11 @@
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
-use cowriting_app::preferences::Preferences;
-use cowriting_app::sealed;
-use cowriting_app::usage::{self, Counted, Sender};
 use crypto_box::aead::OsRng;
 use crypto_box::SecretKey;
+use queskat_app::preferences::Preferences;
+use queskat_app::sealed;
+use queskat_app::usage::{self, Counted, Sender};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -17,7 +17,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Folder {
-        let path = std::env::temp_dir().join(format!("cowriting-usage-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("queskat-usage-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Folder(path)

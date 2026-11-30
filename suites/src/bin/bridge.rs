@@ -2,17 +2,17 @@
 //! run in an ordinary browser (`npm run dev` in `ui/`) against the real Rust code and be driven
 //! by browser automation. It serves one document, named on the command line, and is never shipped.
 //!
-//!   cargo run -p cowriting-suites --bin bridge -- --document /path/to/file.md \
+//!   cargo run -p queskat-suites --bin bridge -- --document /path/to/file.md \
 //!       --backend openai-compatible --base-url http://localhost:11434/v1 --model gemma3:4b
 //!
-//! The settings live in memory; an API key is read from COWRITING_API_KEY or set in the dialog
+//! The settings live in memory; an API key is read from QUESKAT_API_KEY or set in the dialog
 //! for this run only. The Tauri commands in `src-tauri/src/main.rs` are the real thing; this
 //! mirrors their names and shapes.
 
-use cowriting_app::preferences::Preferences;
-use cowriting_app::{list_models, make_backend, model_status, tested_models, BackendSettings, ExportOptions, Session};
-use cowriting_core::host::DiskHost;
-use cowriting_core::turn::{Ask, TurnEvent};
+use queskat_app::preferences::Preferences;
+use queskat_app::{list_models, make_backend, model_status, tested_models, BackendSettings, ExportOptions, Session};
+use queskat_core::host::DiskHost;
+use queskat_core::turn::{Ask, TurnEvent};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -28,15 +28,15 @@ struct Bridge {
     key: Mutex<Option<String>>,
     is_first_run: Mutex<bool>,
     /// What opening found about stored files, kept for the run: the page opens the document more than once while it is developed.
-    notices: Mutex<Vec<cowriting_core::stored::Notice>>,
+    notices: Mutex<Vec<queskat_core::stored::Notice>>,
     /// The newer version the page was told about in this run.
     told: Mutex<Option<String>>,
     terms_agreed: Mutex<bool>,
 }
 
-/// Where the bridge asks for a newer version: a server on this computer, named by `COWRITING_UPDATE_SERVER`, or nowhere.
+/// Where the bridge asks for a newer version: a server on this computer, named by `QUESKAT_UPDATE_SERVER`, or nowhere.
 fn update_server() -> Option<String> {
-    cowriting_app::update_check::server(std::env::var("COWRITING_UPDATE_SERVER").ok().as_deref(), env!("CARGO_PKG_VERSION"))
+    queskat_app::update_check::server(std::env::var("QUESKAT_UPDATE_SERVER").ok().as_deref(), env!("CARGO_PKG_VERSION"))
 }
 
 impl Bridge {
@@ -45,8 +45,8 @@ impl Bridge {
     }
 
     fn open(&self) -> Result<Value, String> {
-        // with COWRITING_SETTINGS the projects' settings and the kept layouts are in that folder, as in the app
-        let projects = std::env::var("COWRITING_SETTINGS").ok().filter(|folder| !folder.trim().is_empty()).map(|folder| format!("{folder}/projects"));
+        // with QUESKAT_SETTINGS the projects' settings and the kept layouts are in that folder, as in the app
+        let projects = std::env::var("QUESKAT_SETTINGS").ok().filter(|folder| !folder.trim().is_empty()).map(|folder| format!("{folder}/projects"));
         let (session, mut opened) = Session::open_in(Arc::new(DiskHost), &self.document.lock().unwrap().clone(), projects.as_deref())?;
         session.set_kept_states(self.preferences.lock().unwrap().states_to_keep());
         *self.session.lock().unwrap() = Some(Arc::new(session));
@@ -68,19 +68,19 @@ impl Bridge {
         view["preferences"] = json!(*self.preferences.lock().unwrap());
         view["version"] = json!(env!("CARGO_PKG_VERSION"));
         view["system"] = json!(format!("{} {}", std::env::consts::OS, std::env::consts::ARCH));
-        view["contact"] = json!(cowriting_app::feedback::MAIL);
-        view["repository"] = json!(cowriting_app::feedback::REPOSITORY);
+        view["contact"] = json!(queskat_app::feedback::MAIL);
+        view["repository"] = json!(queskat_app::feedback::REPOSITORY);
         view["showTour"] = json!(false);
         view["notices"] = json!([]);
         // the bridge keeps general settings only, and sends no usage figures
         view["general"] = json!(settings);
         view["isAiOwn"] = json!(false);
         view["usage"] = json!({ "isAvailable": false, "isAsked": false, "installation": null });
-        view["asking"] = json!(cowriting_app::support::Asking::default());
-        view["feedbackByMail"] = json!(cowriting_app::feedback::has_mail());
-        // the bridge asks for agreement to the terms only for a trial (COWRITING_TERMS_TRIAL=1), and keeps the answer for the run
-        let is_due = std::env::var("COWRITING_TERMS_TRIAL").is_ok_and(|trial| trial == "1") && !*self.terms_agreed.lock().unwrap();
-        view["terms"] = json!({ "isDue": is_due, "isChange": false, "version": cowriting_app::terms::VERSION });
+        view["asking"] = json!(queskat_app::support::Asking::default());
+        view["feedbackByMail"] = json!(queskat_app::feedback::has_mail());
+        // the bridge asks for agreement to the terms only for a trial (QUESKAT_TERMS_TRIAL=1), and keeps the answer for the run
+        let is_due = std::env::var("QUESKAT_TERMS_TRIAL").is_ok_and(|trial| trial == "1") && !*self.terms_agreed.lock().unwrap();
+        view["terms"] = json!({ "isDue": is_due, "isChange": false, "version": queskat_app::terms::VERSION });
         view["canCheckForUpdate"] = json!(update_server().is_some());
         view["settingsFolder"] = json!("(the bridge keeps its settings in memory)");
         view
@@ -91,19 +91,19 @@ impl Bridge {
         let text = |key: &str| args[key].as_str().unwrap_or_default().to_string();
         match name {
             "get_settings" => Ok(self.settings_view()),
-            "terms_text" => Ok(json!(cowriting_app::terms::text(&text("language")))),
-            "privacy_statement" => Ok(json!(cowriting_app::usage::statement(&text("language")))),
+            "terms_text" => Ok(json!(queskat_app::terms::text(&text("language")))),
+            "privacy_statement" => Ok(json!(queskat_app::usage::statement(&text("language")))),
             "terms_agreed" => {
                 *self.terms_agreed.lock().unwrap() = true;
                 Ok(Value::Null)
             }
-            // the check for a newer version, against a server on this computer (COWRITING_UPDATE_SERVER); the bridge installs nothing
+            // the check for a newer version, against a server on this computer (QUESKAT_UPDATE_SERVER); the bridge installs nothing
             "update_at_start" | "check_for_update" => {
                 let at_start = name == "update_at_start";
                 let Some(server) = update_server().filter(|_| !at_start || self.preferences.lock().unwrap().update_check) else {
                     return if at_start { Ok(Value::Null) } else { Err("This version does not check for updates.".into()) };
                 };
-                match runtime.block_on(cowriting_app::update_check::check(&server, env!("CARGO_PKG_VERSION"))) {
+                match runtime.block_on(queskat_app::update_check::check(&server, env!("CARGO_PKG_VERSION"))) {
                     Ok(Some(release)) => {
                         let is_news = self.told.lock().unwrap().replace(release.version.clone()).as_ref() != Some(&release.version);
                         Ok(json!({ "state": "newer", "version": release.version, "notes": release.notes, "date": release.date, "isNews": is_news, "canInstall": false }))
@@ -151,7 +151,7 @@ impl Bridge {
                 self.open()
             }
             // no dialogs here: the project is named after the document, a new file gets the first free name beside it
-            "pick_project" => Ok(json!(std::path::Path::new(&*self.document.lock().unwrap()).with_extension("cowriting.json").to_string_lossy())),
+            "pick_project" => Ok(json!(std::path::Path::new(&*self.document.lock().unwrap()).with_extension("queskat.json").to_string_lossy())),
             "pick_new_document" => {
                 let document = self.document.lock().unwrap().clone();
                 let free = (1..100).map(|n| std::path::Path::new(&document).with_file_name(format!("chapter-{n}.md"))).find(|file| !file.exists());
@@ -173,7 +173,7 @@ impl Bridge {
             "state_external" => {
                 serde_json::from_value(args["stated"].clone()).map_err(|e| e.to_string()).and_then(|stated| self.session()?.state_external(&stated)).map(|_| Value::Null)
             }
-            "read_chats" => cowriting_app::outside::conversations(&text("path")).map(|found| json!(found)),
+            "read_chats" => queskat_app::outside::conversations(&text("path")).map(|found| json!(found)),
             // no dialog here: an export beside the document, if there is one
             "pick_chat" => {
                 let document = self.document.lock().unwrap().clone();
@@ -199,9 +199,9 @@ impl Bridge {
                 let personas: Vec<String> = serde_json::from_value(args["personas"].clone()).unwrap_or_default();
                 self.session()?.link_file(&text("path"), &personas).map(|_| json!(self.session().unwrap().project_view()))
             }
-            "figures" => Ok(json!(cowriting_core::words::figures(&text("text")))),
+            "figures" => Ok(json!(queskat_core::words::figures(&text("text")))),
             "count_selection" => {
-                Ok(json!(cowriting_core::words::count_selection(&text("text"), args["from"].as_u64().unwrap_or(0) as usize, args["to"].as_u64().unwrap_or(0) as usize)))
+                Ok(json!(queskat_core::words::count_selection(&text("text"), args["from"].as_u64().unwrap_or(0) as usize, args["to"].as_u64().unwrap_or(0) as usize)))
             }
             "picture" => self.session()?.picture(&text("path")).map(|picture| json!(picture)),
             "copy_picture" => {
@@ -252,8 +252,8 @@ impl Bridge {
             "move_document" => {
                 let session = self.session()?;
                 match args["pictures"].as_str() {
-                    Some("copy") => session.move_with_pictures(&text("target"), &text("text"), cowriting_app::picture::Along::Copy).map(|_| ())?,
-                    Some("leave") => session.move_with_pictures(&text("target"), &text("text"), cowriting_app::picture::Along::Leave).map(|_| ())?,
+                    Some("copy") => session.move_with_pictures(&text("target"), &text("text"), queskat_app::picture::Along::Copy).map(|_| ())?,
+                    Some("leave") => session.move_with_pictures(&text("target"), &text("text"), queskat_app::picture::Along::Leave).map(|_| ())?,
                     _ => session.move_document(&text("target"), &text("text"))?,
                 }
                 *self.document.lock().unwrap() = text("target");
@@ -280,9 +280,9 @@ impl Bridge {
             "export_setup" => {
                 let session = self.session()?;
                 Ok(json!([
-                    runtime.block_on(cowriting_app::export_tools()),
-                    session.export_target(cowriting_app::FileFormat::Pdf),
-                    session.export_target(cowriting_app::FileFormat::Docx),
+                    runtime.block_on(queskat_app::export_tools()),
+                    session.export_target(queskat_app::FileFormat::Pdf),
+                    session.export_target(queskat_app::FileFormat::Docx),
                     session.export_choice(),
                     session.whole_export()
                 ]))
@@ -416,7 +416,7 @@ fn main() {
         preferences: Mutex::default(),
         told: Mutex::default(),
         terms_agreed: Mutex::default(),
-        key: Mutex::new(std::env::var("COWRITING_API_KEY").ok().filter(|k| !k.trim().is_empty())),
+        key: Mutex::new(std::env::var("QUESKAT_API_KEY").ok().filter(|k| !k.trim().is_empty())),
         is_first_run: Mutex::new(args.iter().any(|a| a == "--first-run")),
         notices: Mutex::default(),
     });

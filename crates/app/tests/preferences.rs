@@ -1,8 +1,8 @@
 //! The settings file on a real folder: what the author set survives, whatever else is saved.
 
-use cowriting_app::preferences::{in_export_folder, is_tour_due, last_document, remember_document, tour_seen, Preferences, SettingsFile};
-use cowriting_app::BackendSettings;
-use cowriting_core::watch::Pace;
+use queskat_app::preferences::{in_export_folder, is_tour_due, last_document, remember_document, tour_seen, Preferences, SettingsFile};
+use queskat_app::BackendSettings;
+use queskat_core::watch::Pace;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -10,7 +10,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Folder {
-        let path = std::env::temp_dir().join(format!("cowriting-preferences-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("queskat-preferences-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         Folder(path)
     }
@@ -88,7 +88,7 @@ fn a_file_from_an_older_version_or_one_edited_by_hand_still_reads() {
     assert_eq!(on_disk(&file)["somethingNewer"], true);
 
     // languages: an unknown one is the standard, and only a named one is passed on to the prompts
-    use cowriting_core::disclosure::Lang;
+    use queskat_core::disclosure::Lang;
     let said = Preferences { interface_language: "tlh".into(), writing_language: "en".into(), ai_language: "de".into(), ..Default::default() }.within_limits();
     assert_eq!(said.interface_language, "system");
     assert_eq!((said.languages().manuscript, said.languages().answers), (Some(Lang::En), Some(Lang::De)));

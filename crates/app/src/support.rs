@@ -38,14 +38,14 @@ pub struct Asking {
 }
 
 fn read(file: &Path) -> (Value, Support) {
-    let json = crate::preferences::read_json(file, &cowriting_core::stored::STATE);
+    let json = crate::preferences::read_json(file, &queskat_core::stored::STATE);
     let support = serde_json::from_value(json["support"].clone()).unwrap_or_default();
     (json, support)
 }
 
 fn write(file: &Path, mut json: Value, support: Support) {
     json["support"] = json!(support);
-    let _ = crate::preferences::write_json(file, &cowriting_core::stored::STATE, &json);
+    let _ = crate::preferences::write_json(file, &queskat_core::stored::STATE, &json);
 }
 
 /// Counts one start of the editor, and says whether it asks this time.

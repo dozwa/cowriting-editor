@@ -1,11 +1,11 @@
 //! A report is handed to the browser or the mail program as an address; this is what is in it.
 
-use cowriting_app::feedback::{address, has_mail, LONGEST_TEXT, LONGEST_TITLE};
+use queskat_app::feedback::{address, has_mail, LONGEST_TEXT, LONGEST_TITLE};
 
 #[test]
 fn a_report_arrives_as_written_and_only_where_the_editor_says() {
     let url = address("issue", " Export fails & stops ", "Schöne Grüße\n1 + 1 = 2?  #1").unwrap();
-    assert!(url.starts_with("https://github.com/dozwa/cowriting-editor/issues/new?title="), "{url}");
+    assert!(url.starts_with("https://github.com/dozwa/queskat/issues/new?title="), "{url}");
     assert_eq!(url.split_once("?title=").unwrap().1, "Export%20fails%20%26%20stops&body=Sch%C3%B6ne%20Gr%C3%BC%C3%9Fe%0A1%20%2B%201%20%3D%202%3F%20%20%231");
     // nothing the author wrote can add a field or change where it goes
     assert_eq!(url.matches('&').count(), 1);
@@ -28,8 +28,8 @@ fn a_report_arrives_as_written_and_only_where_the_editor_says() {
 
 #[test]
 fn a_page_of_the_user_guide_is_opened_by_its_name_and_nothing_else_gets_an_address() {
-    use cowriting_app::feedback::{guide_page, GUIDE_PAGES, REPOSITORY};
-    assert_eq!(guide_page("guide:Settings").as_deref(), Some("https://github.com/dozwa/cowriting-editor/wiki/Settings"));
+    use queskat_app::feedback::{guide_page, GUIDE_PAGES, REPOSITORY};
+    assert_eq!(guide_page("guide:Settings").as_deref(), Some("https://github.com/dozwa/queskat/wiki/Settings"));
     for page in GUIDE_PAGES {
         assert_eq!(guide_page(&format!("guide:{page}")), Some(format!("{REPOSITORY}/wiki/{page}")));
         // a name is a name: nothing that could lead elsewhere

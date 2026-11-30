@@ -1,6 +1,6 @@
 //! Chats from other AI tools, read from made-up samples of each form (`fixtures/chats/`).
 
-use cowriting_core::chats::{from_text, read, Chat};
+use queskat_core::chats::{from_text, read, Chat};
 
 #[test]
 fn a_chatgpt_export_gives_the_branch_that_was_continued_and_counts_what_it_leaves_out() {

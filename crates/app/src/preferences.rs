@@ -5,11 +5,11 @@
 //! nor anything else a later version may have written there.
 
 use crate::BackendSettings;
-use cowriting_core::disclosure::Lang;
-use cowriting_core::host::DiskHost;
-use cowriting_core::stored;
-use cowriting_core::turn::Languages;
-use cowriting_core::watch::Pace;
+use queskat_core::disclosure::Lang;
+use queskat_core::host::DiskHost;
+use queskat_core::stored;
+use queskat_core::turn::Languages;
+use queskat_core::watch::Pace;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -192,7 +192,7 @@ pub(crate) fn read_json(file: &Path, kind: &stored::Kind) -> Value {
 }
 
 /// Writes one of the editor's own files. One that a newer editor wrote is left as it is, and one
-/// that cannot be read is set aside first (see `cowriting_core::stored`).
+/// that cannot be read is set aside first (see `queskat_core::stored`).
 pub(crate) fn write_json(file: &Path, kind: &stored::Kind, value: &Value) -> Result<(), String> {
     stored::write(&DiskHost, &file.to_string_lossy(), kind, value).map_err(|e| format!("The settings could not be saved: {e}"))
 }

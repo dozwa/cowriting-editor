@@ -112,7 +112,7 @@ export const settings: typeof pattern = {
   exportFolder: 'Ordner für Exporte nach PDF und Word',
   exportFolderUnset: 'Nicht festgelegt: Ein Export landet neben seinem Dokument.',
   foldersNote: 'Beide legen nur fest, wo die Dialoge beginnen; jeder andere Ort lässt sich weiterhin jedes Mal wählen.',
-  foldersNoteMore: 'Das KI-Protokoll eines Dokuments und seine Offenlegung bleiben immer neben dem Dokument, in dessen Ordner „.cowriting“.',
+  foldersNoteMore: 'Das KI-Protokoll eines Dokuments und seine Offenlegung bleiben immer neben dem Dokument, in dessen Ordner „.queskat“.',
   saving: 'Speichern',
   autosave: (seconds: number) =>
     seconds === 0 ? 'Nur wenn ich speichere' : seconds === 1 ? 'Nach 1 Sekunde ohne Tippen' : seconds === 60 ? 'Nach einer Minute ohne Tippen' : seconds === 300 ? 'Nach 5 Minuten ohne Tippen' : `Nach ${seconds} Sekunden ohne Tippen`,
@@ -122,7 +122,7 @@ export const settings: typeof pattern = {
   keptStates: 'Wie viele Stände aufbewahrt werden',
   keptStatesUnit: 'Stände',
   keptStatesHint: 'Ein Stand ist der Text, wie Sie ihn gespeichert haben, höchstens alle fünf Minuten einer; über diese Zahl hinaus entfallen die ältesten.',
-  keepStatesNote: 'Die Stände liegen neben dem Dokument, in dessen Ordner „.cowriting“, und sind über „Stände…“ oben im Fenster zu erreichen.',
+  keepStatesNote: 'Die Stände liegen neben dem Dokument, in dessen Ordner „.queskat“, und sind über „Stände…“ oben im Fenster zu erreichen.',
   keepStatesNoteMore: 'Wer zu einem Stand zurückgeht, setzt auch die Aufzeichnung der KI-Nutzung auf diesen Zeitpunkt zurück: Was danach gefragt wurde, zählt nicht mehr, bleibt aber im Protokoll, und die Offenlegung nennt das Zurücksetzen. Ausschalten behält die vorhandenen Stände und legt keine neuen an. Ein Ordner unter Versionsverwaltung oder in einem Cloud-Dienst hat eigene Stände.',
 
   // language
@@ -225,7 +225,7 @@ export const settings: typeof pattern = {
   whereKey: 'Ein API-Schlüssel',
   whereKeyIs: 'Im Schlüsselbund des Systems, nie in einer Datei.',
   whereLog: 'KI-Protokoll, Notizen und Offenlegung eines Dokuments',
-  whereLogIs: 'Im Ordner „.cowriting“ neben dem Dokument. Sie ziehen mit um, wenn „Verschieben…“ benutzt wird.',
+  whereLogIs: 'Im Ordner „.queskat“ neben dem Dokument. Sie ziehen mit um, wenn „Verschieben…“ benutzt wird.',
   whereDiagnostics: 'Das technische Protokoll des Editors',
   whereDiagnosticsIs: 'In der Datei „diagnostics.log“ im Ordner der Einstellungen. Es bleibt auf diesem Computer, solange Sie es nicht selbst einem Fehlerbericht hinzufügen.',
   diagnosticsHeading: 'Technisches Protokoll',

@@ -111,7 +111,7 @@ export const settings = {
   exportFolder: 'Folder for exports to PDF and Word',
   exportFolderUnset: 'Not set: an export goes beside its document.',
   foldersNote: 'Both are only where the dialogs start; you can still choose any place each time.',
-  foldersNoteMore: 'A document’s AI log and its disclosure always stay beside the document, in its “.cowriting” folder.',
+  foldersNoteMore: 'A document’s AI log and its disclosure always stay beside the document, in its “.queskat” folder.',
   saving: 'Saving',
   autosave: (seconds: number) => (seconds === 0 ? 'Only when I save' : seconds === 60 ? 'After a minute without typing' : seconds === 300 ? 'After 5 minutes without typing' : `After ${seconds} seconds without typing`),
   autosaveHint: 'Saving by itself writes your text to its file, exactly as “Save” does. Nothing is sent anywhere.',
@@ -120,7 +120,7 @@ export const settings = {
   keptStates: 'How many states are kept',
   keptStatesUnit: 'states',
   keptStatesHint: 'A state is the text as you saved it, kept at most every five minutes; beyond this number the oldest go.',
-  keepStatesNote: 'The states are kept beside the document, in its “.cowriting” folder, and are reached by “States…” at the top of the window.',
+  keepStatesNote: 'The states are kept beside the document, in its “.queskat” folder, and are reached by “States…” at the top of the window.',
   keepStatesNoteMore: 'Going back to a state also sets the record of AI use back to that moment: what was asked afterwards no longer counts, but stays in the log, and the disclosure says that a state was restored. Switching this off keeps the states there are and adds none. A folder under version control or in a cloud service has states of its own.',
 
   // language
@@ -223,7 +223,7 @@ export const settings = {
   whereKey: 'An API key',
   whereKeyIs: 'In this computer’s key store, never in a file.',
   whereLog: 'A document’s AI log, notes and disclosure',
-  whereLogIs: 'In the folder “.cowriting” beside the document. They move with it when you use “Move…”.',
+  whereLogIs: 'In the folder “.queskat” beside the document. They move with it when you use “Move…”.',
   whereDiagnostics: 'The editor’s technical log',
   whereDiagnosticsIs: 'In the file “diagnostics.log” in the settings folder. It stays on this computer unless you add it to a bug report yourself.',
   diagnosticsHeading: 'Technical log',

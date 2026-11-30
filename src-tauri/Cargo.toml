@@ -1,5 +1,5 @@
 [package]
-name = "cowriting-editor"
+name = "queskat"
 description = "A markdown editor with assist-only AI co-writing: every AI input logged, a disclosure at the end"
 version.workspace = true
 edition.workspace = true
@@ -9,8 +9,8 @@ license.workspace = true
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-cowriting-app = { path = "../crates/app" }
-cowriting-core = { path = "../crates/core" }
+queskat-app = { path = "../crates/app" }
+queskat-core = { path = "../crates/core" }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde.workspace = true

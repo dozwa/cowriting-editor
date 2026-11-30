@@ -5,7 +5,7 @@
 
 use crate::export::{Layout, Paper, PdfChoice};
 use crate::Session;
-use cowriting_core::stored;
+use queskat_core::stored;
 use serde::{Deserialize, Serialize};
 
 /// The most a layout's file is read of: it is a few hundred characters.

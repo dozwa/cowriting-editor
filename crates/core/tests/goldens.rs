@@ -1,12 +1,12 @@
 //! The Rust core against the plugin's own output (`fixtures/goldens`, written by
 //! `scripts/make-goldens.py`): same log, same documents, same answers.
 
-use cowriting_core::disclosure::{disclosure, prompts_appendix, DocFormat, Lang, Profile};
-use cowriting_core::guard::{author_file_of, changed_files, is_log_path, lies_in, Layout};
-use cowriting_core::log::{category_for, month_file, parse_log, readable, rewritten_log_files, stray_log_files, LogSnapshot};
-use cowriting_core::personas::Party;
-use cowriting_core::stats::compute_stats;
-use cowriting_core::words::{changed_paragraphs, count_words, paragraphs, Format};
+use queskat_core::disclosure::{disclosure, prompts_appendix, DocFormat, Lang, Profile};
+use queskat_core::guard::{author_file_of, changed_files, is_log_path, lies_in, Layout};
+use queskat_core::log::{category_for, month_file, parse_log, readable, rewritten_log_files, stray_log_files, LogSnapshot};
+use queskat_core::personas::Party;
+use queskat_core::stats::compute_stats;
+use queskat_core::words::{changed_paragraphs, count_words, paragraphs, Format};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -139,7 +139,7 @@ fn the_guard_decides_about_a_paper_folder_as_the_plugin_does() {
 
 #[test]
 fn briefs_are_read_and_rewritten_as_the_plugin_does() {
-    use cowriting_core::briefs::{append_brief, brief_for, parse_briefs, set_brief};
+    use queskat_core::briefs::{append_brief, brief_for, parse_briefs, set_brief};
     let (cases, goldens) = (cases(), core_goldens());
     let (cases, goldens, party) = (&cases["briefs"], &goldens["briefs"], Party::default());
     let text = cases["text"].as_str().unwrap();

@@ -1,6 +1,6 @@
 //! Counting characters: what a call for papers means by "20,000 characters including spaces".
 
-use cowriting_core::words::{count_chars, count_words, Chars, Format};
+use queskat_core::words::{count_chars, count_words, Chars, Format};
 
 fn chars(text: &str) -> (usize, usize) {
     let Chars { with_spaces, without_spaces } = count_chars(text, Format::Markdown);
@@ -55,7 +55,7 @@ fn of_a_link_its_text_counts_and_of_a_picture_its_description_and_neither_addres
     // named by a reference instead of an address: the same rule, and the line that gives the address is no text
     assert_eq!(chars("See [the report][r] and ![A plot][p] here.\n\n[r]: https://example.org/a\n[p]: figures/plot.png \"Title\"\n"), chars("See the report and A plot here."));
     // the words follow the characters: a path and an address are no words in the window's count
-    use cowriting_core::words::count_text_words;
+    use queskat_core::words::count_text_words;
     let text = "See [the report](https://example.org/a b) and ![A plot](images/1745680968607.jpeg) here.";
     assert_eq!(count_text_words(text, Format::Markdown), 7);
     assert_eq!(count_text_words("A well-known claim [@smith2020].", Format::Markdown), 3);
@@ -82,7 +82,7 @@ fn latex_is_counted_without_its_commands() {
 
 // ------------------------------------------------------------ the count of a selection
 
-use cowriting_core::words::{count_selection, Counted};
+use queskat_core::words::{count_selection, Counted};
 
 /// The count of the part of `marked` between `[[` and `]]`, which are not part of the text.
 fn selected(marked: &str) -> (usize, usize, usize) {
@@ -99,7 +99,7 @@ fn a_selection_of_plain_text_counts_its_words_and_characters() {
     // the whole text selected is the count of the document
     let text = "---\ntitle: Try\n---\n\n# Heading\n\nA first **bold** line with a [link](https://example.org/long/address).\n\n<!-- aside -->\n\nA third line.\n";
     let all = count_selection(text, 0, text.encode_utf16().count());
-    assert_eq!((all.words, all.chars), (cowriting_core::words::count_text_words(text, Format::Markdown), count_chars(text, Format::Markdown)));
+    assert_eq!((all.words, all.chars), (queskat_core::words::count_text_words(text, Format::Markdown), count_chars(text, Format::Markdown)));
     // nothing selected, or the ends the other way round
     assert_eq!(selected("The [[]]sample."), (0, 0, 0));
     assert_eq!(count_selection("The sample was small.", 10, 4), count_selection("The sample was small.", 4, 10));
@@ -140,7 +140,7 @@ fn a_selection_that_cuts_through_a_link_counts_the_part_of_its_text_it_holds() {
 
 #[test]
 fn the_words_of_a_selection_are_counted_as_the_documents_are_so_the_parts_add_up_to_the_whole() {
-    use cowriting_core::words::count_text_words;
+    use queskat_core::words::count_text_words;
     let text = "See [the long report](https://example.org/a/b) here.";
     let whole = count_text_words(text, Format::Markdown);
     let units = text.encode_utf16().count();
@@ -152,7 +152,7 @@ fn the_words_of_a_selection_are_counted_as_the_documents_are_so_the_parts_add_up
 
 #[test]
 fn the_detail_of_a_count_names_the_sections_and_what_else_the_text_holds() {
-    use cowriting_core::words::{figures, SectionCount};
+    use queskat_core::words::{figures, SectionCount};
     let text = "---\ntitle: Breaks\n---\nA line before any heading.\n\n# Walking breaks\n\nWe asked 48 people [@smith2020; @lee2021], as @lee2021 did.[^1]\n\n![The office](images/office.png)\n\n## Methods ##\n\nFour weeks.^[Not five.]\n\n| Office | People |\n|:--|--:|\n| A | 24 |\n\n<!-- ## A heading in a comment\n![nothing](x.png) -->\n\n```\n# not a heading\n| a | b |\n|---|---|\n```\n\n## Results\n\n[^1]: In two offices.\n";
     let found = figures(text);
     assert_eq!(found.sections.iter().map(|section| (section.title.as_str(), section.level)).collect::<Vec<_>>(), [("", 0), ("Walking breaks", 1), ("Methods", 2), ("Results", 2)]);

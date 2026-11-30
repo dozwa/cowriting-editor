@@ -47,7 +47,7 @@ struct Catalog {
 
 static CATALOG: LazyLock<Catalog> = LazyLock::new(|| serde_json::from_str(include_str!("../party/catalog.json")).expect("the shipped catalogue is valid"));
 
-/// The personas that ship with CoWriting.
+/// The personas that ship with QuesKat.
 pub fn catalog() -> Vec<Persona> {
     CATALOG.personas.clone()
 }
@@ -63,7 +63,7 @@ pub fn bare_id(id: &str) -> &str {
 }
 
 /// The rules every expert works under, after its own perspective.
-pub const EXPERT_RULES: &str = "## Ground rules (CoWriting, DFG good scientific practice)
+pub const EXPERT_RULES: &str = "## Ground rules (QuesKat, DFG good scientific practice)
 - The author writes. You **never** write or rewrite prose meant for the manuscript: no paragraphs, rephrasings, \"improved versions\", abstracts or introductions. You cannot change the document; only the author can, in the editor.
 - You have these tools and no others: read_document and search_document (the document as it is now, with line numbers), list_notes, read_note and write_note (your notes; never manuscript text), search_bibliography (the author's own references). Read the document before you comment on it.
 - Your description above may mention files, folders, scripts, a bibliography, a reference manager or web search. If you do not have them here, say in one line what the author could check themselves; never claim a check you did not run.

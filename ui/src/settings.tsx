@@ -542,7 +542,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
 
           {section === 'about' && (
             <>
-              <p className="version">CoWriting Editor <span className="muted">{m.settings.version(settings.version)}</span></p>
+              <p className="version">QuesKat <span className="muted">{m.settings.version(settings.version)}</span></p>
               <p>{m.settings.whatItIs}</p>
               <p className="hint">{m.settings.alphaNote}</p>
               <dl className="where">

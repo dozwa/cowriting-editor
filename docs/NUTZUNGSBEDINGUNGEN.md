@@ -1,4 +1,4 @@
-# Nutzungsbedingungen des CoWriting Editors
+# Nutzungsbedingungen von QuesKat
 
 Fassung vom 28.11.2026. Entwurf, noch nicht in Kraft: Die Stellen in doppelten eckigen Klammern
 sind noch auszufüllen, und solange eine offen ist, bittet der Editor niemanden um Zustimmung.
@@ -10,7 +10,7 @@ Kontakt: [[Kontaktadresse]]
 
 ## Was Sie bekommen
 
-Der CoWriting Editor ist kostenlos. Sein Quelltext ist offen unter der MIT-Lizenz, die dem Editor
+QuesKat ist kostenlos. Sein Quelltext ist offen unter der MIT-Lizenz, die dem Editor
 beiliegt und neben diesen Bedingungen gilt. Sie bekommen den Editor so, wie er ist. Er ist eine
 frühe Version: Manches fehlt, manches kann brechen, und was er tut, kann sich von einer Version
 zur nächsten ändern. Es gibt keinen Anspruch auf Updates, auf Unterstützung, auf eine bestimmte
@@ -20,7 +20,7 @@ Funktion oder darauf, dass der Editor oder sein Server erreichbar ist.
 
 - **Sichern Sie Ihre Arbeit.** Der Editor arbeitet mit Dateien auf Ihrem eigenen Computer. Er ist
   keine Datensicherung, und seine Snapshots und sein Protokoll sind es auch nicht. Halten Sie
-  Ihre Dokumente und die `.cowriting`-Ordner daneben in einer eigenen Sicherung.
+  Ihre Dokumente und die `.queskat`-Ordner daneben in einer eigenen Sicherung.
 - **Die KI wählen Sie.** Sie richten den Anbieter oder das Modell ein, das der Editor fragt. Was
   Sie fragen und Ihr Dokument gehen an diesen Anbieter, nach Ihrer Vereinbarung mit ihm; seine
   Bedingungen, seine Preise und sein Umgang mit Ihren Daten sind eine Sache zwischen Ihnen und

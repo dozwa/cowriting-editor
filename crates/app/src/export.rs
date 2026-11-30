@@ -1,7 +1,7 @@
 //! The document as a PDF or a Word file, made by pandoc on the author's computer, with the
 //! references behind its citekeys. No AI is involved, and nothing here writes the document.
 
-use cowriting_core::sources::{cited_keys, load, load_bibliography};
+use queskat_core::sources::{cited_keys, load, load_bibliography};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -38,7 +38,7 @@ pub fn set_tools_dir(dir: PathBuf) {
 
 /// The folders with the editor's own programs, first choice before anything installed on the computer.
 fn own_dirs() -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = std::env::var_os("COWRITING_TOOLS").map(PathBuf::from).into_iter().chain(TOOLS_DIR.get().cloned()).collect();
+    let mut dirs: Vec<PathBuf> = std::env::var_os("QUESKAT_TOOLS").map(PathBuf::from).into_iter().chain(TOOLS_DIR.get().cloned()).collect();
     if cfg!(debug_assertions) {
         // a development build: what scripts/fetch-tools.py put into the repository's folder
         dirs.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/tools"));
@@ -285,7 +285,7 @@ impl Layout {
                 };
                 let (head, foot) = if is_top { ((odd, even), ("", "")) } else { (("", ""), (odd, even)) };
                 let mut style = format!(
-                    "\\makeatletter\n\\def\\ps@cowriting{{\\def\\@oddhead{{{}}}\\def\\@evenhead{{{}}}\\def\\@oddfoot{{{}}}\\def\\@evenfoot{{{}}}}}\n\\let\\ps@plain\\ps@cowriting\n\\makeatother\n\\pagestyle{{cowriting}}",
+                    "\\makeatletter\n\\def\\ps@queskat{{\\def\\@oddhead{{{}}}\\def\\@evenhead{{{}}}\\def\\@oddfoot{{{}}}\\def\\@evenfoot{{{}}}}}\n\\let\\ps@plain\\ps@queskat\n\\makeatother\n\\pagestyle{{queskat}}",
                     head.0, head.1, foot.0, foot.1
                 );
                 if layout.no_number_on_first_page {
@@ -420,7 +420,7 @@ fn csl_ids(csl: &str) -> BTreeSet<String> {
 }
 
 /// Which references the export uses: what Zotero gave for the cited keys (already written to `zotero_file`), then the document's own files.
-pub fn references(bibliography: &cowriting_core::sources::Bibliography, document_text: &str, zotero: Option<(&str, &str)>) -> References {
+pub fn references(bibliography: &queskat_core::sources::Bibliography, document_text: &str, zotero: Option<(&str, &str)>) -> References {
     let cited = cited_keys(document_text);
     let from_zotero = zotero.map(|(_, csl)| csl_ids(csl)).unwrap_or_default();
     // pandoc reads BibTeX, CSL JSON and RIS; a PubMed export has no citekeys to cite by anyway
@@ -514,6 +514,6 @@ pub fn run_pandoc(document_text: &str, folder: &str, args: &[String]) -> Result<
 }
 
 /// The document's bibliography, for `references`.
-pub fn bibliography_of(workspace: &cowriting_core::turn::Workspace, document_text: &str) -> cowriting_core::sources::Bibliography {
+pub fn bibliography_of(workspace: &queskat_core::turn::Workspace, document_text: &str) -> queskat_core::sources::Bibliography {
     load_bibliography(workspace.host.as_ref(), &workspace.sidecar, document_text)
 }

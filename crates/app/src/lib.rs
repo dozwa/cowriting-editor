@@ -20,34 +20,34 @@ pub mod update_check;
 pub mod usage;
 pub mod word;
 
-use cowriting_backends::anthropic::AnthropicBackend;
-use cowriting_backends::fake::FakeBackend;
-use cowriting_backends::openai::{OpenAiBackend, OPENAI_BASE_URL};
-use cowriting_core::backend::Backend;
-use cowriting_core::briefs::{parse_briefs, set_brief};
-use cowriting_core::disclosure::{disclosure_with_document, outside_appendix, prompts_appendix, turns, DocFormat, Kept, Lang, Profile};
-use cowriting_core::host::Host;
-use cowriting_core::log::{flatten, readable};
-use cowriting_core::paste_tracking::{check, is_logged, sources, still_in_text, Found, Source};
-use cowriting_core::personas::{id_from_name, is_custom_id, persona_file, shared_palette, Persona};
-use cowriting_core::project::{LinkedFile, Project, LONGEST_FILE};
-use cowriting_core::review::{check_points, live_review, read_check, read_plan, CheckSummary, LiveHint, LiveOutcome, LiveSettings, LiveState};
-use cowriting_core::scope::{scope_progress, ScopeProgress};
-use cowriting_core::sources::{
+pub use export::{DocumentExport, ExportTools, FileFormat, Paper, PdfChoice};
+use queskat_backends::anthropic::AnthropicBackend;
+use queskat_backends::fake::FakeBackend;
+use queskat_backends::openai::{OpenAiBackend, OPENAI_BASE_URL};
+use queskat_core::backend::Backend;
+use queskat_core::briefs::{parse_briefs, set_brief};
+use queskat_core::disclosure::{disclosure_with_document, outside_appendix, prompts_appendix, turns, DocFormat, Kept, Lang, Profile};
+use queskat_core::host::Host;
+use queskat_core::log::{flatten, readable};
+use queskat_core::paste_tracking::{check, is_logged, sources, still_in_text, Found, Source};
+use queskat_core::personas::{id_from_name, is_custom_id, persona_file, shared_palette, Persona};
+use queskat_core::project::{LinkedFile, Project, LONGEST_FILE};
+use queskat_core::review::{check_points, live_review, read_check, read_plan, CheckSummary, LiveHint, LiveOutcome, LiveSettings, LiveState};
+use queskat_core::scope::{scope_progress, ScopeProgress};
+use queskat_core::sources::{
     added_files, added_style, check_references, cited_keys, format_name, load_bibliography, load_style, save_added_files, save_added_style, search, style_title, BibFile,
     CheckedRef, Hit, References, Status, Style,
 };
-use cowriting_core::stats::compute_stats;
-use cowriting_core::stored;
-use cowriting_core::thread::thread_of;
-use cowriting_core::turn::{annotate, run_turn, Ask, TurnEvent, TurnOutcome, Workspace};
-use cowriting_core::types::ExternalEntry;
-use cowriting_core::types::{AiTextEntry, AnnotationEntry};
-use cowriting_core::types::{LogEntry, Stats, ThreadMessage};
-use cowriting_core::watch::Pace;
-use cowriting_core::words::{changed_paragraphs, paragraphs};
-use cowriting_core::words::{count_chars, count_text_words, Chars, Format};
-pub use export::{DocumentExport, ExportTools, FileFormat, Paper, PdfChoice};
+use queskat_core::stats::compute_stats;
+use queskat_core::stored;
+use queskat_core::thread::thread_of;
+use queskat_core::turn::{annotate, run_turn, Ask, TurnEvent, TurnOutcome, Workspace};
+use queskat_core::types::ExternalEntry;
+use queskat_core::types::{AiTextEntry, AnnotationEntry};
+use queskat_core::types::{LogEntry, Stats, ThreadMessage};
+use queskat_core::watch::Pace;
+use queskat_core::words::{changed_paragraphs, paragraphs};
+use queskat_core::words::{count_chars, count_text_words, Chars, Format};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -68,7 +68,7 @@ pub struct Opened {
     /// AI logs in this folder whose document is gone, offered when this document has none: it may be that document, renamed.
     pub orphans: Vec<Orphan>,
     /// Stored files that could not be read and were set aside, or that a newer editor wrote.
-    pub notices: Vec<cowriting_core::stored::Notice>,
+    pub notices: Vec<queskat_core::stored::Notice>,
 }
 
 /// An AI log without its document.
@@ -287,9 +287,9 @@ pub fn make_backend(settings: &BackendSettings, api_key: Option<&str>) -> Result
             Ok(Box::new(OpenAiBackend::new(base_url, key).with_max_tokens(settings.max_tokens)))
         }
         // the author's own Claude Code, with its own sign-in: no key of ours
-        "claude-code" => cowriting_backends::claude_code::find_claude()
-            .map(|program| Box::new(cowriting_backends::claude_code::ClaudeCodeBackend::new(program)) as Box<dyn Backend>)
-            .ok_or_else(|| cowriting_backends::claude_code::NOT_INSTALLED.to_string()),
+        "claude-code" => queskat_backends::claude_code::find_claude()
+            .map(|program| Box::new(queskat_backends::claude_code::ClaudeCodeBackend::new(program)) as Box<dyn Backend>)
+            .ok_or_else(|| queskat_backends::claude_code::NOT_INSTALLED.to_string()),
         other => Err(format!("This version cannot use the backend “{other}” yet.")),
     }
 }
@@ -299,8 +299,8 @@ pub async fn list_models(settings: &BackendSettings, api_key: Option<&str>) -> R
     let key = api_key.map(str::trim).filter(|k| !k.is_empty());
     if settings.backend == "claude-code" {
         // found, not asked: whether it is signed in shows with the first question
-        cowriting_backends::claude_code::find_claude().ok_or(cowriting_backends::claude_code::NOT_INSTALLED)?;
-        return Ok(cowriting_backends::claude_code::MODELS.iter().map(|(id, name)| (id.to_string(), name.to_string())).collect());
+        queskat_backends::claude_code::find_claude().ok_or(queskat_backends::claude_code::NOT_INSTALLED)?;
+        return Ok(queskat_backends::claude_code::MODELS.iter().map(|(id, name)| (id.to_string(), name.to_string())).collect());
     }
     let models = match settings.backend.as_str() {
         "anthropic" => AnthropicBackend::new(key.ok_or(NO_KEY)?, Some(&settings.base_url)).models().await,
@@ -401,7 +401,7 @@ pub struct Session {
     is_reviewing: AtomicBool,
     /// The editor's folder for project settings; None keeps them beside the document.
     projects: Option<String>,
-    /// The project of several files this document is one of, by its file (`*.cowriting.json`).
+    /// The project of several files this document is one of, by its file (`*.queskat.json`).
     project: Option<String>,
     /// How many saved states the author wants kept to go back to; 0 for none (`states`).
     kept_states: std::sync::atomic::AtomicU32,
@@ -483,7 +483,7 @@ pub struct ScopeView {
     /// None while the plan says nothing yet.
     pub progress: Option<ScopeProgress>,
     /// The plan as the window's fields show it.
-    pub plan: cowriting_core::scope::ScopePlan,
+    pub plan: queskat_core::scope::ScopePlan,
     /// The fields hold all the plan says; if not, it is edited as text, so that nothing is lost.
     pub holds_all: bool,
 }
@@ -500,7 +500,7 @@ const NO_HINTS: &str = "(no hints)";
 /// The answer of a live review as the window shows it: the log keeps one line per hint, `expert-id l.27: text`. Shown is
 /// a list with an item for each hint, so that each can be read and ticked off on its own, with the expert's name in
 /// place of the id where more than one expert spoke.
-fn live_hints_shown(answer: &str, party: &cowriting_core::personas::Party) -> String {
+fn live_hints_shown(answer: &str, party: &queskat_core::personas::Party) -> String {
     /// One line of the log: who, the line, the hint.
     fn hint(line: &str) -> Option<(&str, &str, &str)> {
         let (who, rest) = line.trim().split_once(" l.")?;
@@ -558,7 +558,7 @@ fn error(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-fn place_json(sidecar: &cowriting_core::sidecar::Sidecar) -> String {
+fn place_json(sidecar: &queskat_core::sidecar::Sidecar) -> String {
     format!("{}/place.json", sidecar.dir())
 }
 
@@ -566,7 +566,7 @@ fn place_json(sidecar: &cowriting_core::sidecar::Sidecar) -> String {
 /// settings, which the editor keeps by where the document lies, come along. Only when the document
 /// is gone from the old place, and nothing is there yet for the new one.
 fn follow_move(host: &dyn Host, path: &str, projects: &str) {
-    use cowriting_core::sidecar::Sidecar;
+    use queskat_core::sidecar::Sidecar;
     let at = |document: &str| Sidecar::for_document(document).with_project(&format!("{}/{}", projects.trim_end_matches(['/', '\\']), Sidecar::project_key(document)));
     let here = at(path);
     let was =
@@ -588,10 +588,14 @@ impl Session {
         // one spelling for a document, however it was named: its settings are found by its path
         let path = &project_files::native(&project_files::document_to_open(host.as_ref(), path)?);
         let text = host.read(path).map_err(|e| format!("{path} could not be opened: {e}"))?;
+        // a folder last worked on before the editor was called QuesKat: its `.cowriting/` is copied to `.queskat/`, once
+        queskat_core::sidecar::Sidecar::for_document(path)
+            .bring_legacy(host.as_ref())
+            .map_err(|e| format!("The AI log beside {path} could not be taken over from its .cowriting folder: {e}"))?;
         if let Some(projects) = projects {
             follow_move(host.as_ref(), path, projects);
         }
-        if stored::is_newer(host.as_ref(), &cowriting_core::sidecar::Sidecar::for_document(path).doc_json(), &stored::DOC) {
+        if stored::is_newer(host.as_ref(), &queskat_core::sidecar::Sidecar::for_document(path).doc_json(), &stored::DOC) {
             return Err(format!("{path} was last worked on with a newer version of the editor, and this version cannot continue its AI log safely. Please update the editor."));
         }
         let mut workspace = Workspace::open_in(host, path, EDITOR_VERSION, projects);
@@ -725,7 +729,7 @@ impl Session {
     }
 
     /// What the author said about languages: the manuscript's, and the one the AI answers in. Holds from the next question on.
-    pub fn set_languages(&self, languages: cowriting_core::turn::Languages) {
+    pub fn set_languages(&self, languages: queskat_core::turn::Languages) {
         *self.workspace.languages.write().unwrap() = languages;
     }
 
@@ -775,16 +779,16 @@ impl Session {
             let (points, at) = check.map(|c| (c.points, Some(c.ts))).unwrap_or_default();
             scope_progress(&plan, document_text, &points, at.as_deref(), today.get(..10).unwrap_or(&today))
         });
-        let (plan, holds_all) = (cowriting_core::scope::parse_scope(&text), cowriting_core::scope::fields_hold(&text));
+        let (plan, holds_all) = (queskat_core::scope::parse_scope(&text), queskat_core::scope::fields_hold(&text));
         ScopeView { text, template: SCOPE_TEMPLATE.to_string(), template_de: SCOPE_TEMPLATE_DE.to_string(), progress, plan, holds_all }
     }
 
     /// Saves the plan as the window's fields hold it: written as the markdown an author could have typed, in the
     /// language the plan is in already, or for a new one in German when the window is.
-    pub fn set_scope_plan(&self, plan: &cowriting_core::scope::ScopePlan, is_german: bool, document_text: &str) -> Result<(), String> {
+    pub fn set_scope_plan(&self, plan: &queskat_core::scope::ScopePlan, is_german: bool, document_text: &str) -> Result<(), String> {
         let before = self.workspace.host.read(&self.workspace.sidecar.scope_md()).unwrap_or_default();
-        let german = if before.trim().is_empty() { is_german } else { cowriting_core::scope::is_german(&before) };
-        self.set_scope(&cowriting_core::scope::write_scope(plan, if german { Lang::De } else { Lang::En }), document_text)
+        let german = if before.trim().is_empty() { is_german } else { queskat_core::scope::is_german(&before) };
+        self.set_scope(&queskat_core::scope::write_scope(plan, if german { Lang::De } else { Lang::En }), document_text)
     }
 
     /// Saves the author's plan.
@@ -865,9 +869,9 @@ impl Session {
 
     /// The author's running Zotero first (through Better BibTeX, which knows the citekeys, else its own API); their bibliography files when Zotero is not reachable.
     pub async fn search_sources(&self, query: &str, document_text: &str) -> SourceHits {
-        let zotero = match cowriting_backends::lookup::better_bibtex_search(query, 15).await {
+        let zotero = match queskat_backends::lookup::better_bibtex_search(query, 15).await {
             Some(hits) => Some(hits),
-            None => cowriting_backends::lookup::zotero_search(query, 15).await,
+            None => queskat_backends::lookup::zotero_search(query, 15).await,
         };
         match zotero {
             Some(hits) => SourceHits { from: "zotero".into(), hits },
@@ -896,13 +900,13 @@ impl Session {
         }
         // what Zotero gave is pandoc's to read for this one export: in a temporary file, so that an export
         // makes no folder for the AI's record beside a document that was never put to the AI
-        let kept = std::env::temp_dir().join(format!("cowriting-export-{}-{}.json", std::process::id(), host.new_id()));
+        let kept = std::env::temp_dir().join(format!("queskat-export-{}-{}.json", std::process::id(), host.new_id()));
         let kept = kept.to_string_lossy().into_owned();
         let used = export::references(&export::bibliography_of(&self.workspace, document_text), document_text, zotero.map(|csl| (kept.as_str(), csl)));
         // a style the document names is pandoc's to read; one chosen here is handed over, if it can be read
         let style = load_style(host, sidecar, document_text);
         // with none chosen and none named, the editor's own: in a temporary file, as everything else pandoc is handed
-        let built_in = style.is_none().then(|| std::env::temp_dir().join(format!("cowriting-export-{}-{}.csl", std::process::id(), host.new_id())));
+        let built_in = style.is_none().then(|| std::env::temp_dir().join(format!("queskat-export-{}-{}.csl", std::process::id(), host.new_id())));
         let built_in = built_in.map(|file| file.to_string_lossy().into_owned());
         let style = style.filter(|style| !style.is_from_document);
         if let Some(Style { name, error: Some(why), .. }) = &style {
@@ -920,7 +924,7 @@ impl Session {
         // the document's language (for hyphenation) and, for a PDF, the layout the author chose: in a file of
         // its own, so that what the document's front matter says comes first
         // a Word file has no typesetter to tell: its layout is in the styles of a Word file pandoc is shown
-        let temporary = |ending: &str| std::env::temp_dir().join(format!("cowriting-export-{}-{}.{ending}", std::process::id(), host.new_id()));
+        let temporary = |ending: &str| std::env::temp_dir().join(format!("queskat-export-{}-{}.{ending}", std::process::id(), host.new_id()));
         let mut styles_made = None;
         if format == FileFormat::Docx {
             let template = pdf.word_template.trim();
@@ -998,9 +1002,9 @@ impl Session {
     pub fn whole_export(&self) -> Option<WholeExport> {
         let project = self.project.as_deref()?;
         let files = project_files::members(self.workspace.host.as_ref(), project).ok()?.len();
-        let name = cowriting_core::project_file::ProjectFile::name_of(project).to_string();
+        let name = queskat_core::project_file::ProjectFile::name_of(project).to_string();
         let target = |format: FileFormat| {
-            std::path::Path::new(&cowriting_core::sidecar::Sidecar::for_document(project).folder).join(format!("{name}.{}", format.extension())).to_string_lossy().into_owned()
+            std::path::Path::new(&queskat_core::sidecar::Sidecar::for_document(project).folder).join(format!("{name}.{}", format.extension())).to_string_lossy().into_owned()
         };
         Some(WholeExport { pdf: target(FileFormat::Pdf), docx: target(FileFormat::Docx), name, files })
     }
@@ -1011,7 +1015,7 @@ impl Session {
         let whole = self.whole_text(pdf, document_text)?;
         let document_text_cited = whole.as_ref().map_or(document_text, |whole| whole.text.as_str());
         let cited: Vec<String> = cited_keys(document_text_cited).into_iter().collect();
-        let zotero = cowriting_backends::lookup::better_bibtex_export(&cited).await;
+        let zotero = queskat_backends::lookup::better_bibtex_export(&cited).await;
         self.export_document(format, target, document_text, zotero.as_ref().map(|(csl, _)| csl.as_str()), pdf)
     }
 
@@ -1020,7 +1024,7 @@ impl Session {
     pub fn preview_target(&self, format: FileFormat) -> String {
         let sidecar = &self.workspace.sidecar;
         let stem = sidecar.name.rsplit_once('.').map_or(sidecar.name.as_str(), |(stem, _)| stem);
-        let folder = std::env::temp_dir().join("cowriting-preview").join(cowriting_core::sidecar::Sidecar::project_key(&sidecar.document));
+        let folder = std::env::temp_dir().join("queskat-preview").join(queskat_core::sidecar::Sidecar::project_key(&sidecar.document));
         folder.join(format!("{stem}.{}", format.extension())).to_string_lossy().into_owned()
     }
 
@@ -1063,7 +1067,7 @@ impl Session {
 
     /// The reference check against Crossref itself, a few references at a time.
     pub async fn check_references_part_online(&self, document_text: &str, from: usize, is_cited_only: bool) -> Result<CheckedPart, String> {
-        self.check_references_part(&cowriting_backends::lookup::Crossref::default(), document_text, from, is_cited_only).await
+        self.check_references_part(&queskat_backends::lookup::Crossref::default(), document_text, from, is_cited_only).await
     }
 
     /// One step of the reference check: the next few references from `from` on, of all the files hold or of those the document cites.
@@ -1107,10 +1111,10 @@ impl Session {
     }
 
     /// The sidecar of this project's document at another place, with its settings where the editor keeps them.
-    fn elsewhere(&self, document: &str) -> cowriting_core::sidecar::Sidecar {
-        let sidecar = cowriting_core::sidecar::Sidecar::for_document(document);
+    fn elsewhere(&self, document: &str) -> queskat_core::sidecar::Sidecar {
+        let sidecar = queskat_core::sidecar::Sidecar::for_document(document);
         match &self.projects {
-            Some(projects) => sidecar.with_project(&format!("{projects}/{}", cowriting_core::sidecar::Sidecar::project_key(document))),
+            Some(projects) => sidecar.with_project(&format!("{projects}/{}", queskat_core::sidecar::Sidecar::project_key(document))),
             None => sidecar,
         }
     }
@@ -1219,7 +1223,7 @@ impl Session {
     fn copy_name(path: &str) -> String {
         let name: String =
             path.rsplit(['/', '\\']).next().unwrap_or("file").chars().map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' }).take(60).collect();
-        format!("{name}-{}.txt", cowriting_core::sidecar::content_hash(path))
+        format!("{name}-{}.txt", queskat_core::sidecar::content_hash(path))
     }
 
     /// Linked Word files and PDFs that changed since the editor read them are read again. One that
@@ -1274,7 +1278,7 @@ impl Session {
                     return Err(format!("The editor knows no provider “{}”.", ai.backend))
                 }
                 Some(ai) if ai.model.trim().is_empty() => return Err("A project's own AI needs a model.".into()),
-                Some(ai) => Some(cowriting_core::project::ProjectAi { model: ai.model.trim().to_string(), base_url: ai.base_url.trim().to_string(), ..ai }),
+                Some(ai) => Some(queskat_core::project::ProjectAi { model: ai.model.trim().to_string(), base_url: ai.base_url.trim().to_string(), ..ai }),
                 None => None,
             };
             Ok(())
@@ -1311,7 +1315,7 @@ impl Session {
         if prompt.chars().count() > 20_000 {
             return Err("That is too long for what an expert is told: at most 20,000 characters. Longer material belongs in a linked file.".into());
         }
-        match cowriting_core::personas::standard_prompt(id) {
+        match queskat_core::personas::standard_prompt(id) {
             Some(standard) => {
                 let file = format!("{}/{id}.md", sidecar.prompts_dir());
                 if prompt.is_empty() || prompt == standard.trim() {
@@ -1330,7 +1334,7 @@ impl Session {
                 if prompt.is_empty() {
                     return Err("An expert of your own needs a few words on what they look at.".into());
                 }
-                let after = cowriting_core::personas::with_prompt(&before, prompt).ok_or("The expert's file cannot be read.")?;
+                let after = queskat_core::personas::with_prompt(&before, prompt).ok_or("The expert's file cannot be read.")?;
                 host.write(&file, &after).map_err(failed)
             }
         }
@@ -1339,7 +1343,7 @@ impl Session {
     /// Moves or renames the document, and its AI log, notes and settings with it. The text given is what is written.
     /// The pictures a move to `target` would leave behind: the text names them by a way from the document's folder.
     pub fn pictures_to_move(&self, target: &str, document_text: &str) -> picture::ToMove {
-        picture::to_move(document_text, &self.workspace.sidecar.folder, &cowriting_core::sidecar::Sidecar::for_document(target).folder)
+        picture::to_move(document_text, &self.workspace.sidecar.folder, &queskat_core::sidecar::Sidecar::for_document(target).folder)
     }
 
     /// Moves the document as `move_document` does, and sees to the pictures it names from its folder:
@@ -1347,7 +1351,7 @@ impl Session {
     /// the manuscript the editor makes itself, and only when the author chose it for this move.
     /// Returns the text as it is at the new place.
     pub fn move_with_pictures(&self, target: &str, document_text: &str, along: picture::Along) -> Result<String, String> {
-        let (text, copies) = picture::carried(document_text, &self.workspace.sidecar.folder, &cowriting_core::sidecar::Sidecar::for_document(target).folder, along);
+        let (text, copies) = picture::carried(document_text, &self.workspace.sidecar.folder, &queskat_core::sidecar::Sidecar::for_document(target).folder, along);
         self.move_document(target, &text)?;
         picture::copy_all(&copies).map_err(|e| format!("The document is at its new place, but not all of its pictures: {e}"))?;
         Ok(text)
@@ -1502,7 +1506,7 @@ impl Session {
     /// The statement with this id, if it holds now.
     fn standing(&self, id: &str) -> Result<ExternalEntry, String> {
         let entries = self.workspace.log.read().map_err(error)?;
-        cowriting_core::types::external_uses(&entries).into_iter().find(|e| e.id == id).ok_or_else(|| "That statement is not in the log, or was already replaced.".to_string())
+        queskat_core::types::external_uses(&entries).into_iter().find(|e| e.id == id).ok_or_else(|| "That statement is not in the log, or was already replaced.".to_string())
     }
 
     fn append_external(&self, mut entry: ExternalEntry) -> Result<(), String> {
@@ -1523,7 +1527,7 @@ impl Session {
     fn outside_sources(&self, entries: &[LogEntry]) -> (Vec<Source>, BTreeMap<String, (String, String)>) {
         let folder = self.workspace.sidecar.external_dir();
         let (mut sources, mut about) = (Vec::new(), BTreeMap::new());
-        for stated in cowriting_core::types::external_uses(entries) {
+        for stated in queskat_core::types::external_uses(entries) {
             for attachment in stated.attachments.iter().filter(|attachment| attachment.kind == "chat") {
                 let Kept::Chat(chat) = outside::found(&folder, attachment) else { continue };
                 for (number, turn) in chat.turns.iter().enumerate() {
@@ -1555,7 +1559,7 @@ impl Session {
             .map(|p| ExpertView {
                 is_member: party.is_member(&p.id),
                 brief: briefs.remove(&p.id).unwrap_or_default(),
-                is_prompt_edited: cowriting_core::personas::standard_prompt(&p.id).is_some_and(|standard| standard.trim() != p.prompt.trim()),
+                is_prompt_edited: queskat_core::personas::standard_prompt(&p.id).is_some_and(|standard| standard.trim() != p.prompt.trim()),
                 persona: p.clone(),
             })
             .collect();
@@ -1640,12 +1644,12 @@ impl Session {
     /// chat kept with a statement of outside use, named by its file: classified like a turn of
     /// the editor's own, as one whole.
     pub fn annotate(&self, reference: &str, use_: &str, note: &str) -> Result<(), String> {
-        let Some(file) = reference.strip_prefix(cowriting_core::types::KEPT) else { return annotate(&self.workspace, reference, use_, note) };
-        if !cowriting_core::turn::USES.contains(&use_) {
-            return Err(format!("{use_} is not one of {}.", cowriting_core::turn::USES.join(", ")));
+        let Some(file) = reference.strip_prefix(queskat_core::types::KEPT) else { return annotate(&self.workspace, reference, use_, note) };
+        if !queskat_core::turn::USES.contains(&use_) {
+            return Err(format!("{use_} is not one of {}.", queskat_core::turn::USES.join(", ")));
         }
         let entries = self.workspace.log.read().map_err(error)?;
-        let is_kept = cowriting_core::types::external_uses(&entries).iter().any(|stated| stated.attachments.iter().any(|kept| kept.file == file && kept.kind != "file"));
+        let is_kept = queskat_core::types::external_uses(&entries).iter().any(|stated| stated.attachments.iter().any(|kept| kept.file == file && kept.kind != "file"));
         if !is_kept {
             return Err(format!("No statement that holds now keeps a chat {file}."));
         }
@@ -1723,8 +1727,8 @@ impl Session {
             .rev()
             .collect();
         let ai_text = entries.iter().rev().filter_map(|e| if let LogEntry::AiText(found) = e { Some(ai_text_row(found, &entries, document_text)) } else { None }).collect();
-        let kept_uses = cowriting_core::types::kept_uses(&entries);
-        let external = cowriting_core::types::external_uses(&entries)
+        let kept_uses = queskat_core::types::kept_uses(&entries);
+        let external = queskat_core::types::external_uses(&entries)
             .into_iter()
             .map(|e| {
                 let attachments = e.attachments.iter().map(|a| self.attached(a, &kept_uses)).collect();
@@ -1754,7 +1758,7 @@ impl Session {
         })
     }
 
-    fn attached(&self, a: &cowriting_core::types::Attachment, uses: &std::collections::HashMap<String, AnnotationEntry>) -> Attached {
+    fn attached(&self, a: &queskat_core::types::Attachment, uses: &std::collections::HashMap<String, AnnotationEntry>) -> Attached {
         let state = outside::state(&self.workspace.sidecar.external_dir(), a).to_string();
         let (use_, note) = uses.get(&a.file).map(|said| (said.use_.clone(), said.note.clone().unwrap_or_default())).unwrap_or_default();
         Attached {
@@ -1797,9 +1801,9 @@ impl Session {
         }
         if options.with_outside {
             // a kept chat is in the folder of the file it was stated in
-            let found = |attachment: &cowriting_core::types::Attachment| {
+            let found = |attachment: &queskat_core::types::Attachment| {
                 let all = kept.iter().map(|folder| outside::found(folder, attachment));
-                all.reduce(|best, next| if matches!(best, cowriting_core::disclosure::Kept::Missing) { next } else { best }).unwrap_or(cowriting_core::disclosure::Kept::Missing)
+                all.reduce(|best, next| if matches!(best, queskat_core::disclosure::Kept::Missing) { next } else { best }).unwrap_or(queskat_core::disclosure::Kept::Missing)
             };
             let appendix = outside_appendix(&entries, &found, name, lang, format);
             let path = format!("{folder}/ai-outside.{language}.{extension}");
@@ -1816,7 +1820,7 @@ struct WholeRecord {
     entries: Vec<LogEntry>,
     /// The project with its files, as the disclosure names what it is about.
     name: String,
-    /// Where the disclosure is written: the project's file has a folder in `.cowriting` as a document has.
+    /// Where the disclosure is written: the project's file has a folder in `.queskat` as a document has.
     folder: String,
     /// The saved files as one text; None when one of them is not there.
     text: Option<String>,
@@ -1831,14 +1835,16 @@ impl Session {
         let (mut entries, mut kept) = (Vec::new(), Vec::new());
         for (_, path) in &members {
             // the open document's log is read like the others: from disk, where every answer is at once
-            let sidecar = cowriting_core::sidecar::Sidecar::for_document(path);
-            let log = cowriting_core::log::Log::new(self.workspace.host.clone(), sidecar.log_dir(), sidecar.rewrites_dir());
+            let sidecar = queskat_core::sidecar::Sidecar::for_document(path);
+            // a file of the project not opened since the rename still has its log in `.cowriting/`
+            sidecar.bring_legacy(host).map_err(|e| format!("The AI log of {path} could not be taken over from its .cowriting folder: {e}"))?;
+            let log = queskat_core::log::Log::new(self.workspace.host.clone(), sidecar.log_dir(), sidecar.rewrites_dir());
             entries.extend(log.read().map_err(|e| format!("The AI log of {path} could not be read: {e}"))?);
             kept.push(sidecar.external_dir());
         }
         entries.sort_by_cached_key(|entry| entry.ts().to_string());
         let names: Vec<&str> = members.iter().map(|(name, _)| name.as_str()).collect();
-        let name = format!("{} ({})", cowriting_core::project_file::ProjectFile::name_of(project), names.join(", "));
+        let name = format!("{} ({})", queskat_core::project_file::ProjectFile::name_of(project), names.join(", "));
         let text = project_files::whole(host, project, None).ok().map(|whole| whole.text);
         Ok(WholeRecord { entries, name, folder: project_files::own_sidecar(project).disclosure_dir(), text, kept })
     }
@@ -1846,13 +1852,13 @@ impl Session {
 
 /// What this computer has to export with, and whether Zotero can give the references.
 pub async fn export_tools() -> ExportTools {
-    ExportTools { has_zotero: cowriting_backends::lookup::has_better_bibtex().await, ..export::local_tools_with_fonts() }
+    ExportTools { has_zotero: queskat_backends::lookup::has_better_bibtex().await, ..export::local_tools_with_fonts() }
 }
 
 fn orphans_of(workspace: &Workspace, text: &str) -> Vec<Orphan> {
-    let hash = cowriting_core::sidecar::content_hash(text);
-    let questions = |other: &cowriting_core::sidecar::Sidecar| {
-        let log = cowriting_core::log::Log::new(workspace.host.clone(), other.log_dir(), other.rewrites_dir());
+    let hash = queskat_core::sidecar::content_hash(text);
+    let questions = |other: &queskat_core::sidecar::Sidecar| {
+        let log = queskat_core::log::Log::new(workspace.host.clone(), other.log_dir(), other.rewrites_dir());
         log.read().map_or(0, |entries| entries.iter().filter(|e| matches!(e, LogEntry::Prompt(_))).count())
     };
     let mut found: Vec<Orphan> = workspace

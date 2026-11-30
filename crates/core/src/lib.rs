@@ -1,4 +1,4 @@
-//! CoWriting's core: the AI log, the guard, the stats and the disclosure, with no window and no
+//! QuesKat's core: the AI log, the guard, the stats and the disclosure, with no window and no
 //! network. Most of it is ported from the CoWriting plugin for Claude Code; each module names
 //! the plugin file it follows, and `fixtures/goldens` holds the plugin's own output to compare with.
 

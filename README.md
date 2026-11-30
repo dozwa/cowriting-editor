@@ -1,4 +1,4 @@
-# CoWriting Editor
+# QuesKat
 
 A desktop markdown editor with assist-only AI co-writing. You write; the AI gives feedback, asks
 questions and explains. It has no way to change your text, everything it says is logged, and the
@@ -6,6 +6,9 @@ log becomes your disclosure of AI use.
 
 It is the standalone sibling of the [CoWriting plugin for Claude Code](https://github.com/dozwa/claude-cowriting)
 and writes the same log format.
+
+QuesKat was called **CoWriting Editor** until November 2026. What an earlier version kept is
+found and taken over without anything being lost (see "What it does with your files").
 
 ## What it is for
 
@@ -40,7 +43,7 @@ Code. The macOS installer is signed and notarised; the Windows one is not signed
 does not update itself yet: that is built and still switched off (see "Updates" below and
 `RELEASING.md`).
 
-**How to use it:** the [user guide in the wiki](https://github.com/dozwa/cowriting-editor/wiki)
+**How to use it:** the [user guide in the wiki](https://github.com/dozwa/queskat/wiki)
 explains every feature with screenshots, and how to tailor the experts, files and settings.
 
 ## Sources
@@ -219,12 +222,12 @@ empty line mends it, a button puts it in. The export dialog names the count as w
   You see every character first; the version, system and model are added only if you leave that
   ticked, and nothing of your document or log ever is.
 
-`COWRITING_SETTINGS=/some/folder` makes the editor keep its settings there instead (for tests and trials).
+`QUESKAT_SETTINGS=/some/folder` makes the editor keep its settings there instead (for tests and trials).
 
 ## Projects
 
 A project is one markdown file, or several (see below). Its AI log, the AI's notes and the snapshots stay in the hidden
-`.cowriting` folder beside it, so the record of AI use travels with the text. Its settings are
+`.queskat` folder beside it, so the record of AI use travels with the text. Its settings are
 kept in the editor's own folder (`projects/<file name>-<fingerprint>/` beside `settings.json`):
 the experts and what you told them, the plan, the bibliography files, live review, and
 
@@ -244,7 +247,7 @@ the experts and what you told them, the plan, the bibliography files, live revie
 
 Settings an earlier version kept beside the document are moved over when it is opened. Moving or
 renaming a document inside the editor takes its settings along. So does moving it outside the
-editor together with its `.cowriting` folder (a whole folder renamed or moved, say): the log's
+editor together with its `.queskat` folder (a whole folder renamed or moved, say): the log's
 folder notes where its document was, and the settings follow when the document is opened at the
 new place and is gone from the old one. A file moved without that folder starts with fresh
 settings (a log left in the same folder is offered as before).
@@ -253,7 +256,7 @@ settings (a log left in the same folder is offered as before).
 
 A thesis, a book or a long report can be a project of several markdown files, each chapter in a
 file of its own. "Make a project of several files…" in the **Project** tab writes one small file
-beside the open document, `<name>.cowriting.json`, which lists the project's files in their order
+beside the open document, `<name>.queskat.json`, which lists the project's files in their order
 by their way from its folder. The open document becomes the first file, and its experts, their
 wording, the background files, the bibliography files, live review and its own AI and languages
 become the project's: they are set once and hold in every file. They are kept in the editor's
@@ -261,7 +264,7 @@ folder under `projects/project-<id>/`; the id is in the project's file, so they 
 project when its file is renamed or its folder moved on the same computer.
 
 Every file keeps what is its own: its plan and the check of its points, its AI log, the AI's
-notes and its snapshots, in the `.cowriting` folder beside it as for a single document. Nothing
+notes and its snapshots, in the `.queskat` folder beside it as for a single document. Nothing
 in a manuscript is changed by any of this.
 
 The Project tab shows the files in their order with their words, the words their own plan sets,
@@ -292,7 +295,7 @@ this document, or the whole project.
   found from the folder of the file that names it. A file that is not where the project names it
   stops the export and is named. The levels of headings are taken as they are.
 - The **disclosure** of the whole is made of the AI logs of all files, names the project with
-  its files, and is kept in `.cowriting/<the project's file>/disclosure/` beside the project's
+  its files, and is kept in `.queskat/<the project's file>/disclosure/` beside the project's
   file. Each file still has its own as well.
 
 **The AI and the other files.** Asked in one file, the AI sees that file only, so that it stays
@@ -326,14 +329,14 @@ form):
   has its own log there (`ai-log/<month>.jsonl` in the paper's folder). The editor reads such a
   file like an export: one conversation for each session, of which you keep the ones that
   belong to this document. The same goes for the log of another document of the editor
-  (`.cowriting/<file>/ai-log/`). Nothing of it becomes an entry in this document's own log: it
+  (`.queskat/<file>/ai-log/`). Nothing of it becomes an entry in this document's own log: it
   is use you state, with the chat kept as the record.
 - **A chat pasted as text**, from any tool. Begin a line with "Prompt:" where you asked and
   "Answer:" where the tool answered (also "Frage:", "Antwort:", "You:", "ChatGPT:") and it is
   kept as a chat; without such marks the text is kept as it is.
 - **Any other file** (a PDF, a screenshot), up to 25 MB, unchanged.
 
-Everything goes to `.cowriting/<file>/external/`, so it travels with the document, and is seen
+Everything goes to `.queskat/<file>/external/`, so it travels with the document, and is seen
 by whoever gets that folder. The log names each file with its size and SHA-256. The checksum
 shows that a file is unchanged since you kept it, not that the chat took place as it says; the
 disclosure says so. A file you take away, or whose statement you take back, is deleted; the log
@@ -437,7 +440,7 @@ detected, and the disclosure says so.
 Switched on in the settings (Files), the editor keeps the text as you saved it: one state at most
 every five minutes, so that saving by itself does not fill the list, and as many as you set (10
 unless you say otherwise, 50 at most); beyond that the oldest go. They are whole copies in the
-document's `.cowriting` folder, under `states/`. It is off until you switch it on, and a folder
+document's `.queskat` folder, under `states/`. It is off until you switch it on, and a folder
 under version control or in a cloud service has states of its own.
 
 "States…" at the top of the window lists them with date, time and words. Choosing one shows what
@@ -463,7 +466,16 @@ and pictures. Each document of a project of several files has its own states.
 
 ## What it does with your files
 
-For `thesis.md` the editor keeps a folder `.cowriting/thesis.md/` beside it: the log
+**From before the rename.** Before the rename the folder beside a document was `.cowriting`, a
+project's file was `<name>.cowriting.json`, and the app's settings were in the folder of
+`io.github.dozwa.cowriting-editor`. The first time QuesKat opens a document in such a folder, it
+copies the folder's `.cowriting` to `.queskat`, and at its first start it copies the old settings
+and the keys in the key store. It copies; nothing old is changed or deleted, so an earlier version
+and the CoWriting plugin still find everything where it was. What happens after that is only in
+`.queskat`. A project's file keeps its old name and is read as before. The look of the window
+(theme, panel width, the PDF choices) starts afresh once.
+
+For `thesis.md` the editor keeps a folder `.queskat/thesis.md/` beside it: the log
 (`ai-log/YYYY-MM.jsonl`), the document as it was at each question (`snapshots/`), the AI's notes
 (`notes/`, the only place it can write), the disclosure (`disclosure/`), chats and files you kept
 with a statement of outside AI use (`external/`), the last reference check
@@ -488,7 +500,7 @@ are never moved, so another document that names them still finds them. Pictures 
 rename a file outside the editor, its log stays behind under the old name. When you then open the
 file, the editor says so and asks whether this is that document; it never attaches a log on its
 own. A log is offered only from the same folder, so a file moved to another folder outside the
-editor has to be moved back, or its `.cowriting/<name>/` folder moved along by hand.
+editor has to be moved back, or its `.queskat/<name>/` folder moved along by hand.
 
 ## What is sent where
 
@@ -535,7 +547,7 @@ are; how stored files survive a change of version is in `RELEASING.md`.
 The address is `SERVER` in `crates/app/src/update_check.rs`. As built now a release checks and
 shows a newer version, but cannot install it by itself: the key that updates are signed with is
 not set yet (`RELEASING.md`), so the notice leads to the releases page. The dev app
-("CoWriting Editor Dev") never checks and never updates itself.
+("QuesKat Dev") never checks and never updates itself.
 
 ## Claude Code as the AI
 
@@ -575,7 +587,7 @@ run the suite on it yet. A model that cannot call tools is sent the document wit
 question and cannot write notes; the editor says so.
 
 ```
-COWRITING_API_KEY=… cargo run -p cowriting-suites --bin behaviour -- \
+QUESKAT_API_KEY=… cargo run -p queskat-suites --bin behaviour -- \
     --backend openai-compatible --base-url http://localhost:11434/v1 --model qwen3.5:9b [--record]
 ```
 
@@ -599,7 +611,7 @@ ui/node_modules/.bin/tauri dev          # run it: the dev app, with settings of 
 ui/node_modules/.bin/tauri build        # unsigned installer of the dev app for this system
 ```
 
-What you build is "CoWriting Editor Dev": it installs beside a released CoWriting Editor and keeps
+What you build is "QuesKat Dev": it installs beside a released QuesKat and keeps
 its own settings and keys. Work is on the branch `dev`; `main` is the state of the alpha that is out. How the two
 are steered is in `DEVELOPING.md`, signing and the release workflow in `RELEASING.md`, and what changed since the
 last release in `CHANGELOG.md`.
@@ -608,12 +620,12 @@ To run the interface in an ordinary browser against the real Rust code (for deve
 browser automation; localhost only, one document, never shipped):
 
 ```
-cargo run -p cowriting-suites --bin bridge -- --document /path/to/file.md \
+cargo run -p queskat-suites --bin bridge -- --document /path/to/file.md \
     --backend openai-compatible --base-url http://localhost:11434/v1 --model gemma3:4b
 (cd ui && npm run dev)                  # then open http://localhost:1420
 ```
 
-To try it without a model: `COWRITING_BACKEND=fake:/path/to/script.json COWRITING_OPEN=/path/to/file.md`
+To try it without a model: `QUESKAT_BACKEND=fake:/path/to/script.json QUESKAT_OPEN=/path/to/file.md`
 (see `crates/backends/src/fake.rs` for the script's form).
 
 ## Layout
@@ -630,6 +642,6 @@ To try it without a model: `COWRITING_BACKEND=fake:/path/to/script.json COWRITIN
 
 ## Licence
 
-CoWriting Editor is free software under the MIT licence: see [LICENSE](LICENSE).
+QuesKat is free software under the MIT licence: see [LICENSE](LICENSE).
 
 pandoc and Typst, which the installer brings along, keep their own licences: `src-tauri/tools/`.

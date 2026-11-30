@@ -1,8 +1,8 @@
 //! What Crossref and Zotero answer, read into the editor's own records. The answers are fixed
 //! here; `fixtures/lookup/crossref-work.json` is a real one.
 
-use cowriting_backends::lookup::{parse_work, parse_zotero};
-use cowriting_core::sources::{check_references, load, Entry, Record, References, Status};
+use queskat_backends::lookup::{parse_work, parse_zotero};
+use queskat_core::sources::{check_references, load, Entry, Record, References, Status};
 use serde_json::{json, Value};
 
 #[test]
@@ -74,7 +74,7 @@ async fn every_reference_gets_a_verdict_and_a_suggestion_is_never_a_verification
 
 #[test]
 fn better_bibtex_gives_every_hit_its_citekey_and_names_the_keys_it_lacks() {
-    use cowriting_backends::lookup::{keys_not_found, parse_better_bibtex};
+    use queskat_backends::lookup::{keys_not_found, parse_better_bibtex};
     let items = json!([
         { "id": "http://zotero.org/users/1/items/ABCD", "citekey": "smith2020", "title": "Walking breaks", "author": [{ "family": "Smith", "given": "Jane" }, { "literal": "World Health Organization" }], "issued": { "date-parts": [[2020, 3]] }, "DOI": "10.1000/walk.2020" },
         { "citation-key": "lee2021", "title": "Sitting time" },

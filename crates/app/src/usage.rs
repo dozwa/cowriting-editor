@@ -37,7 +37,7 @@ pub fn is_complete(statement: &str) -> bool {
 }
 
 /// The server the figures go to, if there is one and the statement is in force. `trial` is an
-/// address for tests and trials (`COWRITING_USAGE_SERVER`); only this computer is accepted there.
+/// address for tests and trials (`QUESKAT_USAGE_SERVER`); only this computer is accepted there.
 pub fn server(trial: Option<&str>) -> Option<String> {
     match trial.map(str::trim) {
         Some(address) if address.starts_with("http://127.0.0.1:") || address.starts_with("http://localhost:") => Some(address.to_string()),
@@ -48,11 +48,11 @@ pub fn server(trial: Option<&str>) -> Option<String> {
 }
 
 fn read(file: &Path) -> Value {
-    crate::preferences::read_json(file, &cowriting_core::stored::STATE)
+    crate::preferences::read_json(file, &queskat_core::stored::STATE)
 }
 
 fn write(file: &Path, json: &Value) {
-    let _ = crate::preferences::write_json(file, &cowriting_core::stored::STATE, json);
+    let _ = crate::preferences::write_json(file, &queskat_core::stored::STATE, json);
 }
 
 /// The author was asked once whether figures may be sent; they are not asked by a dialog again.

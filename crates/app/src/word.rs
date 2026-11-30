@@ -151,7 +151,7 @@ pub fn styled(reference: &[u8], layout: &Layout, paper: Paper) -> Result<Vec<u8>
         let align = if place == PageNumbers::BottomCentre { "center" } else { "right" };
         let sides: &[(&str, &str)] = if has_even { &[("default", align), ("even", "left")] } else { &[("default", align)] };
         for (which, align) in sides {
-            let (id, file) = (format!("rIdCowriting{which}"), format!("{kind}-cowriting-{which}.xml"));
+            let (id, file) = (format!("rIdQueskat{which}"), format!("{kind}-queskat-{which}.xml"));
             references.push_str(&format!("<w:{kind}Reference w:type=\"{which}\" r:id=\"{id}\" />"));
             relations.push_str(&format!("<Relationship Type=\"{RELATIONSHIPS}/{kind}\" Id=\"{id}\" Target=\"{file}\" />"));
             types.push_str(&format!("<Override PartName=\"/word/{file}\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml\" />"));

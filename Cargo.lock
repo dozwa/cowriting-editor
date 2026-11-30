@@ -555,79 +555,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
-name = "cowriting-app"
-version = "0.2.1-dev"
-dependencies = [
- "async-trait",
- "base64 0.23.1",
- "cowriting-backends",
- "cowriting-core",
- "crypto_box",
- "pdf-extract",
- "reqwest 0.12.28",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tokio",
- "zip 2.6.1",
-]
-
-[[package]]
-name = "cowriting-backends"
-version = "0.2.1-dev"
-dependencies = [
- "async-trait",
- "cowriting-core",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "cowriting-core"
-version = "0.2.1-dev"
-dependencies = [
- "async-trait",
- "getrandom 0.2.17",
- "pollster",
- "regex",
- "serde",
- "serde_json",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "cowriting-editor"
-version = "0.2.1-dev"
-dependencies = [
- "cowriting-app",
- "cowriting-core",
- "keyring",
- "objc2-foundation",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-updater",
-]
-
-[[package]]
-name = "cowriting-suites"
-version = "0.2.1-dev"
-dependencies = [
- "cowriting-app",
- "cowriting-core",
- "regex",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
 name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3134,6 +3061,79 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "queskat"
+version = "0.2.1-dev"
+dependencies = [
+ "keyring",
+ "objc2-foundation",
+ "queskat-app",
+ "queskat-core",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-updater",
+]
+
+[[package]]
+name = "queskat-app"
+version = "0.2.1-dev"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "crypto_box",
+ "pdf-extract",
+ "queskat-backends",
+ "queskat-core",
+ "reqwest 0.12.28",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "zip 2.6.1",
+]
+
+[[package]]
+name = "queskat-backends"
+version = "0.2.1-dev"
+dependencies = [
+ "async-trait",
+ "queskat-core",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "queskat-core"
+version = "0.2.1-dev"
+dependencies = [
+ "async-trait",
+ "getrandom 0.2.17",
+ "pollster",
+ "regex",
+ "serde",
+ "serde_json",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "queskat-suites"
+version = "0.2.1-dev"
+dependencies = [
+ "queskat-app",
+ "queskat-core",
+ "regex",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

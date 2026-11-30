@@ -1,4 +1,4 @@
-# Privacy statement of the CoWriting Editor
+# Privacy statement of QuesKat
 
 Draft of 2026-11-24. Not yet in force: the parts in double square brackets are still to be filled in, and
 as long as one is open the editor asks for nothing and sends nothing.
@@ -41,7 +41,7 @@ sent either; it only leaves your computer if you add it to a bug report yourself
 
 Chats and files from other AI tools that you keep with a statement of outside use are not sent
 anywhere either, and the AI you ask in the editor is not given them. They lie in the document's
-`.cowriting` folder on your computer. Whoever gets that folder from you, in a shared or synced
+`.queskat` folder on your computer. Whoever gets that folder from you, in a shared or synced
 folder or with a submission, gets them too: keep only the conversations that belong to the work,
 and mind what they say about other people.
 

@@ -58,7 +58,7 @@ pub struct ResponseEntry {
     /// The Claude Code version the session ran on (plugin logs only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claude_code: Option<String>,
-    /// The CoWriting Editor version that logged the turn.
+    /// QuesKat version that logged the turn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub editor: Option<String>,
     /// How the editor reached the model: 'anthropic', 'openai-compatible', 'claude-code', 'fake'.

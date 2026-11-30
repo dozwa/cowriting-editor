@@ -206,7 +206,7 @@ export function pdfChoiceFrom(kept: unknown): PdfChoice {
  */
 function lastPdfChoice(): PdfChoice {
   try {
-    return pdfChoiceFrom(JSON.parse(localStorage.getItem('cowriting.pdf') ?? 'null'))
+    return pdfChoiceFrom(JSON.parse(localStorage.getItem('queskat.pdf') ?? 'null'))
   } catch {
     return pdfChoiceFrom(null)
   }
@@ -324,7 +324,7 @@ export function ExportDialog({ api, getText, differs = 0, onShowDiffers, onClose
   const keep = (choice: PdfChoice) => {
     void api.keepExportChoice(choice).catch(() => {})
     try {
-      localStorage.setItem('cowriting.pdf', JSON.stringify(choice))
+      localStorage.setItem('queskat.pdf', JSON.stringify(choice))
     } catch {
       // not remembered, then
     }
@@ -590,7 +590,7 @@ export type FeedbackKind = 'bug' | 'idea' | 'other'
 function technicalDetails(settings: SettingsView): string {
   const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/.test(settings.baseUrl)
   const ai = settings.backend.startsWith('fake:') ? 'scripted' : settings.backend === 'openai-compatible' ? `${isLocal ? 'a model on this computer' : 'an OpenAI-compatible provider'}, model ${settings.model}` : `${settings.backend}, model ${settings.model}`
-  return `CoWriting Editor ${settings.version}, ${settings.system}\nShown in: ${language}\nAI: ${ai}`
+  return `QuesKat ${settings.version}, ${settings.system}\nShown in: ${language}\nAI: ${ai}`
 }
 
 /**

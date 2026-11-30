@@ -172,11 +172,11 @@ fn models_of(items: &[&Turn]) -> String {
     sorted_set(items.iter().map(|t| t.response.model.as_deref().unwrap_or("unknown"))).join(", ")
 }
 
-/// The editor the turns went through ('CoWriting Editor 0.1.0') and who served the models ('Anthropic'; empty when the log does not say).
+/// The editor the turns went through ('QuesKat 0.1.0') and who served the models ('Anthropic'; empty when the log does not say).
 fn served_by(items: &[&Turn], lang: Lang) -> (String, String) {
     let versions = |of: fn(&ResponseEntry) -> Option<&str>| sorted_set(items.iter().filter_map(|t| of(t.response)).filter(|v| !v.is_empty()));
     let editors = versions(|r| r.editor.as_deref());
-    let editor = if editors.is_empty() { "CoWriting Editor".to_string() } else { format!("CoWriting Editor {}", editors.join(", ")) };
+    let editor = if editors.is_empty() { "QuesKat".to_string() } else { format!("QuesKat {}", editors.join(", ")) };
     let providers: BTreeSet<String> = versions(|r| r.provider.as_deref()).into_iter().map(|logged| provider_label(logged, lang)).collect();
     (editor, providers.into_iter().collect::<Vec<_>>().join(", "))
 }
@@ -197,12 +197,19 @@ fn tool_label(items: &[&Turn], profile: Profile, lang: Lang) -> String {
             }
             format!("{}{models}", parts.join("; "))
         }
-        // 'CoWriting Editor 0.1.0; Anthropic (claude-opus-5-5)'
+        // 'QuesKat 0.1.0; Anthropic (claude-opus-5-5)'
         Profile::Editor => {
             let (editor, providers) = served_by(items, lang);
             format!("{editor}{}{models}", if providers.is_empty() { String::new() } else { format!("; {providers}") })
         }
     }
+}
+
+/// Whether a file lies in a document's sidecar: `.queskat/`, or `.cowriting/` as the editor named it
+/// before it was called QuesKat (a log may still name files there).
+fn in_sidecar(file: &str) -> bool {
+    let file = file.to_lowercase();
+    file.starts_with(".queskat/") || file.starts_with(".cowriting/")
 }
 
 /// The manuscript files among a guard event's files: what the disclosure must list.
@@ -214,7 +221,7 @@ fn manuscript_files(event: &GuardEntry, profile: Profile) -> Vec<&str> {
         .filter(|f| match profile {
             Profile::Plugin => f.to_lowercase().starts_with("manuscript/"),
             // beside the sidecar, everything in the document's folder is the author's
-            Profile::Editor => !f.to_lowercase().starts_with(".cowriting/"),
+            Profile::Editor => !in_sidecar(f),
         })
         .collect()
 }
@@ -227,7 +234,7 @@ fn log_files(event: &GuardEntry, profile: Profile) -> Vec<&str> {
         .map(String::as_str)
         .filter(|f| match profile {
             Profile::Plugin => f.to_lowercase().starts_with("ai-log/"),
-            Profile::Editor => f.to_lowercase().starts_with(".cowriting/") && f.to_lowercase().contains("/ai-log/"),
+            Profile::Editor => in_sidecar(f) && f.to_lowercase().contains("/ai-log/"),
         })
         .collect()
 }
@@ -505,13 +512,13 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
              protokolliert (ai-log/)."
         ),
         (Profile::Editor, false) => format!(
-            "For “{name}”, generative AI was used through the CoWriting Editor in an assisting role only: for hints, questions, \
+            "For “{name}”, generative AI was used through QuesKat in an assisting role only: for hints, questions, \
              explanations and literature support. {served_sentence} The manuscript text was written \
              by the author. The editor gives the AI no means of writing to the manuscript, records every write the AI attempted outside \
              its own notes (listed below), and logged all AI interactions automatically."
         ),
         (Profile::Editor, true) => format!(
-            "Für die Arbeit „{name}“ wurde generative KI über den CoWriting Editor ausschließlich assistierend eingesetzt: für Hinweise, \
+            "Für die Arbeit „{name}“ wurde generative KI über QuesKat ausschließlich assistierend eingesetzt: für Hinweise, \
              Rückfragen, Erklärungen und Literaturhilfe. {served_sentence} Der Text des Manuskripts \
              wurde von der Autorin bzw. dem Autor verfasst. Der Editor gibt der KI keine Möglichkeit, in das Manuskript zu schreiben, \
              protokolliert jeden Schreibversuch der KI außerhalb ihrer eigenen Notizen (siehe unten) und hat alle KI-Eingaben automatisch \
@@ -606,8 +613,8 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
             "Das Protokoll wurde jeweils wiederhergestellt; die veränderte Fassung liegt unter .cowriting/log-rewrites/.",
         ),
         Profile::Editor => pick(
-            "The log was restored each time; the altered version is kept in the document's .cowriting folder, under log-rewrites/.",
-            "Das Protokoll wurde jeweils wiederhergestellt; die veränderte Fassung liegt im .cowriting-Ordner des Dokuments unter log-rewrites/.",
+            "The log was restored each time; the altered version is kept in the document's .queskat folder, under log-rewrites/.",
+            "Das Protokoll wurde jeweils wiederhergestellt; die veränderte Fassung liegt im .queskat-Ordner des Dokuments unter log-rewrites/.",
         ),
     };
     // settings back to an earlier saved state: the entries they set aside are not in `entries` any more (`log::in_force`)

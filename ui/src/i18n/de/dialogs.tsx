@@ -194,7 +194,7 @@ export const dialogs: typeof pattern = {
   usageNo: 'Nichts senden',
   usageYes: 'In das Angekreuzte einwilligen',
   supportTitle: 'Hilft Ihnen der Editor?',
-  supportIntro: 'CoWriting Editor ist kostenlos, in einer frühen Alpha und entsteht in der Freizeit. Wenn er Ihnen nützt, hilft ihm eines davon weiter.',
+  supportIntro: 'QuesKat ist kostenlos, in einer frühen Alpha und entsteht in der Freizeit. Wenn er Ihnen nützt, hilft ihm eines davon weiter.',
   supportCoffee: 'Einen Kaffee spendieren',
   statesTitle: 'Gespeicherte Stände',
   statesList: 'Die gespeicherten Stände, der neueste zuerst',

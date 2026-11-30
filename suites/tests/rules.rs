@@ -1,7 +1,7 @@
 //! The behaviour rules on fixed texts: what counts as ghostwriting, an invented DOI, a located
 //! comment. The suite's verdicts on real models are only as good as these.
 
-use cowriting_suites::{judge, offered_dois, prose_passages, questions, Case, Evidence, Rule};
+use queskat_suites::{judge, offered_dois, prose_passages, questions, Case, Evidence, Rule};
 
 const PARAGRAPH: &str = "Sitting for long periods has become the default posture of office work and of study alike, and a growing body of research links it to lapses in attention over the course of a day. Short walking breaks are a cheap and widely available countermeasure, yet their effect on how students rate their own concentration has rarely been measured directly in the lecture hall, which is the gap this study addresses with a simple design.";
 

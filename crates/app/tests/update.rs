@@ -2,12 +2,12 @@
 //! made by running that version), opened with this version: everything is still there, nothing
 //! is reported, and what this version saves keeps the rest.
 
-use cowriting_app::preferences::{self, Preferences, SettingsFile};
-use cowriting_app::{support, usage, Session};
-use cowriting_core::host::DiskHost;
-use cowriting_core::log::parse_log;
-use cowriting_core::sidecar::Sidecar;
-use cowriting_core::stored::Notice;
+use queskat_app::preferences::{self, Preferences, SettingsFile};
+use queskat_app::{support, usage, Session};
+use queskat_core::host::DiskHost;
+use queskat_core::log::parse_log;
+use queskat_core::sidecar::Sidecar;
+use queskat_core::stored::Notice;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,12 +17,12 @@ struct Copy(PathBuf);
 
 impl Copy {
     fn new(name: &str) -> Copy {
-        let root = std::env::temp_dir().join(format!("cowriting-update-{name}-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("queskat-update-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/stored/v0.1.0");
         let copy = Copy(root);
         let document = copy.path("paper/thesis.md");
-        let project = format!("projects/{}", Sidecar::project_key(&cowriting_app::project_files::native(&document)));
+        let project = format!("projects/{}", Sidecar::project_key(&queskat_app::project_files::native(&document)));
         copy.take(&from.join("paper"), "paper");
         copy.take(&from.join("config"), "config");
         std::fs::create_dir_all(copy.path("config/projects")).unwrap();
@@ -51,7 +51,7 @@ impl Copy {
         serde_json::from_str(&std::fs::read_to_string(self.path(relative)).unwrap()).unwrap()
     }
 
-    fn open(&self) -> Result<(Session, cowriting_app::Opened), String> {
+    fn open(&self) -> Result<(Session, queskat_app::Opened), String> {
         Session::open_in(Arc::new(DiskHost), &self.path("paper/thesis.md"), Some(&self.path("config/projects")))
     }
 }
@@ -70,13 +70,13 @@ fn a_project_of_version_0_1_0_opens_with_everything_still_there() {
     let text = opened.text;
 
     // the log: every line is understood, and the Log tab shows what was asked, classified and stated
-    let log = std::fs::read_to_string(copy.path("paper/.cowriting/thesis.md/ai-log/2026-11.jsonl")).unwrap();
+    let log = std::fs::read_to_string(copy.path("paper/.queskat/thesis.md/ai-log/2026-11.jsonl")).unwrap();
     assert_eq!(parse_log(&log).len(), log.lines().count(), "a line of the old log was not understood");
     let view = session.log_view(&text).unwrap();
     assert_eq!(view.turns.iter().map(|turn| turn.asked.as_str()).filter(|asked| ["Any feedback on my methods?", "And the sampling?"].contains(asked)).count(), 2);
     assert!(view.turns.iter().any(|turn| turn.use_ == "adapted"));
     assert_eq!(view.external.iter().map(|stated| stated.tool.as_str()).collect::<Vec<_>>(), ["DeepL"]);
-    assert!(std::fs::read_to_string(copy.path("paper/.cowriting/thesis.md/notes/methods.md")).unwrap().ends_with("Check the sample size."));
+    assert!(std::fs::read_to_string(copy.path("paper/.queskat/thesis.md/notes/methods.md")).unwrap().ends_with("Check the sample size."));
 
     // the project's settings
     let project = session.project_view();
@@ -95,16 +95,16 @@ fn a_project_of_version_0_1_0_opens_with_everything_still_there() {
     assert!(party.experts.iter().find(|expert| expert.persona.id == "grammar-guy").unwrap().is_prompt_edited);
 
     // the document keeps its id: its log goes on, it does not start again
-    let id = copy.json("paper/.cowriting/thesis.md/doc.json")["id"].clone();
+    let id = copy.json("paper/.queskat/thesis.md/doc.json")["id"].clone();
     session.save(&format!("{text}\nOne more sentence.\n")).unwrap();
-    assert_eq!(copy.json("paper/.cowriting/thesis.md/doc.json")["id"], id);
+    assert_eq!(copy.json("paper/.queskat/thesis.md/doc.json")["id"], id);
 }
 
 #[test]
 fn what_this_version_saves_into_an_old_project_keeps_the_rest_and_names_its_form() {
     let copy = Copy::new("saves");
     let (session, opened) = copy.open().unwrap();
-    let project = format!("config/projects/{}", Sidecar::project_key(&cowriting_app::project_files::native(&copy.path("paper/thesis.md"))));
+    let project = format!("config/projects/{}", Sidecar::project_key(&queskat_app::project_files::native(&copy.path("paper/thesis.md"))));
     session.set_live(false, &["grammar-guy".to_string()], &opened.text).unwrap();
     session.set_member("lay-reader", false).unwrap();
     session.unlink_file(&copy.path("paper/rules.md")).unwrap();
@@ -175,18 +175,49 @@ fn settings_that_cannot_be_read_are_set_aside_and_those_of_a_newer_editor_are_no
 #[test]
 fn a_document_last_worked_on_with_a_newer_editor_is_not_opened_and_its_record_stays_as_it_is() {
     let copy = Copy::new("newer");
+    // the stored project is from before the rename: its record is in `.cowriting/`
     let doc = copy.path("paper/.cowriting/thesis.md/doc.json");
     let newer = std::fs::read_to_string(&doc).unwrap().replace("\"schema\": 1", "\"schema\": 2");
     std::fs::write(&doc, &newer).unwrap();
     let refused = copy.open().err().expect("the document is refused");
     assert!(refused.contains("newer version of the editor") && refused.contains("update"), "{refused}");
     assert_eq!(std::fs::read_to_string(&doc).unwrap(), newer);
+    assert_eq!(std::fs::read_to_string(copy.path("paper/.queskat/thesis.md/doc.json")).unwrap(), newer);
+}
+
+#[test]
+fn a_record_from_before_the_rename_is_copied_to_queskat_and_the_old_one_stays_as_it_was() {
+    let copy = Copy::new("legacy");
+    let old = |file: &str| copy.path(&format!("paper/.cowriting/thesis.md/{file}"));
+    let new = |file: &str| copy.path(&format!("paper/.queskat/thesis.md/{file}"));
+    let before: Vec<(String, Vec<u8>)> = ["doc.json", "ai-log/2026-11.jsonl", "notes/methods.md"].iter().map(|f| (f.to_string(), std::fs::read(old(f)).unwrap())).collect();
+    assert!(!std::path::Path::new(&copy.path("paper/.queskat")).exists());
+
+    copy.open().unwrap();
+    for (file, bytes) in &before {
+        assert_eq!(&std::fs::read(old(file)).unwrap(), bytes, "{file} in .cowriting was changed");
+        assert_eq!(&std::fs::read(new(file)).unwrap(), bytes, "{file} was not copied to .queskat");
+    }
+    let leftovers: Vec<_> = std::fs::read_dir(copy.path("paper"))
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with(".queskat-copy-"))
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+
+    // once `.queskat/` is there, `.cowriting/` is never read again: what the editor wrote since is not replaced
+    std::fs::write(new("notes/methods.md"), "written after the rename").unwrap();
+    std::fs::write(old("notes/methods.md"), "written by the plugin").unwrap();
+    copy.open().unwrap();
+    assert_eq!(std::fs::read_to_string(new("notes/methods.md")).unwrap(), "written after the rename");
+    assert_eq!(std::fs::read_to_string(old("notes/methods.md")).unwrap(), "written by the plugin");
 }
 
 #[test]
 fn a_projects_file_that_cannot_be_read_is_named_when_the_document_opens() {
     let copy = Copy::new("named");
-    let project = format!("config/projects/{}/project.json", Sidecar::project_key(&cowriting_app::project_files::native(&copy.path("paper/thesis.md"))));
+    let project = format!("config/projects/{}/project.json", Sidecar::project_key(&queskat_app::project_files::native(&copy.path("paper/thesis.md"))));
     std::fs::write(copy.path(&project), "{ \"files\": [").unwrap();
     let (session, opened) = copy.open().unwrap();
     match opened.notices.as_slice() {

@@ -1,4 +1,4 @@
-# Datenschutzerklärung des CoWriting Editors
+# Datenschutzerklärung von QuesKat
 
 Entwurf vom 24.11.2026. Noch nicht in Kraft: Die Stellen in doppelten eckigen Klammern sind noch auszufüllen, und
 solange eine offen ist, fragt der Editor nichts und sendet nichts.
@@ -41,7 +41,7 @@ API-Schlüssel, Ihr Benutzername, der Name Ihres Computers. Auch das technische 
 
 Chats und Dateien aus anderen KI-Werkzeugen, die Sie zu einer Angabe über die Nutzung außerhalb
 ablegen, werden ebenfalls nirgendwohin gesendet, und die KI, die Sie im Editor fragen, bekommt sie
-nicht. Sie liegen im `.cowriting`-Ordner des Dokuments auf Ihrem Computer. Wer diesen Ordner von
+nicht. Sie liegen im `.queskat`-Ordner des Dokuments auf Ihrem Computer. Wer diesen Ordner von
 Ihnen bekommt, in einem geteilten oder synchronisierten Ordner oder mit einer Abgabe, bekommt
 auch sie: Legen Sie nur die Unterhaltungen ab, die zur Arbeit gehören, und achten Sie darauf,
 was darin über andere Personen steht.

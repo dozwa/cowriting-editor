@@ -1,9 +1,9 @@
 //! The Claude API backend against a recorded stream: what the model said, what it asked for, and
 //! what must go back to it unchanged.
 
-use cowriting_backends::anthropic::{request_body, AnthropicBackend, Assembler};
-use cowriting_core::backend::{Backend, Block, Message, ModelRequest, Role, Stop};
-use cowriting_core::tools::tool_defs;
+use queskat_backends::anthropic::{request_body, AnthropicBackend, Assembler};
+use queskat_core::backend::{Backend, Block, Message, ModelRequest, Role, Stop};
+use queskat_core::tools::tool_defs;
 use serde_json::json;
 use std::io::{Read, Write};
 use std::net::TcpListener;

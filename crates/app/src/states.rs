@@ -1,16 +1,16 @@
 //! Saved states of a document: its text as it was at earlier saves, to go back to.
 //!
 //! They are kept only where the author switched that on, as whole copies in the document's
-//! `.cowriting` folder under `states/`, named by their moment, and the oldest beyond the number the
+//! `.queskat` folder under `states/`, named by their moment, and the oldest beyond the number the
 //! author set are removed. Going back writes the document and adds one line to the AI log
 //! (`RestoreEntry`): the log is never cut, and what it holds from after the state is set aside by
-//! everything that reads it (`cowriting_core::log::in_force`). The text as it was before going
+//! everything that reads it (`queskat_core::log::in_force`). The text as it was before going
 //! back is kept as one more state, so going back can itself be taken back.
 
 use crate::Session;
-use cowriting_core::host::Host;
-use cowriting_core::types::{LogEntry, RestoreEntry};
-use cowriting_core::words::{count_text_words, Format};
+use queskat_core::host::Host;
+use queskat_core::types::{LogEntry, RestoreEntry};
+use queskat_core::words::{count_text_words, Format};
 use serde::Serialize;
 use std::sync::atomic::Ordering;
 

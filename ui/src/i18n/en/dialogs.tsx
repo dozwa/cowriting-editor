@@ -203,7 +203,7 @@ export const dialogs = {
   usageNo: 'Send nothing',
   usageYes: 'Agree to what is ticked',
   supportTitle: 'Does the editor help you?',
-  supportIntro: 'CoWriting Editor is free, in an early alpha, and made in spare time. If it is useful to you, one of these helps it along.',
+  supportIntro: 'QuesKat is free, in an early alpha, and made in spare time. If it is useful to you, one of these helps it along.',
   supportCoffee: 'Buy me a coffee',
   statesTitle: 'Saved states',
   statesList: 'The saved states, newest first',

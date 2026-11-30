@@ -4,7 +4,7 @@
 |---|---|---|
 | Holds | the work in progress | the alpha that is out |
 | For | the developer alone | testers outside |
-| App | CoWriting Editor Dev | CoWriting Editor |
+| App | QuesKat Dev | QuesKat |
 | Version | `0.1.1-dev` | `0.1.1-alpha` |
 | Built | when asked for | when `dev` is merged into it |
 
@@ -46,7 +46,7 @@ ui/node_modules/.bin/tauri build        # an installer of the dev app for this s
 
 gh workflow run ci.yml --ref dev        # or: installers for macOS, Windows and Linux, built by CI
 gh run watch                            # wait for it
-gh run download <run id>                # fetch them; they are named cowriting-editor-dev-<commit>-<system>
+gh run download <run id>                # fetch them; they are named queskat-dev-<commit>-<system>
 ```
 
 `--ref dev` is needed: without it CI takes `main`, and refuses to build the dev app from an
@@ -70,13 +70,13 @@ The merge starts `.github/workflows/release.yml`, which does the rest:
 - **On `main`:** `0.1.1-dev` becomes `0.1.1-alpha` in every file, the entries under "On `dev`, in
   no release" in `CHANGELOG.md` move under a heading "0.1.1, alpha" with the date, and that is
   committed as "Alpha 0.1.1" and tagged `v0.1.1-alpha`.
-- **The installers** of CoWriting Editor are built for macOS, Windows and Linux and put into a
+- **The installers** of QuesKat are built for macOS, Windows and Linux and put into a
   **draft** pre-release, with those changelog entries as its notes.
 - **On `dev`:** `main` is merged back and the version becomes `0.1.2-dev`.
 
 **Before the draft is published, the wiki is brought up to date** with everything this alpha
 brings: go through the issues in the board's column "Dev", each of which names its pages, and
-push the wiki (`git clone https://github.com/dozwa/cowriting-editor.wiki.git`). The wiki and the
+push the wiki (`git clone https://github.com/dozwa/queskat.wiki.git`). The wiki and the
 release then say the same thing on the day testers get it.
 
 Testers see nothing until the draft is published on GitHub: look at the installers first, then

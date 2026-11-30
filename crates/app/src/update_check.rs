@@ -17,20 +17,20 @@ use std::path::Path;
 use std::time::Duration;
 
 /// Where the editor asks. Empty: it does not ask.
-pub const SERVER: &str = "https://raw.githubusercontent.com/dozwa/cowriting-editor/updates/latest.json";
+pub const SERVER: &str = "https://raw.githubusercontent.com/dozwa/queskat/updates/latest.json";
 
 /// The page the releases are on, for an author who gets the installer by hand.
-pub const RELEASES: &str = "https://github.com/dozwa/cowriting-editor/releases";
+pub const RELEASES: &str = "https://github.com/dozwa/queskat/releases";
 
 /// Where a release's files are. A file from anywhere else is not fetched, whatever the server says.
-const FILES: &str = "https://github.com/dozwa/cowriting-editor/releases/download/";
+const FILES: &str = "https://github.com/dozwa/queskat/releases/download/";
 
 /// An answer longer than this is not read: a release's notes are a page or two.
 const LONGEST_ANSWER: usize = 400_000;
 const LONGEST_NOTES: usize = 40_000;
 
 /// The address to ask at, if the editor asks at all. `trial` is an address for tests and trials
-/// (`COWRITING_UPDATE_SERVER`); only this computer is accepted there. A dev version is not a
+/// (`QUESKAT_UPDATE_SERVER`); only this computer is accepted there. A dev version is not a
 /// release and is told about none.
 pub fn server(trial: Option<&str>, version: &str) -> Option<String> {
     match trial.map(str::trim) {
@@ -107,7 +107,7 @@ pub fn files_are_ours(answer: &Value) -> bool {
 }
 
 fn state(file: &Path) -> Value {
-    crate::preferences::read_json(file, &cowriting_core::stored::STATE)
+    crate::preferences::read_json(file, &queskat_core::stored::STATE)
 }
 
 /// Whether the author was told about this version before: the notice comes by itself once for each.
@@ -118,5 +118,5 @@ pub fn was_told(state_file: &Path, version: &str) -> bool {
 pub fn told(state_file: &Path, version: &str) {
     let mut json = state(state_file);
     json["update"] = json!({ "told": version });
-    let _ = crate::preferences::write_json(state_file, &cowriting_core::stored::STATE, &json);
+    let _ = crate::preferences::write_json(state_file, &queskat_core::stored::STATE, &json);
 }

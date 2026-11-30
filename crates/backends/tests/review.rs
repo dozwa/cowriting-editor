@@ -1,19 +1,19 @@
 //! Live review and the point check with a scripted model: what is sent, when, and what ends up
 //! in the log and the sidecar. The clock is the test's.
 
-use cowriting_backends::fake::FakeBackend;
-use cowriting_core::host::{Host, MemoryHost};
-use cowriting_core::review::{check_points, live_review, ms_of, read_check, LiveOutcome, LiveSettings, LiveState};
-use cowriting_core::scope::PointStatus;
-use cowriting_core::turn::{TurnError, Workspace};
-use cowriting_core::types::LogEntry;
-use cowriting_core::watch::Pace;
+use queskat_backends::fake::FakeBackend;
+use queskat_core::host::{Host, MemoryHost};
+use queskat_core::review::{check_points, live_review, ms_of, read_check, LiveOutcome, LiveSettings, LiveState};
+use queskat_core::scope::PointStatus;
+use queskat_core::turn::{TurnError, Workspace};
+use queskat_core::types::LogEntry;
+use queskat_core::watch::Pace;
 use serde_json::json;
 use std::sync::Arc;
 
 const DOCUMENT: &str = "/work/thesis.md";
 const TEXT: &str = "# Thesis\n\nWe recruited 48 subjects from two offices.\n";
-const SIDECAR: &str = "/work/.cowriting/thesis.md";
+const SIDECAR: &str = "/work/.queskat/thesis.md";
 
 fn workspace() -> (Arc<MemoryHost>, Workspace) {
     let host = Arc::new(MemoryHost::default());
@@ -169,7 +169,7 @@ async fn reviews_keep_a_gap_stop_at_the_hourly_limit_and_survive_a_model_that_fa
 
     // hints in the language the author chose for the AI's answers; without a choice, the manuscript's
     assert!(model.requests().last().unwrap().system.contains("Write the hints in the language of the manuscript."));
-    *workspace.languages.write().unwrap() = cowriting_core::turn::Languages { manuscript: None, answers: Some(cowriting_core::disclosure::Lang::De) };
+    *workspace.languages.write().unwrap() = queskat_core::turn::Languages { manuscript: None, answers: Some(queskat_core::disclosure::Lang::De) };
     let mut german = LiveState { baseline: Some(TEXT.into()), ..Default::default() };
     host.set_now("2026-11-23T10:50:00.000Z");
     assert!(matches!(live_review(&workspace, &model, "m", &settings, &mut german, &text(1)).await.unwrap(), LiveOutcome::Reviewed { .. }));

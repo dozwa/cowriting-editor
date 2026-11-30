@@ -1,9 +1,9 @@
 //! The editor's first slice on a real folder: open a file, ask, classify, export, and read what
 //! is on disk afterwards. The model is a script; the files are real.
 
-use cowriting_app::{make_backend, BackendSettings, ExportOptions, Session};
-use cowriting_core::host::DiskHost;
-use cowriting_core::turn::{Ask, TurnEvent};
+use queskat_app::{make_backend, BackendSettings, ExportOptions, Session};
+use queskat_core::host::DiskHost;
+use queskat_core::turn::{Ask, TurnEvent};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -13,7 +13,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Folder {
-        let path = std::env::temp_dir().join(format!("cowriting-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("queskat-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Folder(path)
@@ -83,11 +83,11 @@ async fn open_ask_classify_export_and_everything_is_on_disk() {
     // on disk: the document as the author saved it, and a sidecar for this document only
     assert_eq!(std::fs::read_to_string(folder.path("thesis.md")).unwrap(), edited, "the model's write went nowhere");
     let files = folder.files();
-    assert!(files.contains(&".cowriting/thesis.md/doc.json".to_string()));
-    assert!(files.contains(&format!(".cowriting/thesis.md/snapshots/{}.md", outcome.id)));
+    assert!(files.contains(&".queskat/thesis.md/doc.json".to_string()));
+    assert!(files.contains(&format!(".queskat/thesis.md/snapshots/{}.md", outcome.id)));
     assert!(!files.iter().any(|f| f.contains("/notes/")), "no note was written: {files:?}");
-    assert!(!files.iter().any(|f| f.starts_with(".cowriting/other.md")));
-    let log_file = files.iter().find(|f| f.starts_with(".cowriting/thesis.md/ai-log/") && f.ends_with(".jsonl")).expect("a log file for this month");
+    assert!(!files.iter().any(|f| f.starts_with(".queskat/other.md")));
+    let log_file = files.iter().find(|f| f.starts_with(".queskat/thesis.md/ai-log/") && f.ends_with(".jsonl")).expect("a log file for this month");
     let log = std::fs::read_to_string(folder.path(log_file)).unwrap();
     let kinds: Vec<String> = log.lines().map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["type"].as_str().unwrap().to_string()).collect();
     assert_eq!(kinds, ["prompt", "guard", "response"]);
@@ -118,12 +118,10 @@ async fn open_ask_classify_export_and_everything_is_on_disk() {
         session.export(&ExportOptions { language: "en".into(), format: "md".into(), with_prompts: true, with_answers: true, with_outside: false, ..Default::default() }).unwrap();
     assert_eq!(exported.paths.len(), 2);
     let register = std::fs::read_to_string(&exported.paths[0]).unwrap();
-    assert!(exported.paths[0].ends_with(".cowriting/thesis.md/disclosure/ai-register.en.md"));
-    assert!(register.contains("For “thesis.md”, generative AI was used through the CoWriting Editor in an assisting role only"));
-    assert!(register.contains(&format!(
-        "The version used was CoWriting Editor {}, and the models were served by a script (no model); they are named in the table.",
-        cowriting_app::EDITOR_VERSION
-    )));
+    assert!(exported.paths[0].ends_with(".queskat/thesis.md/disclosure/ai-register.en.md"));
+    assert!(register.contains("For “thesis.md”, generative AI was used through QuesKat in an assisting role only"));
+    assert!(register
+        .contains(&format!("The version used was QuesKat {}, and the models were served by a script (no model); they are named in the table.", queskat_app::EDITOR_VERSION)));
     assert!(register.contains("| General questions | scripted | 1 request, "));
     assert!(register.contains("| adapted: 1 | – |"));
     assert!(register.contains("write_note – write_note ../../../thesis.md\nThese changed nothing."));
@@ -134,9 +132,9 @@ async fn open_ask_classify_export_and_everything_is_on_disk() {
 
     // a save after the first question keeps the sidecar's record of the document current
     session.save(&format!("{edited}More.\n")).unwrap();
-    let info: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(folder.path(".cowriting/thesis.md/doc.json")).unwrap()).unwrap();
+    let info: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(folder.path(".queskat/thesis.md/doc.json")).unwrap()).unwrap();
     assert_eq!(info["file"], "thesis.md");
-    assert_eq!(info["lastHash"], cowriting_core::sidecar::content_hash(&format!("{edited}More.\n")));
+    assert_eq!(info["lastHash"], queskat_core::sidecar::content_hash(&format!("{edited}More.\n")));
 }
 
 #[test]
@@ -151,17 +149,17 @@ fn without_a_key_the_editor_says_so_instead_of_asking() {
     assert_eq!(make_backend(&other("http://localhost:11434/v1"), None).unwrap().provider(), "a local model server (localhost:11434)");
     // Claude Code needs no key of ours, only to be installed
     let claude_code = BackendSettings { backend: "claude-code".into(), model: "sonnet".into(), base_url: String::new(), max_tokens: 0 };
-    std::env::set_var("COWRITING_CLAUDE", "/nowhere/claude");
+    std::env::set_var("QUESKAT_CLAUDE", "/nowhere/claude");
     assert!(make_backend(&claude_code, None).err().unwrap().starts_with("Claude Code was not found on this computer."));
-    std::env::set_var("COWRITING_CLAUDE", concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"));
+    std::env::set_var("QUESKAT_CLAUDE", concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"));
     assert_eq!(make_backend(&claude_code, None).unwrap().provider(), "Anthropic (through Claude Code)");
-    std::env::remove_var("COWRITING_CLAUDE");
+    std::env::remove_var("QUESKAT_CLAUDE");
     assert!(make_backend(&BackendSettings { backend: "something-else".into(), ..Default::default() }, Some("k")).is_err());
 }
 
 #[test]
 fn a_model_is_tested_only_when_the_suite_passed_it() {
-    use cowriting_app::{model_status, tested_models, TestedModel};
+    use queskat_app::{model_status, tested_models, TestedModel};
     let entry = |model: &str, verdict: &str| TestedModel {
         backend: "openai-compatible".into(),
         model: model.into(),
@@ -213,9 +211,9 @@ async fn the_author_briefs_the_party_adds_an_expert_and_asks_it() {
     assert!(expert("health-economist").persona.is_custom && expert("health-economist").is_member);
     assert!(expert("clinician").is_member && !expert("grammar-guy").is_member);
     // what is on disk is what a person can read and edit: the briefing as markdown, the expert as a file
-    let briefing = std::fs::read_to_string(folder.path(".cowriting/thesis.md/party.md")).unwrap();
+    let briefing = std::fs::read_to_string(folder.path(".queskat/thesis.md/party.md")).unwrap();
     assert!(briefing.contains("## reviewer-2 — Reviewer #2\nBe hard on the sampling after all.\n") && !briefing.contains("Go easy"));
-    assert!(std::fs::read_to_string(folder.path(".cowriting/thesis.md/party/health-economist.md")).unwrap().starts_with("---\nname: The Health Economist\n"));
+    assert!(std::fs::read_to_string(folder.path(".queskat/thesis.md/party/health-economist.md")).unwrap().starts_with("---\nname: The Health Economist\n"));
 
     let settings = BackendSettings { backend: format!("fake:{}", folder.path("script.json")), model: "scripted".into(), base_url: String::new(), max_tokens: 0 };
     let backend = make_backend(&settings, None).unwrap();
@@ -357,7 +355,7 @@ async fn the_author_plans_checks_the_points_and_lets_experts_watch() {
     assert_eq!((fields.goal.as_str(), fields.words, fields.sections.len()), ("Zeigen, dass Pausen helfen.", Some(70.0), 1));
     fields.deadline = Some("2027-03-31".into());
     session.set_scope_plan(&fields, false, TEXT).unwrap();
-    let written = std::fs::read_to_string(folder.path(".cowriting/thesis.md/scope.md")).unwrap();
+    let written = std::fs::read_to_string(folder.path(".queskat/thesis.md/scope.md")).unwrap();
     assert!(
         written.starts_with("## Ziel\nZeigen, dass Pausen helfen.\n") && written.contains("- Abgabe: 2027-03-31\n") && written.contains("- Walking breaks: 70, Entwurf\n"),
         "{written}"
@@ -369,7 +367,7 @@ async fn the_author_plans_checks_the_points_and_lets_experts_watch() {
 
     let plan = "## Goal\nShow that breaks help.\n\n## Targets\n- Words: 70\n\n## Sections\n- Walking breaks: 70, draft\n\n## Points\n- 48 people in two offices\n- Breaks help\n- [x] Sitting is common\n";
     session.set_scope(plan, TEXT).unwrap();
-    assert_eq!(std::fs::read_to_string(folder.path(".cowriting/thesis.md/scope.md")).unwrap(), plan);
+    assert_eq!(std::fs::read_to_string(folder.path(".queskat/thesis.md/scope.md")).unwrap(), plan);
     let before = session.scope_view(TEXT).progress.unwrap();
     assert_eq!((before.words.done, before.words.target, before.sections[0].is_found, before.checked_at.as_deref()), (7, Some(70.0), true, None));
 
@@ -385,7 +383,7 @@ async fn the_author_plans_checks_the_points_and_lets_experts_watch() {
     assert_eq!((live.is_on, live.personas.as_slice(), live.pause_ms), (false, ["grammar-guy", "terminologist", "style-coach", "architect"].map(String::from).as_slice(), 20_000));
     assert_eq!((live.gap_ms, live.per_hour), (60_000, 20));
     // the author's own pace is what the tab is told, and it goes back to the standard
-    session.set_pace(cowriting_core::watch::Pace { pause_ms: 45_000, gap_ms: 120_000, per_hour: 6 });
+    session.set_pace(queskat_core::watch::Pace { pause_ms: 45_000, gap_ms: 120_000, per_hour: 6 });
     let slower = session.live_view();
     assert_eq!((slower.pause_ms, slower.gap_ms, slower.per_hour), (45_000, 120_000, 6));
     session.set_pace(Default::default());
@@ -393,7 +391,7 @@ async fn the_author_plans_checks_the_points_and_lets_experts_watch() {
     session.set_live(true, &["architect".to_string()], TEXT).unwrap();
     let written = format!("{TEXT}\nThey walked for five minutes in every hour of work.\n");
     let outcome = session.live_review(backend.as_ref(), "scripted", &written).await.unwrap();
-    assert!(matches!(outcome, cowriting_core::review::LiveOutcome::Reviewed { hints: 1, .. }), "{outcome:?}");
+    assert!(matches!(outcome, queskat_core::review::LiveOutcome::Reviewed { hints: 1, .. }), "{outcome:?}");
     let live = session.live_view();
     assert_eq!((live.is_on, live.personas.as_slice(), live.hints.len()), (true, ["architect".to_string()].as_slice(), 1));
     assert_eq!((live.hints[0].who.as_str(), live.hints[0].line), ("The Architect", 5));
@@ -419,7 +417,7 @@ async fn the_author_plans_checks_the_points_and_lets_experts_watch() {
     let (reopened, _) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();
     assert!(reopened.live_view().is_on && reopened.live_view().hints.is_empty());
     let outcome = reopened.live_review(backend.as_ref(), "scripted", &written).await.unwrap();
-    assert!(matches!(outcome, cowriting_core::review::LiveOutcome::Reviewed { hints: 0, .. }), "{outcome:?}");
+    assert!(matches!(outcome, queskat_core::review::LiveOutcome::Reviewed { hints: 0, .. }), "{outcome:?}");
     // a review that found nothing leaves nothing to classify
     assert_eq!(reopened.log_view(&written).unwrap().stats.unannotated, 0);
     // turning it off is remembered with the document
@@ -433,16 +431,16 @@ async fn the_author_plans_checks_the_points_and_lets_experts_watch() {
 struct OneRecord;
 
 #[async_trait::async_trait]
-impl cowriting_core::sources::References for OneRecord {
-    async fn work(&self, doi: &str) -> Result<Option<cowriting_core::sources::Record>, String> {
-        Ok((doi == "10.1000/Walk.2020").then(|| cowriting_core::sources::Record {
+impl queskat_core::sources::References for OneRecord {
+    async fn work(&self, doi: &str) -> Result<Option<queskat_core::sources::Record>, String> {
+        Ok((doi == "10.1000/Walk.2020").then(|| queskat_core::sources::Record {
             doi: doi.into(),
             title: "Walking breaks and attention in office workers".into(),
             year: "2020".into(),
         }))
     }
 
-    async fn candidates(&self, _query: &str) -> Result<Vec<cowriting_core::sources::Record>, String> {
+    async fn candidates(&self, _query: &str) -> Result<Vec<queskat_core::sources::Record>, String> {
         Ok(Vec::new())
     }
 }
@@ -487,7 +485,7 @@ async fn the_authors_references_are_read_searched_and_checked_but_never_written(
     assert!(session.log_view(text).unwrap().turns.is_empty());
 
     // step by step, so that the window can count along: each step adds to what is kept, and the first starts anew
-    let step = cowriting_app::CHECK_STEP;
+    let step = queskat_app::CHECK_STEP;
     let first = session.check_references_part(&OneRecord, text, 0, false).await.unwrap();
     assert_eq!((first.total, first.checked.rows.len()), (9, step));
     assert_eq!(session.sources_view(text).checked.unwrap().rows.len(), step, "a check that is stopped here keeps what it found");
@@ -497,7 +495,7 @@ async fn the_authors_references_are_read_searched_and_checked_but_never_written(
     let last = session.check_references_part(&OneRecord, text, 2 * step, false).await.unwrap();
     assert_eq!(last.checked.rows, checked.rows);
     // only what the document cites: far fewer questions to Crossref for a text that cites little of a large library
-    let cited = cowriting_core::sources::cited_keys(text);
+    let cited = queskat_core::sources::cited_keys(text);
     let only = session.check_references_part(&OneRecord, text, 0, true).await.unwrap();
     assert!(only.total < 9 && only.total > 0, "{} of 9", only.total);
     assert!(only.checked.rows.iter().all(|row| cited.contains(&row.key)));
@@ -512,8 +510,8 @@ async fn the_authors_references_are_read_searched_and_checked_but_never_written(
 
 #[test]
 fn an_export_is_a_pdf_or_word_file_with_the_references_behind_the_citekeys() {
-    use cowriting_app::export::{check_target, find_program, pandoc_args, references};
-    use cowriting_app::{FileFormat, Paper, PdfChoice};
+    use queskat_app::export::{check_target, find_program, pandoc_args, references};
+    use queskat_app::{FileFormat, Paper, PdfChoice};
     let folder = Folder::new("export");
     let text = "---\ntitle: Walking breaks\nbibliography: refs.bib\n---\n\n# Walking breaks\n\nBreaks help [@smith2020; @ghost1999], as the library says [@fromzotero2024].\n\n# References\n";
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/literature");
@@ -529,7 +527,7 @@ fn an_export_is_a_pdf_or_word_file_with_the_references_behind_the_citekeys() {
     // the file the front matter names lies beside the document, whatever the system's separator
     let beside = format!("{}/refs.bib", session.workspace.sidecar.folder);
     // which references go in: Zotero's for the cited keys first, then the files pandoc can read; a key nobody holds is named
-    let bibliography = cowriting_app::export::bibliography_of(&session.workspace, text);
+    let bibliography = queskat_app::export::bibliography_of(&session.workspace, text);
     let used = references(&bibliography, text, Some(("/kept/references.json", &zotero)));
     assert_eq!((used.files.clone(), used.from_zotero, used.missing.clone()), (vec!["/kept/references.json".to_string(), beside.clone()], 1, vec!["ghost1999".to_string()]));
     let offline = references(&bibliography, text, None);
@@ -585,7 +583,7 @@ fn an_export_is_a_pdf_or_word_file_with_the_references_behind_the_citekeys() {
 
     // the real thing, where pandoc is installed (CI installs it and insists)
     let Some(pandoc) = find_program("pandoc") else {
-        assert!(std::env::var_os("COWRITING_NEED_TOOLS").is_none(), "pandoc is not there: run scripts/fetch-tools.py");
+        assert!(std::env::var_os("QUESKAT_NEED_TOOLS").is_none(), "pandoc is not there: run scripts/fetch-tools.py");
         eprintln!("pandoc is not installed: the export itself was not run");
         return;
     };
@@ -605,7 +603,7 @@ fn an_export_is_a_pdf_or_word_file_with_the_references_behind_the_citekeys() {
     assert!(!Path::new(&folder.path("second.docx")).exists());
     std::fs::write(folder.path("refs.bib"), bib).unwrap();
     // the export wrote the Word file and left everything else as it was: what it took from Zotero is kept nowhere
-    assert_eq!(folder.files(), [".cowriting/thesis.md/doc.json", ".cowriting/thesis.md/sources.json", "pubmed.nbib", "refs.bib", "thesis.docx", "thesis.md"]);
+    assert_eq!(folder.files(), [".queskat/thesis.md/doc.json", ".queskat/thesis.md/sources.json", "pubmed.nbib", "refs.bib", "thesis.docx", "thesis.md"]);
     assert_eq!(std::fs::read_to_string(folder.path("thesis.md")).unwrap(), text);
 
     // a document that was never put to the AI gets no folder for its record from an export, whatever Zotero gave (#35)
@@ -618,12 +616,12 @@ fn an_export_is_a_pdf_or_word_file_with_the_references_behind_the_citekeys() {
     assert_eq!(fresh.files(), ["paper.docx", "paper.md", "refs.bib"]);
 
     // a PDF with the editor's own Typst, on the paper the author chose; an engine that is not there is refused
-    let tools = cowriting_app::export::local_tools();
+    let tools = queskat_app::export::local_tools();
     assert!(session
         .export_document(FileFormat::Pdf, &folder.path("thesis.pdf"), text, None, &PdfChoice { engine: Some("no-such-tex".into()), paper: Paper::A4, ..Default::default() })
         .is_err());
     if tools.pdf_engines.first().map(String::as_str) != Some("typst") {
-        assert!(std::env::var_os("COWRITING_NEED_TOOLS").is_none(), "Typst is not there: run scripts/fetch-tools.py");
+        assert!(std::env::var_os("QUESKAT_NEED_TOOLS").is_none(), "Typst is not there: run scripts/fetch-tools.py");
         eprintln!("Typst is not there: the PDF export was not run");
         return;
     }
@@ -637,8 +635,8 @@ fn an_export_is_a_pdf_or_word_file_with_the_references_behind_the_citekeys() {
 
 #[test]
 fn a_document_with_pictures_exports_with_them_wherever_they_lie() {
-    use cowriting_app::export::{find_program, local_tools};
-    use cowriting_app::{FileFormat, Paper, PdfChoice};
+    use queskat_app::export::{find_program, local_tools};
+    use queskat_app::{FileFormat, Paper, PdfChoice};
     let folder = Folder::new("export-pictures");
     let outside = Folder::new("export-pictures-elsewhere");
     let picture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/pictures/picture.png");
@@ -655,12 +653,12 @@ fn a_document_with_pictures_exports_with_them_wherever_they_lie() {
     std::fs::write(folder.path("thesis.md"), &text).unwrap();
     let (session, _) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();
     if find_program("pandoc").is_none() {
-        assert!(std::env::var_os("COWRITING_NEED_TOOLS").is_none(), "pandoc is not there: run scripts/fetch-tools.py");
+        assert!(std::env::var_os("QUESKAT_NEED_TOOLS").is_none(), "pandoc is not there: run scripts/fetch-tools.py");
         eprintln!("pandoc is not installed: the export with pictures was not run");
         return;
     }
     let pictures = if cfg!(windows) { 3 } else { 4 };
-    let found_all = |made: &cowriting_app::DocumentExport| assert!(!made.warnings.iter().any(|warning| warning.contains("picture")), "{:?}", made.warnings);
+    let found_all = |made: &queskat_app::DocumentExport| assert!(!made.warnings.iter().any(|warning| warning.contains("picture")), "{:?}", made.warnings);
 
     // Word: the pictures are in the file
     let made = session.export_document(FileFormat::Docx, &folder.path("thesis.docx"), &text, None, &PdfChoice::default()).unwrap();
@@ -671,7 +669,7 @@ fn a_document_with_pictures_exports_with_them_wherever_they_lie() {
     // a PDF with each program that is there: Typst (the editor's own, which CI insists on) and a LaTeX where one is installed
     let engines = local_tools().pdf_engines;
     if !engines.iter().any(|engine| engine == "typst") {
-        assert!(std::env::var_os("COWRITING_NEED_TOOLS").is_none(), "Typst is not there: run scripts/fetch-tools.py");
+        assert!(std::env::var_os("QUESKAT_NEED_TOOLS").is_none(), "Typst is not there: run scripts/fetch-tools.py");
         eprintln!("Typst is not there: the PDF export with pictures was not run with it");
     }
     for engine in engines.iter().filter(|engine| ["typst", "xelatex", "pdflatex"].contains(&engine.as_str())) {
@@ -699,7 +697,7 @@ fn a_document_with_pictures_exports_with_them_wherever_they_lie() {
         assert!(Path::new(&folder.path(name)).is_file());
     }
     // nothing of pandoc's or Typst's is left beside the document, and the document is as it was
-    let left: Vec<String> = folder.files().into_iter().filter(|file| !file.starts_with(".cowriting/") && !file.ends_with(".pdf") && !file.ends_with(".docx")).collect();
+    let left: Vec<String> = folder.files().into_iter().filter(|file| !file.starts_with(".queskat/") && !file.ends_with(".pdf") && !file.ends_with(".docx")).collect();
     assert_eq!(left, ["figures and plots/second picture.png", "picture.png", "thesis.md"]);
     assert_eq!(std::fs::read_to_string(folder.path("thesis.md")).unwrap(), text);
 }
@@ -714,10 +712,9 @@ async fn a_document_that_moves_or_was_renamed_keeps_its_log() {
     let settings = BackendSettings { backend: format!("fake:{}", folder.path("script.json")), model: "scripted".into(), base_url: String::new(), max_tokens: 0 };
     let backend = make_backend(&settings, None).unwrap();
     session.ask(backend.as_ref(), Ask { text: "Is line 3 clear?".into(), document_text: TEXT.into(), model: "scripted".into(), ..Default::default() }, &mut |_| {}).await.unwrap();
-    let log_before = std::fs::read_to_string(
-        folder.path(".cowriting/thesis.md/ai-log").to_string() + "/" + &session.workspace.host.list(&folder.path(".cowriting/thesis.md/ai-log")).unwrap()[0],
-    )
-    .unwrap();
+    let log_before =
+        std::fs::read_to_string(folder.path(".queskat/thesis.md/ai-log").to_string() + "/" + &session.workspace.host.list(&folder.path(".queskat/thesis.md/ai-log")).unwrap()[0])
+            .unwrap();
 
     // moved inside the editor, with unsaved changes: the text, the log and the snapshot arrive, the old place is empty
     let edited = format!("{TEXT}\nA new paragraph.\n");
@@ -725,15 +722,15 @@ async fn a_document_that_moves_or_was_renamed_keeps_its_log() {
     assert!(session.move_document(&folder.path("thesis.txt"), &edited).is_err());
     session.move_document(&folder.path("drafts/chapter-1.md"), &edited).unwrap();
     let files = folder.files();
-    assert!(!files.iter().any(|file| file == "thesis.md" || file.starts_with(".cowriting/")), "{files:?}");
+    assert!(!files.iter().any(|file| file == "thesis.md" || file.starts_with(".queskat/")), "{files:?}");
     assert_eq!(std::fs::read_to_string(folder.path("drafts/chapter-1.md")).unwrap(), edited);
     let (moved, opened) = Session::open(Arc::new(DiskHost), &folder.path("drafts/chapter-1.md")).unwrap();
     assert!(opened.orphans.is_empty());
     let view = moved.log_view(&edited).unwrap();
     assert_eq!((view.turns.len(), view.turns[0].asked.as_str()), (1, "Is line 3 clear?"));
-    let month = moved.workspace.host.list(&folder.path("drafts/.cowriting/chapter-1.md/ai-log")).unwrap();
-    assert_eq!(std::fs::read_to_string(folder.path(&format!("drafts/.cowriting/chapter-1.md/ai-log/{}", month[0]))).unwrap(), log_before, "the log moved, byte for byte");
-    let info: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(folder.path("drafts/.cowriting/chapter-1.md/doc.json")).unwrap()).unwrap();
+    let month = moved.workspace.host.list(&folder.path("drafts/.queskat/chapter-1.md/ai-log")).unwrap();
+    assert_eq!(std::fs::read_to_string(folder.path(&format!("drafts/.queskat/chapter-1.md/ai-log/{}", month[0]))).unwrap(), log_before, "the log moved, byte for byte");
+    let info: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(folder.path("drafts/.queskat/chapter-1.md/doc.json")).unwrap()).unwrap();
     assert_eq!(info["file"], "chapter-1.md");
 
     // a place that has a log of its own is refused: neither log may be lost
@@ -752,7 +749,7 @@ async fn a_document_that_moves_or_was_renamed_keeps_its_log() {
     let (renamed, opened) = Session::open(Arc::new(DiskHost), &folder.path("drafts/intro.md")).unwrap();
     assert!(opened.orphans.is_empty());
     assert_eq!(renamed.log_view(&edited).unwrap().turns.len(), 1);
-    assert!(!Path::new(&folder.path("drafts/.cowriting/chapter-1.md")).exists());
+    assert!(!Path::new(&folder.path("drafts/.queskat/chapter-1.md")).exists());
 
     // a document that has its own log is never offered another one, and a changed text is said to be changed
     std::fs::rename(folder.path("drafts/intro.md"), folder.path("drafts/intro-2.md")).unwrap();
@@ -805,16 +802,16 @@ async fn an_answer_the_author_stops_is_logged_as_far_as_it_was_read() {
 
 #[test]
 fn what_is_commented_out_stays_in_the_document_and_is_in_no_export() {
-    use cowriting_app::export::{find_program, local_tools};
-    use cowriting_app::linked::{kind_of, text_of};
-    use cowriting_app::{FileFormat, Paper, PdfChoice};
+    use queskat_app::export::{find_program, local_tools};
+    use queskat_app::linked::{kind_of, text_of};
+    use queskat_app::{FileFormat, Paper, PdfChoice};
     let folder = Folder::new("export-comments");
     // in a line, a paragraph of its own, and one that goes over an empty line
     let text = "# Comments\n\nShown before. <!-- HIDDENINLINE --> Shown after.\n\n<!-- HIDDENBLOCK -->\n\n<!-- HIDDENFIRST\n\nHIDDENSECOND -->\n\nShown last.\n";
     std::fs::write(folder.path("thesis.md"), text).unwrap();
     let (session, _) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();
     if find_program("pandoc").is_none() {
-        assert!(std::env::var_os("COWRITING_NEED_TOOLS").is_none(), "pandoc is not there: run scripts/fetch-tools.py");
+        assert!(std::env::var_os("QUESKAT_NEED_TOOLS").is_none(), "pandoc is not there: run scripts/fetch-tools.py");
         eprintln!("pandoc is not installed: the export with comments was not run");
         return;
     }
@@ -862,7 +859,7 @@ async fn hints_ticked_off_as_done_are_kept_beside_the_log_and_are_no_part_of_it(
     let (session, opened) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();
     assert!(opened.notices.is_empty());
     assert_eq!(session.hint_marks(), [(asked.id.clone(), vec![0, 1])].into_iter().collect());
-    let marks: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(folder.path(".cowriting/thesis.md/marks.json")).unwrap()).unwrap();
+    let marks: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(folder.path(".queskat/thesis.md/marks.json")).unwrap()).unwrap();
     assert_eq!(marks, json!({ "turns": { asked.id.clone(): [0, 1] }, "schema": 1 }));
     let log_after = folder.files().iter().filter(|file| file.contains("/ai-log/")).map(|file| std::fs::read_to_string(folder.path(file)).unwrap()).collect::<String>();
     assert_eq!(log_after, log_before, "ticking a hint writes nothing into the log");
