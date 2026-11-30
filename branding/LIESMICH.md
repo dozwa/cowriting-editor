@@ -35,3 +35,9 @@ Dateinamen: `_hell` = für hellen Hintergrund, `_dunkel` = für dunklen Hintergr
 - **Favicon 16 px** ist unscharf; ab 32 px gut. Eine vereinfachte 16-px-Version gehört zur Reinzeichnung.
 - **Schriften:** Die Schriftzüge sind aus dem Bild ausgeschnitten, nicht gesetzt. Welche Schrift das ist, ist unbekannt; für neuen Text eine ähnliche wählen (z. B. eine kräftige Serifenschrift bzw. Noto Sans Bold).
 - **Rechte:** KI-generiert. Nach Googles Nutzungsbedingungen nutzbar; urheberrechtlicher Schutz für rein KI-erzeugte Bilder ist nach herrschender Meinung kaum gegeben. Keine Rechtsberatung.
+
+## Wo es im Projekt verwendet wird
+
+- **App-Icon:** `src-tauri/icons/` ist aus `03_App-Icons/app-icon_hell_1024px.png` erzeugt (`cd ui && npx tauri icon ../branding/03_App-Icons/app-icon_hell_1024px.png -o ../src-tauri/icons`; die Vorlage liegt zusätzlich als `src-tauri/icons/source.png`).
+- **Im Fenster:** `ui/src/assets/queskat-sign.png` ist eine Kopie von `02_Logo-kompakt_Zeichen/queskat-zeichen_256px_transparent.png` (Willkommensseite, Einstellungen › Über).
+- **README:** `02_Logo-kompakt_Zeichen/queskat-logo-kompakt-horizontal_{hell,dunkel}_transparent.png`, je nach hellem oder dunklem GitHub-Design.

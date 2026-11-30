@@ -18,6 +18,7 @@ import { guideOpensWith } from './more'
 import { SettingsDialog } from './settings'
 import { StatesDialog } from './states'
 import { MODEL_NOTICE, when } from './text'
+import sign from './assets/queskat-sign.png'
 
 /** The side panel is never narrower than this, and the text never narrower than `TEXT_MIN`. */
 const PANEL_MIN = 300
@@ -828,6 +829,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   if (doc === null) {
     return (
       <main className="welcome">
+        <p className="brand"><img src={sign} alt="" />QuesKat</p>
         <h1>{m.app.welcomeTitle}</h1>
         <p className="margin-note">{m.app.welcomeMargin}</p>
         <p className="promise">{m.app.welcomePromise}</p>

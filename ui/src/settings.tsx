@@ -6,6 +6,7 @@ import { LANGUAGES, type LanguageId, language, languageFor, m } from './i18n'
 import { ACTIONS, type Action, HIDEABLE_TABS, LIMITS, type Preferences, STANDARD, keysOf, showKeys, shortcutsOf, whyNot } from './preferences'
 import { More } from './more'
 import { Confirmed, Working } from './parts'
+import sign from './assets/queskat-sign.png'
 
 type Kind = 'anthropic' | 'local' | 'other' | 'claudeCode'
 
@@ -542,7 +543,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
 
           {section === 'about' && (
             <>
-              <p className="version">QuesKat <span className="muted">{m.settings.version(settings.version)}</span></p>
+              <p className="version"><img className="sign" src={sign} alt="" />QuesKat <span className="muted">{m.settings.version(settings.version)}</span></p>
               <p>{m.settings.whatItIs}</p>
               <p className="hint">{m.settings.alphaNote}</p>
               <dl className="where">

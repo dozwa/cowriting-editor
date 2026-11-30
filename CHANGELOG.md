@@ -15,6 +15,9 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Added
 
+- **QuesKat has a logo.** The meerkat with glasses is the app's icon, stands above the welcome
+  page and beside the version in the settings (About). The logo files, in every size and for
+  light and dark backgrounds, are in `branding/` (see its `LIESMICH.md`).
 - **"More" leads on to the user guide.** An opened explanation ends, where the guide has a page
   for it, with "In the guide": the page of the wiki opens in your browser (in English). The
   pages are fixed in the app, as every address it opens is. (#41)

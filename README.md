@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/02_Logo-kompakt_Zeichen/queskat-logo-kompakt-horizontal_dunkel_transparent.png">
+    <img alt="QuesKat – Assisted Editor" src="branding/02_Logo-kompakt_Zeichen/queskat-logo-kompakt-horizontal_hell_transparent.png" width="420">
+  </picture>
+</p>
+
 # QuesKat
 
 A desktop markdown editor with assist-only AI co-writing. You write; the AI gives feedback, asks
