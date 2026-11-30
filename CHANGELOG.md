@@ -13,7 +13,10 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-Nothing yet.
+#### Changed
+
+- **The icon is easier to make out in the dock.** The meerkat fills 70 % of the app icon instead
+  of 42 %, on macOS, Windows and Linux.
 
 ## Releases
 
