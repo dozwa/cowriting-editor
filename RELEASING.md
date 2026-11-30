@@ -84,6 +84,32 @@ signed, and this app carries pandoc and Typst in `Contents/Resources/tools/`. If
 rejects them, they have to be signed in the workflow before bundling, or moved to Tauri's
 `externalBin`, which signs them.
 
+### Until the secrets are set: signing the macOS image by hand
+
+The release workflow then puts an image into the draft whose app has no Developer ID. v0.1.0 and
+v0.2.1 were signed and notarised by hand on a Mac that holds the certificate, with the app from
+the draft, so that what is shipped is what CI built:
+
+```
+ID="Developer ID Application: Dorian Zwanzig (6FU5VYZU97)"
+gh release download v0.2.1-alpha --pattern '*.dmg'            # the image from the draft
+hdiutil attach -nobrowse -readonly QuesKat_*.dmg && ditto /Volumes/QuesKat/QuesKat.app work/QuesKat.app && hdiutil detach /Volumes/QuesKat
+codesign --force --options runtime --timestamp --sign "$ID" work/QuesKat.app/Contents/Resources/tools/{pandoc,typst}
+codesign --force --options runtime --timestamp --sign "$ID" work/QuesKat.app
+mkdir stage && ditto work/QuesKat.app stage/QuesKat.app && ln -s /Applications stage/Applications
+hdiutil create -volname QuesKat -srcfolder stage -fs HFS+ -format UDZO QuesKat_0.2.1-alpha_aarch64.dmg
+codesign --timestamp --sign "$ID" QuesKat_0.2.1-alpha_aarch64.dmg
+xcrun notarytool submit QuesKat_0.2.1-alpha_aarch64.dmg --keychain-profile queskat --wait
+xcrun stapler staple QuesKat_0.2.1-alpha_aarch64.dmg
+spctl -a -vv -t open --context context:primary-signature QuesKat_0.2.1-alpha_aarch64.dmg   # "Notarized Developer ID"
+gh release upload v0.2.1-alpha QuesKat_0.2.1-alpha_aarch64.dmg --clobber
+```
+
+`queskat` is a profile in the keychain, made once with `xcrun notarytool store-credentials`
+(the Apple ID of the developer account, team `6FU5VYZU97`, and an app-specific password); run
+that in Terminal, since its password prompt needs one. pandoc and Typst under the hardened
+runtime were notarised without complaint.
+
 ## Windows: code signing
 
 Certificates for individuals now come on a hardware token or as a cloud service (Azure Trusted
