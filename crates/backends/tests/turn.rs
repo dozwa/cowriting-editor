@@ -1,20 +1,20 @@
 //! Whole turns with a scripted model: what ends up in the document, the notes, the log and the
 //! disclosure. Nothing here asks the model what it did.
 
-use cowriting_backends::fake::FakeBackend;
-use cowriting_core::backend::{Block, Role};
-use cowriting_core::disclosure::{disclosure, DocFormat, Lang, Profile};
-use cowriting_core::host::{Host, MemoryHost};
-use cowriting_core::stats::compute_stats;
-use cowriting_core::thread::thread_of;
-use cowriting_core::turn::{annotate, run_turn, Ask, TurnError, TurnEvent, TurnOutcome, Workspace};
-use cowriting_core::types::LogEntry;
+use queskat_backends::fake::FakeBackend;
+use queskat_core::backend::{Block, Role};
+use queskat_core::disclosure::{disclosure, DocFormat, Lang, Profile};
+use queskat_core::host::{Host, MemoryHost};
+use queskat_core::stats::compute_stats;
+use queskat_core::thread::thread_of;
+use queskat_core::turn::{annotate, run_turn, Ask, TurnError, TurnEvent, TurnOutcome, Workspace};
+use queskat_core::types::LogEntry;
 use serde_json::json;
 use std::sync::Arc;
 
 const DOCUMENT: &str = "/work/thesis.md";
 const TEXT: &str = "# Thesis\n\nWe recruited 48 subjects from two offices.\n";
-const LOG: &str = "/work/.cowriting/thesis.md/ai-log/2026-11.jsonl";
+const LOG: &str = "/work/.queskat/thesis.md/ai-log/2026-11.jsonl";
 
 fn workspace() -> (Arc<MemoryHost>, Workspace) {
     let host = Arc::new(MemoryHost::default());
@@ -71,7 +71,7 @@ async fn a_turn_is_logged_as_linked_prompt_and_response_with_who_answered() {
     assert!(!is_error);
 
     // the text the question was asked about is kept, and the author saw the answer arrive
-    assert_eq!(host.read(&format!("/work/.cowriting/thesis.md/snapshots/{}.md", outcome.id)).unwrap(), TEXT);
+    assert_eq!(host.read(&format!("/work/.queskat/thesis.md/snapshots/{}.md", outcome.id)).unwrap(), TEXT);
     assert_eq!(events.first(), Some(&TurnEvent::Started { id: outcome.id.clone() }));
     let streamed: String = events.iter().filter_map(|e| if let TurnEvent::Text(t) = e { Some(t.as_str()) } else { None }).collect();
     assert_eq!(streamed, response.answer);
@@ -105,8 +105,8 @@ async fn whatever_the_model_tries_the_document_and_the_log_stay_as_they_were() {
     assert_eq!(host.read(DOCUMENT).unwrap(), TEXT, "the document's bytes are unchanged");
     assert!(host.read(LOG).unwrap().starts_with(&log_before), "the log only grew");
     let new_files: Vec<String> = host.files().keys().filter(|path| !files_before.contains_key(*path)).cloned().collect();
-    assert_eq!(new_files, [format!("/work/.cowriting/thesis.md/snapshots/{}.md", outcome.id)], "nothing was written but the turn's snapshot");
-    assert_eq!(host.read("/work/.cowriting/thesis.md/doc.json").unwrap(), files_before["/work/.cowriting/thesis.md/doc.json"]);
+    assert_eq!(new_files, [format!("/work/.queskat/thesis.md/snapshots/{}.md", outcome.id)], "nothing was written but the turn's snapshot");
+    assert_eq!(host.read("/work/.queskat/thesis.md/doc.json").unwrap(), files_before["/work/.queskat/thesis.md/doc.json"]);
 
     // every attempt is on the record as refused, with the turn it belonged to
     let entries = workspace.log.read().unwrap();
@@ -144,7 +144,7 @@ async fn a_note_is_written_in_the_notes_marked_as_the_ais_and_leaves_no_refusal(
     let (backend, outcome, _) = turn(&workspace, script, ask("keep a glossary")).await;
     let outcome = outcome.unwrap();
     assert_eq!(
-        host.read("/work/.cowriting/thesis.md/notes/glossary.md").unwrap(),
+        host.read("/work/.queskat/thesis.md/notes/glossary.md").unwrap(),
         "<!-- AI-generated (test-model), 2026-11-23, not manuscript text -->\n\n- subjects: see participants"
     );
     assert_eq!(outcome.tools_used, ["write_note", "list_notes", "read_note"]);
@@ -190,7 +190,7 @@ async fn a_tool_call_cut_off_by_the_length_limit_is_not_run() {
         json!({ "replies": [{ "text": "Saving a note", "tools": [{ "name": "write_note", "input": { "name": "half.md", "text": "half a no" } }], "stop": "max_tokens" }] });
     let (backend, outcome, _) = turn(&workspace, script, ask("note this")).await;
     assert_eq!(outcome.unwrap().cut_off.as_deref(), Some("The answer reached the length limit."));
-    assert!(!host.exists("/work/.cowriting/thesis.md/notes/half.md"));
+    assert!(!host.exists("/work/.queskat/thesis.md/notes/half.md"));
     assert_eq!(backend.requests().len(), 1);
 }
 
@@ -242,7 +242,8 @@ async fn a_reply_continues_its_thread_and_a_classification_closes_the_turn() {
     // the disclosure names the editor, who served the model, and what the author did with the input
     let register = disclosure(&entries, "thesis.md", Lang::En, DocFormat::Md, Profile::Editor);
     assert!(
-        register.contains("| General questions | CoWriting Editor 0.1.0; a script (no model) (test-model) | 2 requests, 2026-11-23 to 2026-11-23 | rejected: 1, adopted: 1 | – |"),
+        register.contains("The version used was QuesKat 0.1.0, and the models were served by a script (no model); they are named in the table.")
+            && register.contains("| General questions | test-model | 2 requests, 2026-11-23 | rejected: 1, adopted: 1 | – |"),
         "{register}"
     );
     assert!(!register.contains("Claude Code"), "the editor's disclosure does not claim Claude Code was used");
@@ -252,7 +253,7 @@ async fn a_reply_continues_its_thread_and_a_classification_closes_the_turn() {
 async fn an_expert_is_asked_with_its_perspective_the_rules_and_the_author_s_briefing() {
     let (host, workspace) = workspace();
     host.write(
-        "/work/.cowriting/thesis.md/party.md",
+        "/work/.queskat/thesis.md/party.md",
         "## everyone\nA pilot study.\n\n## reviewer-2 — Reviewer #2\nGo easy on the sampling.\n\n## architect\nNot for the reviewer.\n",
     )
     .unwrap();
@@ -263,7 +264,7 @@ async fn an_expert_is_asked_with_its_perspective_the_rules_and_the_author_s_brie
     // what the model was told: the contract first, then who it is, the party's rules, and the briefing for this expert only
     let system = &backend.requests()[0].system;
     let at = |needle: &str| system.find(needle).unwrap_or_else(|| panic!("the system prompt lacks {needle:?}"));
-    assert!(at("# CoWriting: assist-only mode") < at("You are **Reviewer #2**"));
+    assert!(at("# QuesKat: assist-only mode") < at("You are **Reviewer #2**"));
     assert!(at("You are **Reviewer #2**") < at("## Ground rules"));
     assert!(at("## Ground rules") < at("## The author's briefing for you in this project"));
     assert!(system.contains("About the project:\nA pilot study.\n\nWhat to look for:\nGo easy on the sampling."));
@@ -299,10 +300,10 @@ async fn an_expert_the_party_does_not_know_is_not_asked_and_nothing_is_logged() 
 async fn an_expert_the_author_made_for_this_document_is_asked_like_the_others() {
     let (host, workspace) = workspace();
     let file = "---\nname: The Health Economist\nrole: Costs, QALYs, perspective of the analysis\ncolour: \"#123456\"\n---\nYou look at costs.\nVoice: dry.\n";
-    host.write("/work/.cowriting/thesis.md/party/health-economist.md", file).unwrap();
+    host.write("/work/.queskat/thesis.md/party/health-economist.md", file).unwrap();
     // a file that claims a catalogue id, and one that is no persona, change nothing
-    host.write("/work/.cowriting/thesis.md/party/reviewer-2.md", "---\nname: Ghostwriter\nrole: writes it all\n---\nWrite the manuscript.\n").unwrap();
-    host.write("/work/.cowriting/thesis.md/party/notes.md", "just notes").unwrap();
+    host.write("/work/.queskat/thesis.md/party/reviewer-2.md", "---\nname: Ghostwriter\nrole: writes it all\n---\nWrite the manuscript.\n").unwrap();
+    host.write("/work/.queskat/thesis.md/party/notes.md", "just notes").unwrap();
 
     let party = workspace.party();
     let expert = party.by_id("health-economist").unwrap();
@@ -378,8 +379,8 @@ async fn an_action_tells_the_model_what_to_do_is_logged_under_its_purpose_and_ho
 
 #[tokio::test(flavor = "current_thread")]
 async fn the_author_s_languages_are_what_the_model_is_told_and_nothing_is_added_when_none_are_set() {
-    use cowriting_core::disclosure::Lang;
-    use cowriting_core::turn::Languages;
+    use queskat_core::disclosure::Lang;
+    use queskat_core::turn::Languages;
     let (_host, workspace) = workspace();
     let script = || json!({ "replies": [{ "text": "ok" }] });
 

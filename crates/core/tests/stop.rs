@@ -1,6 +1,6 @@
 //! Stopping work under way: heard at once, from any thread, and not by the work that comes after.
 
-use cowriting_core::turn::Halt;
+use queskat_core::turn::Halt;
 use std::sync::Arc;
 
 #[test]

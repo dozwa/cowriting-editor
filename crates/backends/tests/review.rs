@@ -1,19 +1,19 @@
 //! Live review and the point check with a scripted model: what is sent, when, and what ends up
 //! in the log and the sidecar. The clock is the test's.
 
-use cowriting_backends::fake::FakeBackend;
-use cowriting_core::host::{Host, MemoryHost};
-use cowriting_core::review::{check_points, live_review, ms_of, read_check, LiveOutcome, LiveSettings, LiveState};
-use cowriting_core::scope::PointStatus;
-use cowriting_core::turn::{TurnError, Workspace};
-use cowriting_core::types::LogEntry;
-use cowriting_core::watch::Pace;
+use queskat_backends::fake::FakeBackend;
+use queskat_core::host::{Host, MemoryHost};
+use queskat_core::review::{check_points, live_review, ms_of, read_check, LiveOutcome, LiveSettings, LiveState};
+use queskat_core::scope::PointStatus;
+use queskat_core::turn::{TurnError, Workspace};
+use queskat_core::types::LogEntry;
+use queskat_core::watch::Pace;
 use serde_json::json;
 use std::sync::Arc;
 
 const DOCUMENT: &str = "/work/thesis.md";
 const TEXT: &str = "# Thesis\n\nWe recruited 48 subjects from two offices.\n";
-const SIDECAR: &str = "/work/.cowriting/thesis.md";
+const SIDECAR: &str = "/work/.queskat/thesis.md";
 
 fn workspace() -> (Arc<MemoryHost>, Workspace) {
     let host = Arc::new(MemoryHost::default());
@@ -28,7 +28,7 @@ fn backend(replies: serde_json::Value) -> FakeBackend {
 }
 
 fn watching(ids: &[&str]) -> LiveSettings {
-    LiveSettings { is_on: true, personas: ids.iter().map(|id| id.to_string()).collect() }
+    LiveSettings { is_on: true, personas: ids.iter().map(|id| id.to_string()).collect(), extra: Default::default() }
 }
 
 #[test]
@@ -36,6 +36,31 @@ fn the_clock_is_read_in_milliseconds() {
     assert_eq!(ms_of("1970-01-01T00:00:00.000Z"), 0);
     assert_eq!(ms_of("1970-01-02T01:02:03.456Z"), 86_400_000 + 3_723_456);
     assert_eq!(ms_of("2026-11-23T10:01:00Z") - ms_of("2026-11-23T10:00:00.500Z"), 59_500);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn what_is_commented_out_is_not_reviewed_until_its_marks_come_off() {
+    let (host, workspace) = workspace();
+    let model = backend(json!([{ "text": "[]" }, { "text": "[]" }]));
+    let (settings, mut state) = (watching(&["grammar-guy"]), LiveState::default());
+    live_review(&workspace, &model, "m", &settings, &mut state, TEXT).await.unwrap();
+
+    // a paragraph written inside a comment that spans an empty line, and a remark at the end of a line
+    let aside = format!("{TEXT}\n<!--\nThey recieved a reminder every hour.\n\nAnd they walked a good deal more often.\n-->\n");
+    assert_eq!(live_review(&workspace, &model, "m", &settings, &mut state, &aside).await.unwrap(), LiveOutcome::Unchanged);
+    assert!(model.requests().is_empty(), "nothing of a comment is sent to the live review");
+
+    // new prose beside a comment: the prose is sent with its own line number, the comment is not
+    let beside = format!("{aside}\nThe offices were chosen by the works council. <!-- check this with Anna first -->\n");
+    assert!(matches!(live_review(&workspace, &model, "m", &settings, &mut state, &beside).await.unwrap(), LiveOutcome::Reviewed { .. }));
+    let sent = format!("{:?}", model.requests()[0].messages[0].content);
+    assert!(sent.contains("11| The offices were chosen by the works council.") && !sent.contains("check this with Anna") && !sent.contains("recieved"), "{sent}");
+
+    // the marks come off: what was set aside is text now, and is looked at
+    host.set_now("2026-11-23T10:05:00.000Z");
+    let back = beside.replace("<!--\n", "").replace("\n-->\n", "\n");
+    assert!(matches!(live_review(&workspace, &model, "m", &settings, &mut state, &back).await.unwrap(), LiveOutcome::Reviewed { .. }));
+    assert!(format!("{:?}", model.requests()[1].messages[0].content).contains("They recieved a reminder every hour."));
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -72,12 +97,21 @@ async fn only_what_the_author_changed_is_sent_and_the_review_is_logged_with_its_
     let hints = &state.hints;
     assert_eq!(hints.iter().map(|h| (h.who.as_str(), h.line)).collect::<Vec<_>>(), [("Grammar Guy", 5), ("The Architect", 5)]);
     let entries = workspace.log.read().unwrap();
-    let [LogEntry::Prompt(prompt), LogEntry::Response(response)] = entries.as_slice() else { panic!("a prompt and a response, got {entries:?}") };
-    assert_eq!((prompt.origin.as_deref(), prompt.category.as_str(), prompt.text.as_str()), (Some("watch"), "language", "Live review (grammar-guy, architect) of thesis.md l.5–5"));
-    assert_eq!(response.personas, ["grammar-guy", "architect"]);
-    assert_eq!(response.answer, "grammar-guy l.5: 'recieved' is misspelled: received\narchitect l.5: Two claims in one sentence: which one is this paragraph about?");
+    // one entry of the log for each hint, so that each can be classified on its own
+    let [LogEntry::Prompt(prompt), LogEntry::Response(response), LogEntry::Prompt(second), LogEntry::Response(other)] = entries.as_slice() else {
+        panic!("two prompts, each with its response, got {entries:?}")
+    };
+    assert_eq!(
+        (prompt.origin.as_deref(), prompt.category.as_str(), prompt.text.as_str()),
+        (Some("watch"), "language", "Live review (grammar-guy, architect) of thesis.md l.5–5, hint 1 of 2")
+    );
+    assert_eq!((second.origin.as_deref(), second.text.as_str()), (Some("watch"), "Live review (grammar-guy, architect) of thesis.md l.5–5, hint 2 of 2"));
+    assert_eq!((response.personas.as_slice(), other.personas.as_slice()), (["grammar-guy".to_string()].as_slice(), ["architect".to_string()].as_slice()));
+    assert_eq!(response.answer, "grammar-guy l.5: 'recieved' is misspelled: received");
+    assert_eq!(other.answer, "architect l.5: Two claims in one sentence: which one is this paragraph about?");
     assert_eq!((response.backend.as_deref(), response.model.as_deref()), (Some("fake"), Some("m")));
-    assert!(hints.iter().all(|h| h.turn == prompt.id));
+    assert_eq!(hints.iter().map(|h| h.turn.as_str()).collect::<Vec<_>>(), [prompt.id.as_str(), second.id.as_str()]);
+    assert_ne!(prompt.id, second.id);
     // the document as it was sent is kept, and the document itself is as the author left it
     assert_eq!(host.read(&format!("{SIDECAR}/snapshots/{}.md", prompt.id)).unwrap(), written);
     assert_eq!(host.read(DOCUMENT).unwrap(), TEXT);
@@ -135,7 +169,7 @@ async fn reviews_keep_a_gap_stop_at_the_hourly_limit_and_survive_a_model_that_fa
 
     // hints in the language the author chose for the AI's answers; without a choice, the manuscript's
     assert!(model.requests().last().unwrap().system.contains("Write the hints in the language of the manuscript."));
-    *workspace.languages.write().unwrap() = cowriting_core::turn::Languages { manuscript: None, answers: Some(cowriting_core::disclosure::Lang::De) };
+    *workspace.languages.write().unwrap() = queskat_core::turn::Languages { manuscript: None, answers: Some(queskat_core::disclosure::Lang::De) };
     let mut german = LiveState { baseline: Some(TEXT.into()), ..Default::default() };
     host.set_now("2026-11-23T10:50:00.000Z");
     assert!(matches!(live_review(&workspace, &model, "m", &settings, &mut german, &text(1)).await.unwrap(), LiveOutcome::Reviewed { .. }));

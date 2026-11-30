@@ -1,18 +1,24 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
-import type { ProjectView as Project, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, Use } from './api'
+import type { Figures, ScopePlan, ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use } from './api'
 import { ExpertsPanel } from './experts'
 import { LivePanel, ScopePanel, span } from './plan'
 import { SourcesPanel } from './sources'
+import { ProjectPanel } from './project'
 import { seeView } from './diagnostics'
-import { DisclosureDialog, ExportDialog, FeedbackDialog, SupportDialog, UsageDialog } from './dialogs'
+import { Confirmed, Popover } from './parts'
+import { DisclosureDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
 import { Tour, TOUR } from './tour'
 import { createEditor, type Editor, type Format } from './editor'
+import type { Finding } from './exportcheck'
 import { FormatBar, MarkdownHelp } from './formatbar'
 import { AskPanel, LogPanel } from './panels'
-import { languageFor, m, setLanguage } from './i18n'
-import { type Action, type Preferences, STANDARD, TAB_OF, type Tab, type TabAction, applyLook, keysOf, shortcutsOf } from './preferences'
+import { language as shownLanguage, languageFor, m, setLanguage } from './i18n'
+import { type Action, type Preferences, STANDARD, TABS, TAB_OF, type Tab, type TabAction, applyLook, keysOf, shortcutsOf } from './preferences'
+import { guideOpensWith } from './more'
 import { SettingsDialog } from './settings'
+import { StatesDialog } from './states'
 import { MODEL_NOTICE, when } from './text'
+import sign from './assets/queskat-sign.png'
 
 /** The side panel is never narrower than this, and the text never narrower than `TEXT_MIN`. */
 const PANEL_MIN = 300
@@ -25,7 +31,7 @@ type Look = { buttons: boolean; lineNumbers: boolean; source: boolean }
 function rememberedLook(): Look {
   const look: Look = { buttons: true, lineNumbers: false, source: false }
   try {
-    const kept = JSON.parse(localStorage.getItem('cowriting.look') ?? 'null') as Partial<Look> | null
+    const kept = JSON.parse(localStorage.getItem('queskat.look') ?? 'null') as Partial<Look> | null
     for (const key of ['buttons', 'lineNumbers', 'source'] as const) if (typeof kept?.[key] === 'boolean') look[key] = kept[key]
   } catch {
     // the standard look, then
@@ -36,7 +42,7 @@ function rememberedLook(): Look {
 /** The panel's width as the author left it, kept in this window's storage; null for the standard width. */
 function rememberedPanel(): number | null {
   try {
-    const kept = Number(localStorage.getItem('cowriting.panel'))
+    const kept = Number(localStorage.getItem('queskat.panel'))
     return Number.isFinite(kept) && kept >= PANEL_MIN ? kept : null
   } catch {
     return null
@@ -59,13 +65,16 @@ export type Live = {
   steps: string[]
 }
 
-const EMPTY_LOG: LogView = { stats: { turns: 0, today: 0, unannotated: 0, aiText: 0, annotations: 0, rejected: 0, guardEvents: 0 }, turns: [], guard: [], aiText: [], external: [], words: 0 }
+const EMPTY_LOG: LogView = { stats: { turns: 0, today: 0, unannotated: 0, aiText: 0, annotations: 0, rejected: 0, guardEvents: 0 }, turns: [], guard: [], aiText: [], external: [], words: 0, chars: { withSpaces: 0, withoutSpaces: 0 }, savedStates: 0 }
 
 /** What the author is told when text from an AI answer entered the document. */
 function foundNotice(rows: AiTextRow[]): string {
   const words = rows.reduce((sum, row) => sum + row.words, 0)
   return m.app.found(words, rows.every(row => row.source === 'paste'), rows.every(row => row.kind === 'correction'))
 }
+
+/** The kinds of picture the export can use, by what a browser calls them, with their file ending. */
+const PICTURE_KINDS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/webp': 'webp', 'application/pdf': 'pdf' }
 
 export function App({ api, makeEditor = createEditor }: Props) {
   const host = useRef<HTMLDivElement>(null)
@@ -78,12 +87,18 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [thread, setThread] = useState<ThreadMessage[]>([])
   const [live, setLive] = useState<Live | null>(null)
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<'settings' | 'disclosure' | 'export' | 'markdown' | 'feedback' | 'bug' | null>(null)
+  const [dialog, setDialog] = useState<'settings' | 'disclosure' | 'export' | 'markdown' | 'feedback' | 'bug' | 'states' | null>(null)
   /** The step of the tour that is shown; null when it is not running. */
   const [tourStep, setTourStep] = useState<number | null>(null)
   /** The editor asked for support at this start, and the author answered. */
   const [isAsked, setAsked] = useState(false)
+  /** The newer version of the editor a check found, if one did. */
+  const [newer, setNewer] = useState<Extract<UpdateFound, { state: 'newer' }> | null>(null)
+  /** The update dialog: with the newer version that is known, or asking the server itself ('check'). */
+  const [updating, setUpdating] = useState<'known' | 'check' | null>(null)
   const [project, setProject] = useState<Project | null>(null)
+  // the project of several files this document is one of; null for a document on its own
+  const [files, setFiles] = useState<ProjectOverview | null>(null)
   const [isWithoutTools, setWithoutTools] = useState(false)
   const [party, setParty] = useState<PartyView | null>(null)
   const [watching, setWatching] = useState<LiveView | null>(null)
@@ -98,11 +113,22 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [found, setFound] = useState('')
   /** The author said the logs without a document are not this one's. */
   const [orphansSeen, setOrphansSeen] = useState(false)
+  const [marks, setMarks] = useState<Record<string, number[]>>({})
+  const [moving, setMoving] = useState<{ target: string; pictures: PicturesToMove } | null>(null)
+  const [storedSeen, setStoredSeen] = useState(false)
   const [panelWidth, setPanelWidth] = useState(rememberedPanel)
   const [look, setLook] = useState(rememberedLook)
+  /** The places the export will read differently from the view, and what opens their list from the export dialog. */
+  const [differs, setDiffers] = useState<Finding[]>([])
+  const [differsOpened, setDiffersOpened] = useState(0)
   /** The preferences as the settings dialog has them while it is open, to show at once. */
   const [preview, setPreview] = useState<Preferences | null>(null)
   const preferences = settings?.preferences ?? STANDARD
+  // an opened explanation may end with a link to its page of the user guide; this is how that page is opened
+  useEffect(() => {
+    guideOpensWith(page => void api.openGuide(`guide:${page}`).catch(e => setError(String(e))))
+    return () => guideOpensWith(null)
+  }, [api])
   const preferencesRef = useRef(preferences)
   preferencesRef.current = preferences
   useEffect(() => applyLook(preview ?? preferences), [preview, preferences])
@@ -119,7 +145,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     const next = { ...look, [key]: !look[key] }
     setLook(next)
     try {
-      localStorage.setItem('cowriting.look', JSON.stringify(next))
+      localStorage.setItem('queskat.look', JSON.stringify(next))
     } catch {
       // not remembered, then
     }
@@ -132,8 +158,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
     const next = width === null ? null : Math.round(Math.min(Math.max(width, PANEL_MIN), Math.max(PANEL_MIN, window.innerWidth - TEXT_MIN)))
     setPanelWidth(next)
     try {
-      if (next === null) localStorage.removeItem('cowriting.panel')
-      else localStorage.setItem('cowriting.panel', String(next))
+      if (next === null) localStorage.removeItem('queskat.panel')
+      else localStorage.setItem('queskat.panel', String(next))
     } catch {
       // not remembered, then
     }
@@ -148,6 +174,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
       setLog(await api.logView(text))
       setScope(await api.scope(text))
       setSources(await api.sources(text))
+      // the other files are read from disk for this, so only while the overview is looked at
+      if (tabRef.current === 'project') setFiles(await api.projectFiles(text))
     } catch (e) {
       fail(e)
     }
@@ -254,6 +282,31 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }
 
+  const saveScopePlan = async (plan: ScopePlan): Promise<boolean> => {
+    if (editor.current === null) return false
+    try {
+      await api.setScopePlan(plan, shownLanguage === 'de', editor.current.getText())
+      setScope(await api.scope(editor.current.getText()))
+      setError('')
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    }
+  }
+
+  /** The headings that are the document's sections: those of the topmost level that has more than one, so that a lone title is not taken for a section. */
+  const sectionHeadings = async (): Promise<string[]> => {
+    try {
+      const headings = (await api.figures(editor.current?.getText() ?? '')).sections.filter(section => section.level > 0)
+      const level = [1, 2, 3, 4, 5, 6].find(level => headings.filter(heading => heading.level === level).length > 1) ?? Math.min(...headings.map(heading => heading.level))
+      return headings.filter(heading => heading.level === level).map(heading => heading.title)
+    } catch (e) {
+      fail(e)
+      return []
+    }
+  }
+
   const checkPoints = async () => {
     if (editor.current === null) return
     setChecking(true)
@@ -279,18 +332,26 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const refreshRef = useRef(refreshLog)
   refreshRef.current = refreshLog
   const counting = useRef<number | undefined>(undefined)
+  const selecting = useRef<number | undefined>(undefined)
+  const [selected, setSelected] = useState<Counted | null>(null)
+  /** The detail behind the count, asked for when its panel is opened. */
+  const [figures, setFigures] = useState<Figures | null>(null)
   const autosaving = useRef<number | undefined>(undefined)
 
   const show = useCallback(
     async (opened: Opened) => {
       setDoc(opened)
       setOrphansSeen(false)
+      setSelected(null)
+      if (opened.notices.length > 0) setStoredSeen(false)
       setThread([])
       setLive(null)
       setError('')
       editor.current?.setText(opened.text)
       setDirty(false)
       setLog(await api.logView(opened.text))
+      setMarks(await api.hintMarks())
+      setPicturesFolder(await api.picturesFolder())
       setParty(await api.party())
       setProject(await api.project())
       // a document can have an AI of its own: what holds now is asked for again
@@ -298,6 +359,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       setWatching(await api.liveView())
       setScope(await api.scope(opened.text))
       setSources(await api.sources(opened.text))
+      setFiles(await api.projectFiles(opened.text))
       setWatchStatus('')
       setNewHints(0)
       editor.current?.focus()
@@ -323,6 +385,17 @@ export function App({ api, makeEditor = createEditor }: Props) {
         }
       },
       onPaste: (text, line) => void pastedRef.current(text, line),
+      onPicture: file => void pastePictureRef.current(file),
+      // what is selected is counted once the selection rests; a bare cursor shows the document's count again
+      onChecked: setDiffers,
+      onSelect: (from, to) => {
+        window.clearTimeout(selecting.current)
+        if (from === to) return setSelected(null)
+        selecting.current = window.setTimeout(() => {
+          const text = editor.current?.getText()
+          if (text !== undefined) api.countSelection(text, from, to).then(setSelected, () => setSelected(null))
+        }, 200)
+      },
     })
     editor.current.setText(doc.text)
     setDirty(false)
@@ -346,6 +419,18 @@ export function App({ api, makeEditor = createEditor }: Props) {
       .catch(fail)
   }, [api, show])
 
+  // once at each start, unless the author switched it off: is there a newer version? A check that fails says nothing.
+  useEffect(() => {
+    api.updateAtStart().then(
+      found => {
+        if (found?.state !== 'newer') return
+        setNewer(found)
+        if (found.isNews) setUpdating('known')
+      },
+      () => {},
+    )
+  }, [api])
+
   const leaveIsFine = async () => !isDirty || (await api.confirmLeave())
 
   const open = async () => {
@@ -363,7 +448,22 @@ export function App({ api, makeEditor = createEditor }: Props) {
     if (doc === null || editor.current === null) return
     try {
       const target = await api.pickMove(doc.path)
-      if (target !== null) await show(await api.moveDocument(target, editor.current.getText()))
+      if (target === null) return
+      const text = editor.current.getText()
+      // pictures the text names from its folder would stay behind: the author says what becomes of them
+      const pictures = await api.picturesToMove(target, text)
+      if (pictures.inside.length + pictures.outside.length > 0) setMoving({ target, pictures })
+      else await show(await api.moveDocument(target, text))
+    } catch (e) {
+      fail(e)
+    }
+  }
+  const moveWith = async (pictures: 'copy' | 'leave') => {
+    const target = moving?.target
+    setMoving(null)
+    if (target === undefined || editor.current === null) return
+    try {
+      await show(await api.moveDocument(target, editor.current.getText(), pictures))
     } catch (e) {
       fail(e)
     }
@@ -435,6 +535,25 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }
 
+  /** An answer to a question an expert asked goes into what that expert is told about the document; the assistant's into what all are told. */
+  const answerQuestion = (persona: string, question: string, answer: string): Promise<boolean> => {
+    const before = (persona === '' ? party?.everyone : party?.experts.find(expert => expert.id === persona)?.brief) ?? ''
+    const added = m.app.answeredQuestion(question, answer)
+    return changeParty(() => api.setBrief(persona === '' ? 'everyone' : persona, before.trim() === '' ? added : `${before.trim()}\n\n${added}`))
+  }
+
+  /** Ticks hints of an answer off as done. Shown at once; if it cannot be kept, the tick is taken back. */
+  const mark = async (id: string, done: number[]) => {
+    const before = marks
+    setMarks({ ...marks, [id]: done })
+    try {
+      await api.setHintMarks(id, done)
+    } catch (e) {
+      setMarks(before)
+      fail(e)
+    }
+  }
+
   const annotate = async (id: string, use: Use, note: string) => {
     try {
       await api.annotate(id, use, note)
@@ -467,7 +586,133 @@ export function App({ api, makeEditor = createEditor }: Props) {
     setTab(to)
     if (to === 'live') setNewHints(0)
     if (to === 'sources') void refreshLog()
+    if (to === 'project') void api.projectFiles(editor.current?.getText() ?? '').then(setFiles, fail)
   }
+
+  // a project of several files: what is open is saved before another file takes its place
+  const folderOf = (path: string) => path.replace(/[\\/][^\\/]*$/, '')
+  const saveIfChanged = async () => {
+    if (!isDirty || editor.current === null) return
+    const rows = await api.saveDocument(editor.current.getText())
+    setDirty(false)
+    if (rows.length > 0) setFound(foundNotice(rows))
+  }
+  const openFile = async (path: string) => {
+    try {
+      await saveIfChanged()
+      await show(await api.openDocument(path))
+    } catch (e) {
+      fail(e)
+    }
+  }
+  /** A change to the project's list, then the overview as it is now. */
+  const withFiles = async (change: () => Promise<unknown>): Promise<boolean> => {
+    try {
+      await change()
+      setFiles(await api.projectFiles(editor.current?.getText() ?? ''))
+      setError('')
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    }
+  }
+  /** The open document joins or leaves a project: it is opened again, because its experts and settings are other ones then. */
+  const reopened = async (change: () => Promise<unknown>) => {
+    if (doc === null) return
+    try {
+      await saveIfChanged()
+      await change()
+      await show(await api.openDocument(doc.path))
+      setError('')
+    } catch (e) {
+      fail(e)
+    }
+  }
+  const makeProject = async () => {
+    if (doc === null) return
+    try {
+      const path = await api.pickProject(doc.path)
+      if (path !== null) await reopened(() => api.makeProject(path))
+    } catch (e) {
+      fail(e)
+    }
+  }
+  const addFile = async (pick: (folder: string) => Promise<string | null>) => {
+    if (files === null) return
+    try {
+      const path = await pick(folderOf(files.path))
+      if (path !== null) await withFiles(() => api.addProjectFile(path))
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  // the picture button: the author chooses the file, and the editor writes its path as seen from the document
+  const [chosenPicture, setChosenPicture] = useState<{ file: string; seen: Picture } | null>(null)
+  const [picturesFolder, setPicturesFolder] = useState('images')
+  const pastePictureRef = useRef<(file: File) => Promise<void>>(async () => {})
+  const dropFilesRef = useRef<(paths: string[], x: number, y: number) => Promise<void>>(async () => {})
+  const insertPicture = async () => {
+    if (doc === null) return
+    try {
+      const file = await api.pickPicture(doc.path.slice(0, Math.max(0, doc.path.length - doc.name.length - 1)))
+      if (file === null) return
+      const seen = await api.picture(file)
+      // outside the document's folder the author says whether it is copied
+      if (seen.isInside) editor.current?.format('image', seen.path)
+      else setChosenPicture({ file, seen })
+    } catch (e) {
+      fail(e)
+    }
+  }
+  const copyPicture = async (file: string, into: string) => {
+    setChosenPicture(null)
+    try {
+      editor.current?.format('image', (await api.copyPicture(file, into)).path)
+      setPicturesFolder(await api.picturesFolder())
+    } catch (e) {
+      fail(e)
+    }
+  }
+  // a picture from the clipboard has no file: it is saved into the project's pictures folder and named in the text
+  const pastePicture = async (file: File) => {
+    const kind = PICTURE_KINDS[file.type]
+    if (kind === undefined) return fail(m.app.notAPicture(file.type))
+    try {
+      const saved = await api.pastePicture(kind, Array.from(new Uint8Array(await file.arrayBuffer())))
+      editor.current?.format('image', saved.path)
+    } catch (e) {
+      fail(e)
+    }
+  }
+  pastePictureRef.current = pastePicture
+  // files dropped on the app's window: each picture as the button would take it, where it was dropped
+  const dropFiles = async (paths: string[], x: number, y: number) => {
+    if (doc === null || dialogRef.current !== null) return
+    editor.current?.cursorAt(x, y)
+    for (const file of paths) {
+      try {
+        const seen = await api.picture(file)
+        if (seen.isInside) editor.current?.format('image', seen.path)
+        // one question at a time: a picture outside the folder is asked about, and the rest of the drop waits for another
+        else return setChosenPicture({ file, seen })
+      } catch (e) {
+        return fail(e)
+      }
+    }
+  }
+  dropFilesRef.current = dropFiles
+  // while files are held over the window, the text shows where they would go; not behind a dialog, which takes no drop
+  useEffect(
+    () =>
+      api.onFilesDropped(
+        (paths, x, y) => void dropFilesRef.current(paths, x, y),
+        at => editor.current?.dropAt(dialogRef.current === null ? at : null),
+      ),
+    [api],
+  )
+  const format = (kind: Format) => (kind === 'image' ? void insertPicture() : editor.current?.format(kind))
 
   // the shortcuts, as the author set them; they rest while a dialog is open
   const act = useRef<(action: Action) => void>(() => {})
@@ -480,14 +725,21 @@ export function App({ api, makeEditor = createEditor }: Props) {
     else if (doc === null) return
     else if (action === 'save') void save()
     else if (action === 'export') setDialog('export')
+    else if (action === 'find') editor.current?.find()
     else if (action === 'ask') {
       setTab('ask')
       window.setTimeout(() => document.querySelector<HTMLElement>('.composer textarea')?.focus())
     } else if (action in TAB_OF) showTab(TAB_OF[action as TabAction])
-    else editor.current?.format(action as Format)
+    else format(action as Format)
   }
   const dialogRef = useRef(dialog)
   dialogRef.current = dialog
+  // a tab the author hides while it is open gives way to the next one that is shown
+  const hiddenTabs = preferences.hiddenTabs.join(' ')
+  useEffect(() => {
+    const hidden: Tab[] = preferencesRef.current.hiddenTabs
+    if (hidden.includes(tabRef.current)) setTab([...TABS.slice(TABS.indexOf(tabRef.current) + 1), ...TABS].find(next => !hidden.includes(next)) ?? 'ask')
+  }, [hiddenTabs])
   // which tab and which dialog were shown goes into the technical log: names of the editor's own
   useEffect(() => seeView(`tab:${tab}`), [tab])
   useEffect(() => {
@@ -502,7 +754,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       const action = (Object.keys(keys) as Action[]).find(id => keys[id] === pressed)
       if (action === undefined) return
       // a markdown shortcut writes into the text, so it only works while the cursor is there
-      const isOfTheWindow = ['save', 'open', 'new', 'export', 'settings', 'ask', 'buttons', 'lineNumbers', 'source', 'calm'].includes(action) || action in TAB_OF
+      const isOfTheWindow = ['save', 'open', 'new', 'find', 'export', 'settings', 'ask', 'buttons', 'lineNumbers', 'source', 'calm'].includes(action) || action in TAB_OF
       if (!isOfTheWindow && !(event.target instanceof Element && event.target.closest('.sheet') !== null)) return
       event.preventDefault()
       event.stopPropagation()
@@ -523,17 +775,30 @@ export function App({ api, makeEditor = createEditor }: Props) {
     // who skipped the tour before setting up the AI is offered that now, as before there was a tour
     if (settings !== null && settings.isFirstRun && !settings.isReady) setDialog('settings')
   }
-  const settingsDialog = dialog === 'settings' && settings !== null && (
-    <SettingsDialog api={api} getText={doc === null ? undefined : () => editor.current?.getText() ?? ''} onTour={() => (setDialog(null), toStep(0))} settings={settings} project={doc === null ? null : project} documentName={doc?.name ?? ''} onPreview={setPreview} onClose={saved => (setDialog(null), saved !== null && (setSettings(saved), setWithoutTools(false), doc !== null && void api.project().then(setProject, () => {}), void api.liveView().then(setWatching, () => {})))} />
+  const settingsDialog = dialog === 'settings' && settings !== null && !settings.terms.isDue && (
+    <SettingsDialog api={api} getText={doc === null ? undefined : () => editor.current?.getText() ?? ''} onTour={() => (setDialog(null), toStep(0))} onUpdate={() => (setDialog(null), setUpdating('check'))} settings={settings} project={doc === null ? null : project} documentName={doc?.name ?? ''} onPreview={setPreview} onClose={saved => (setDialog(null), saved !== null && (setSettings(saved), setWithoutTools(false), doc !== null && void api.project().then(setProject, () => {}), void api.liveView().then(setWatching, () => {})))} />
   )
+  // before anything else: the terms of use, at the first start and when they changed. Nothing else is shown until the author agreed.
+  const isTermsDue = settings !== null && settings.terms.isDue
+  const termsAgreed = () => {
+    if (settings === null) return
+    setSettings({ ...settings, terms: { ...settings.terms, isDue: false } })
+    // the check for a newer version waited for this
+    void api.updateAtStart().then(found => found?.state === 'newer' && (setNewer(found), found.isNews && setUpdating('known')), () => {})
+  }
   // asked once, and only where there is somewhere to send to and a privacy statement in force
   const isUsageDue = settings !== null && settings.usage.isAvailable && !settings.usage.isAsked && !settings.isFirstRun && dialog === null && tourStep === null
-  const isSupportDue = !isUsageDue && settings !== null && settings.asking.isDue && !isAsked && !settings.isFirstRun && dialog === null && tourStep === null
-  const otherDialogs = settings !== null && (
+  const isSupportDue = !isUsageDue && updating === null && settings !== null && settings.asking.isDue && !isAsked && !settings.isFirstRun && dialog === null && tourStep === null
+  const otherDialogs = settings !== null && isTermsDue ? (
+    <TermsDialog api={api} isChange={settings.terms.isChange} onAgreed={termsAgreed} />
+  ) : settings !== null && (
     <>
       {(dialog === 'feedback' || dialog === 'bug') && <FeedbackDialog api={api} settings={settings} kind={dialog === 'bug' ? 'bug' : 'idea'} getText={doc === null ? undefined : () => editor.current?.getText() ?? ''} onClose={() => setDialog(null)} />}
       {tourStep !== null && dialog === null && <Tour step={tourStep} hasDocument={doc !== null} isReady={settings.isReady} onStep={toStep} onSettings={() => setDialog('settings')} onEnd={endTour} />}
       {isUsageDue && <UsageDialog api={api} onAnswered={saved => (setSettings({ ...settings, preferences: saved ?? settings.preferences, usage: { ...settings.usage, isAsked: true } }), void api.getSettings().then(now => setSettings({ ...now, usage: { ...now.usage, isAsked: true } }), () => {}))} />}
+      {updating !== null && dialog === null && tourStep === null && !isUsageDue && !settings.isFirstRun && (
+        <UpdateDialog api={api} version={settings.version} found={updating === 'known' ? newer : null} beforeInstall={saveIfChanged} onFound={found => setNewer(found.state === 'newer' ? found : null)} onClose={() => setUpdating(null)} />
+      )}
       {isSupportDue && <SupportDialog api={api} withStar={settings.asking.withStar} onFeedback={() => (setAsked(true), setDialog('feedback'))} onClose={() => setAsked(true)} />}
     </>
   )
@@ -547,7 +812,12 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {m.app.reportBug}
     </button>
   )
-  const version = settings !== null && <span className="version" title={m.app.alphaTitle}>{m.app.alpha(settings.version)}</span>
+  const version = settings !== null && (
+    <>
+      <span className="version" title={m.app.alphaTitle}>{shownVersion(settings.version, m.app.alpha)}</span>
+      {newer !== null && <button className="link newer" onClick={() => setUpdating('known')} title={m.app.updateAvailableTitle}>{m.app.updateAvailable(newer.version)}</button>}
+    </>
+  )
   const isScripted = settings?.backend.startsWith('fake:') ?? false
   const notice = [
     settings === null || isScripted ? '' : MODEL_NOTICE[settings.modelStatus],
@@ -559,6 +829,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   if (doc === null) {
     return (
       <main className="welcome">
+        <p className="brand"><img src={sign} alt="" />QuesKat</p>
         <h1>{m.app.welcomeTitle}</h1>
         <p className="margin-note">{m.app.welcomeMargin}</p>
         <p className="promise">{m.app.welcomePromise}</p>
@@ -578,6 +849,14 @@ export function App({ api, makeEditor = createEditor }: Props) {
   }
 
   const open_ = log.stats.unannotated
+  // a hidden tab is in the row while it is the open one (a shortcut, the tour or a link led there). A live review that is on
+  // is said in the status bar, whatever the row shows: a review that sends the text to a provider never runs out of sight
+  const inRow = (which: Tab) => which === tab || !(preferences.hiddenTabs as Tab[]).includes(which)
+  const stored = [...(settings?.notices ?? []), ...doc.notices]
+  const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path
+
+  // in a project another file may have a record where this one has none
+  const nothingToDisclose = log.stats.turns === 0 && log.external.length === 0 && files === null
   return (
     <div className="app">
       <header className="bar">
@@ -585,14 +864,24 @@ export function App({ api, makeEditor = createEditor }: Props) {
         <button data-tour="open" onClick={create}>{m.app.new}</button>
         <button onClick={() => void save()} disabled={!isDirty}>{m.app.save}</button>
         <button onClick={() => void move()} title={m.app.moveTitle}>{m.app.move}</button>
+        {(preferences.keepStates || log.savedStates > 0) && <button onClick={() => setDialog('states')} title={m.app.statesTitle}>{m.app.states}</button>}
         <span className="name" title={doc.path}>
+          {files !== null && <button className="link of-project" title={m.app.tabProjectTitle} onClick={() => showTab('project')}>{files.name}</button>}
           {doc.name}
           <span className={isDirty ? 'state dirty' : 'state'}>{isDirty ? m.app.notSaved : m.app.saved}</span>
         </span>
         <span className="spacer" />
-        <span className="muted">{m.app.words(log.words)}</span>
+        <Popover
+          className="count"
+          label={m.app.countDetail}
+          title={m.app.countDetailTitle}
+          onOpen={() => void api.figures(editor.current?.getText() ?? '').then(setFigures, () => setFigures(null))}
+          opener={selected === null ? <span className="muted">{m.app.words(log.words)} · {m.app.chars(log.chars.withSpaces)}</span> : <span className="muted counted-selection" role="status">{m.app.selectedCount(selected.words, selected.chars.withSpaces)}</span>}
+        >
+          <CountDetail whole={{ words: log.words, chars: log.chars }} selected={selected} figures={figures} />
+        </Popover>
         <button data-tour="finish" onClick={() => setDialog('export')}>{m.app.export}</button>
-        <button data-tour="finish" onClick={() => setDialog('disclosure')} disabled={log.stats.turns === 0 && log.external.length === 0} title={log.stats.turns === 0 && log.external.length === 0 ? m.app.nothingToDisclose : undefined}>{m.app.disclosure}</button>
+        <button data-tour="finish" onClick={() => setDialog('disclosure')}>{m.app.disclosure}</button>
         <button data-tour="settings around" onClick={() => setDialog('settings')}>{m.app.settings}</button>
         {bugButton}
       </header>
@@ -605,6 +894,14 @@ export function App({ api, makeEditor = createEditor }: Props) {
             </p>
           ))}
           <button className="link" onClick={() => setOrphansSeen(true)}>{m.app.newDocumentHere}</button>
+        </div>
+      )}
+      {stored.length > 0 && !storedSeen && (
+        <div className="notice" role="note">
+          {stored.map(notice => (
+            <p key={notice.file}>{notice.what === 'setAside' ? m.app.storedSetAside(fileName(notice.file), fileName(notice.keptAs)) : m.app.storedNewer(fileName(notice.file))}</p>
+          ))}
+          <button className="link" onClick={() => setStoredSeen(true)}>{m.app.dismiss}</button>
         </div>
       )}
       {found !== '' && (
@@ -621,7 +918,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       )}
       <div className="work" ref={work} style={panelWidth === null ? undefined : ({ '--panel': `${panelWidth}px` } as CSSProperties)}>
         <section className="page" data-tour="write">
-          {look.buttons && <FormatBar keys={shortcutsOf(preferences.shortcuts)} onFormat={kind => editor.current?.format(kind)} onHelp={() => setDialog('markdown')} />}
+          {look.buttons && <FormatBar keys={shortcutsOf(preferences.shortcuts)} onFormat={format} onHelp={() => setDialog('markdown')} />}
           <div className="sheet" ref={host} />
         </section>
         <aside className="panel" data-tour="panel">
@@ -653,18 +950,23 @@ export function App({ api, makeEditor = createEditor }: Props) {
           />
           <nav className="tabs" role="tablist">
             <button role="tab" title={m.app.tabAskTitle} aria-selected={tab === 'ask'} onClick={() => showTab('ask')}>{m.app.tabAsk}</button>
-            <button role="tab" title={m.app.tabExpertsTitle} aria-selected={tab === 'experts'} onClick={() => showTab('experts')}>{m.app.tabExperts}</button>
-            <button role="tab" title={m.app.tabLiveTitle} aria-selected={tab === 'live'} onClick={() => showTab('live')}>
-              {m.app.tabLive}{newHints > 0 && <span className="badge hints" title={m.app.newHints(newHints)}>{newHints}</span>}
-            </button>
-            <button role="tab" title={m.app.tabPlanTitle} aria-selected={tab === 'scope'} onClick={() => showTab('scope')}>{m.app.tabPlan}</button>
-            <button role="tab" title={m.app.tabSourcesTitle} aria-selected={tab === 'sources'} onClick={() => showTab('sources')}>{m.app.tabSources}</button>
-            <button role="tab" title={m.app.tabLogTitle} aria-selected={tab === 'log'} onClick={() => showTab('log')}>
-              {m.app.tabLog}{open_ > 0 && <span className="badge" title={m.app.toClassify(open_)}>{open_}</span>}
-            </button>
+            {inRow('experts') && <button role="tab" title={m.app.tabExpertsTitle} aria-selected={tab === 'experts'} onClick={() => showTab('experts')}>{m.app.tabExperts}</button>}
+            {inRow('live') && (
+              <button role="tab" title={m.app.tabLiveTitle} aria-selected={tab === 'live'} onClick={() => showTab('live')}>
+                {m.app.tabLive}{newHints > 0 && <span className="badge hints" title={m.app.newHints(newHints)}>{newHints}</span>}
+              </button>
+            )}
+            {inRow('scope') && <button role="tab" title={m.app.tabPlanTitle} aria-selected={tab === 'scope'} onClick={() => showTab('scope')}>{m.app.tabPlan}</button>}
+            {inRow('project') && <button role="tab" title={m.app.tabProjectTitle} aria-selected={tab === 'project'} onClick={() => showTab('project')}>{m.app.tabProject}</button>}
+            {inRow('sources') && <button role="tab" title={m.app.tabSourcesTitle} aria-selected={tab === 'sources'} onClick={() => showTab('sources')}>{m.app.tabSources}</button>}
+            {inRow('log') && (
+              <button role="tab" title={m.app.tabLogTitle} aria-selected={tab === 'log'} onClick={() => showTab('log')}>
+                {m.app.tabLog}{open_ > 0 && <span className="badge" title={m.app.toClassify(open_)}>{open_}</span>}
+              </button>
+            )}
           </nav>
           {tab === 'ask' ? (
-            <AskPanel thread={thread} live={live} turns={log.turns} isReady={settings?.isReady ?? true} notice={notice} party={shownParty} onAsk={ask} onAnnotate={annotate} onJump={line => editor.current?.jumpToLine(line)} onNew={() => setThread([])} onStop={() => void api.stopAnswer().catch(fail)} onSettings={() => setDialog('settings')} />
+            <AskPanel thread={thread} live={live} turns={log.turns} isReady={settings?.isReady ?? true} notice={notice} party={shownParty} onAsk={ask} onAnnotate={annotate} marks={marks} onMark={(id, done) => void mark(id, done)} onAnswerQuestion={answerQuestion} onJump={line => editor.current?.jumpToLine(line)} onNew={() => setThread([])} onStop={() => void api.stopAnswer().catch(fail)} onSettings={() => setDialog('settings')} />
           ) : tab === 'experts' && shownParty !== null ? (
             <ExpertsPanel
               party={shownParty}
@@ -691,9 +993,23 @@ export function App({ api, makeEditor = createEditor }: Props) {
               onAdd={(name, role, looksAt) => changeParty(() => api.addExpert(name, role, looksAt))}
             />
           ) : tab === 'live' && watching !== null && shownParty !== null ? (
-            <LivePanel view={watching} party={shownParty} status={watchStatus} isReady={settings?.isReady ?? true} onChange={(isOn, personas) => void changeWatching(isOn, personas)} onJump={line => editor.current?.jumpToLine(line)} onOpen={openTurn} />
+            <LivePanel view={watching} party={shownParty} status={watchStatus} isReady={settings?.isReady ?? true} onChange={(isOn, personas) => void changeWatching(isOn, personas)} onJump={line => editor.current?.jumpToLine(line)} onOpen={openTurn} turns={log.turns} onAnnotate={annotate} />
           ) : tab === 'scope' && scope !== null ? (
-            <ScopePanel view={scope} canCheck={settings?.isReady ?? true} isChecking={isChecking} note={checkNote} onSave={saveScope} onCheck={() => void checkPoints()} onJump={line => editor.current?.jumpToLine(line)} />
+            <ScopePanel view={scope} canCheck={settings?.isReady ?? true} isChecking={isChecking} note={checkNote} onSave={saveScope} onSavePlan={saveScopePlan} onHeadings={sectionHeadings} onCheck={() => void checkPoints()} onJump={line => editor.current?.jumpToLine(line)} />
+          ) : tab === 'project' ? (
+            <ProjectPanel
+              view={files}
+              onMake={() => void makeProject()}
+              onOpen={path => void openFile(path)}
+              onAdd={() => void addFile(api.pickProjectFile)}
+              onAddNew={() => void addFile(api.pickNewDocument)}
+              onRemove={path => void (files?.files.find(file => file.path === path)?.isOpen === true ? reopened(() => api.removeProjectFile(path)) : withFiles(() => api.removeProjectFile(path)))}
+              onOrder={paths => void withFiles(() => api.orderProjectFiles(paths))}
+              onRename={(path, name) => withFiles(() => api.renameProjectFile(path, name))}
+              onMoveOpen={() => void move()}
+              onGoal={(goal, words) => withFiles(() => api.setProjectGoal(goal, words))}
+              onAiReads={may => void withFiles(() => api.setProjectAiReadsFiles(may))}
+            />
           ) : tab === 'sources' && sources !== null ? (
             <SourcesPanel
               view={sources}
@@ -709,11 +1025,20 @@ export function App({ api, makeEditor = createEditor }: Props) {
               onNoStyle={async () => void (await withSources(() => api.removeStyle()))}
               onStyles={() => void api.openGuide('styles').catch(fail)}
               onSearch={query => withSources(text => api.searchSources(query, text))}
-              onCheck={async () => void (await withSources(text => api.checkReferences(text)))}
+              onCheck={async (citedOnly, progress, isStopped) => {
+                // a few references at a time: the panel counts along, shows what is found, and can stop between two steps
+                for (let from = 0; ; ) {
+                  const part = await withSources(text => api.checkReferencesPart(text, from, citedOnly))
+                  if (part === null) return
+                  from = part.checked.rows.length
+                  progress(from, part.total)
+                  if (from >= part.total || isStopped()) return
+                }
+              }}
               onCite={key => editor.current?.insert(`[@${key}]`)}
             />
           ) : (
-            <LogPanel log={log} onOpen={openTurn} onJump={line => editor.current?.jumpToLine(line)} onExternal={async stated => {
+            <LogPanel log={log} onAnnotate={annotate} onOpen={openTurn} onJump={line => editor.current?.jumpToLine(line)} chats={{ pick: api.pickChat, read: api.readChats }} onExternal={async stated => {
               try {
                 await api.stateExternal(stated)
                 await refreshLog()
@@ -746,14 +1071,87 @@ export function App({ api, makeEditor = createEditor }: Props) {
           <button aria-pressed={look.source} onClick={() => turn('source')} title={m.app.sourceTitle}>{m.app.source}</button>
           <button data-tour="around" aria-pressed={preferences.calm} onClick={() => void setCalm(!preferences.calm)} title={m.app.calmTitle}>{m.app.calm}</button>
         </span>
+        {doc !== null && differs.length > 0 && (
+          <Popover className="differs" label={m.app.exportDiffersLabel} title={m.app.exportDiffersTitle} opened={differsOpened} opener={m.app.exportDiffers(differs.length)}>
+            <p className="muted">{m.app.exportDiffersIntro}</p>
+            <ul>
+              {differs.map(finding => (
+                <li key={`${finding.rule}-${finding.from}`}>
+                  <button className="link" onClick={() => editor.current?.jumpToLine(finding.line)}>{m.app.exportDiffersLine(finding.line)}</button>
+                  <span>{m.app.exportDiffersRule[finding.rule](finding.count ?? 0)}</span>
+                  {finding.fix !== undefined && <button onClick={() => editor.current?.mend(finding)}>{m.app.exportDiffersMend(finding.fix.length)}</button>}
+                </li>
+              ))}
+            </ul>
+          </Popover>
+        )}
+        {watching?.isOn === true && <button className="live-on" title={m.app.liveOnTitle} onClick={() => setTab('live')}>{m.app.liveOn}</button>}
         <span>{m.app.logged(log.stats.turns, open_, log.guard.length)}</span>
         {version}
       </footer>
       {settingsDialog}
       {otherDialogs}
+      {moving !== null && <MovePicturesDialog inside={moving.pictures.inside} outside={moving.pictures.outside} onCopy={() => void moveWith('copy')} onLeave={() => void moveWith('leave')} onClose={() => setMoving(null)} />}
+      {chosenPicture !== null && <PictureDialog name={chosenPicture.seen.name} linkedAs={chosenPicture.seen.path} folder={picturesFolder} onCopy={into => void copyPicture(chosenPicture.file, into)} onLink={() => (editor.current?.format('image', chosenPicture.seen.path), setChosenPicture(null))} onClose={() => setChosenPicture(null)} />}
+      {dialog === 'states' && <StatesDialog api={api} getText={() => editor.current?.getText() ?? ''} isKeeping={preferences.keepStates} onRestored={text => (editor.current?.setText(text), setDirty(false), setError(''), void refreshLog())} onClose={() => setDialog(null)} />}
       {dialog === 'markdown' && <MarkdownHelp onOpen={which => void api.openGuide(which).catch(fail)} onClose={() => setDialog(null)} />}
-      {dialog === 'export' && <ExportDialog api={api} getText={() => editor.current?.getText() ?? ''} onClose={() => setDialog(null)} />}
-      {dialog === 'disclosure' && <DisclosureDialog api={api} language={here.disclosureLanguage !== 'document' ? here.disclosureLanguage : writing} open={open_} onClose={() => setDialog(null)} />}
+      {dialog === 'export' && <ExportDialog api={api} getText={() => editor.current?.getText() ?? ''} differs={differs.length} onShowDiffers={() => (setDialog(null), setDiffersOpened(n => n + 1))} onClose={() => setDialog(null)} />}
+      {dialog === 'disclosure' && <DisclosureDialog api={api} nothing={nothingToDisclose ? m.app.nothingToDisclose : ''} language={here.disclosureLanguage !== 'document' ? here.disclosureLanguage : writing} open={open_} hasOutside={log.external.some(stated => stated.attachments.length > 0)} project={files === null ? null : { name: files.name, files: files.files.length }} onClose={() => setDialog(null)} />}
     </div>
   )
+}
+
+/** The version in the footer. One that says what it is ("0.1.1-dev", "0.1.1-alpha") stands as it is; a bare number is called an alpha. */
+/**
+ * The detail behind the count in the head of the window: both counts of characters, the selection beside the
+ * document while there is one, the sections with their words, what else the text holds, and what is left out.
+ */
+function CountDetail({ whole, selected, figures }: { whole: Counted; selected: Counted | null; figures: Figures | null }) {
+  const t = m.app
+  const n = (value: number) => value.toLocaleString(shownLanguage)
+  const rows: [string, (of: Counted) => number][] = [[t.detailWords, of => of.words], [t.detailChars, of => of.chars.withSpaces], [t.detailCharsBare, of => of.chars.withoutSpaces]]
+  const others = figures === null ? [] : [t.detailPictures(figures.pictures), t.detailTables(figures.tables), t.detailCited(figures.cited), t.detailFootnotes(figures.footnotes)]
+  const asText = () =>
+    [
+      ...rows.map(([name, of]) => `${name}: ${n(of(whole))}${selected !== null ? ` (${t.detailSelected}: ${n(of(selected))})` : ''}`),
+      ...(figures?.sections ?? []).map(section => `${'  '.repeat(Math.max(section.level - 1, 0))}${section.title === '' ? t.detailBeforeHeadings : section.title}: ${n(section.words)}`),
+      others.join(', '),
+    ].join('\n')
+  const [isCopied, setCopied] = useState(false)
+  return (
+    <div className="count-detail">
+      <table>
+        {selected !== null && (
+          <thead>
+            <tr><td /><th scope="col">{t.detailDocument}</th><th scope="col">{t.detailSelected}</th></tr>
+          </thead>
+        )}
+        <tbody>
+          {rows.map(([name, of]) => (
+            <tr key={name}><th scope="row">{name}</th><td>{n(of(whole))}</td>{selected !== null && <td>{n(of(selected))}</td>}</tr>
+          ))}
+        </tbody>
+      </table>
+      {figures !== null && figures.sections.some(section => section.level > 0) && (
+        <>
+          <h3>{t.detailSections}</h3>
+          <ul className="count-sections">
+            {figures.sections.map((section, at) => (
+              <li key={at} style={{ paddingLeft: `${Math.max(section.level - 1, 0) * 12}px` }}><span>{section.title === '' ? t.detailBeforeHeadings : section.title}</span><span>{n(section.words)}</span></li>
+            ))}
+          </ul>
+        </>
+      )}
+      {figures !== null && <p>{others.join(' · ')}</p>}
+      <p className="muted">{t.detailLeftOut}</p>
+      <div className="row">
+        <button onClick={() => void navigator.clipboard.writeText(asText()).then(() => setCopied(true), () => {})}>{t.detailCopy}</button>
+        {isCopied && <Confirmed onGone={() => setCopied(false)}>{t.detailCopied}</Confirmed>}
+      </div>
+    </div>
+  )
+}
+
+export function shownVersion(version: string, alpha: (version: string) => string): string {
+  return version.includes('-') ? version : alpha(version)
 }

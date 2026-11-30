@@ -82,6 +82,38 @@ pub fn readable(s: &str) -> String {
     BLANK_RUN.replace_all(&s, "\n\n").trim().to_string()
 }
 
+/// The entries that stand after the first `upto` of them, counting only what was logged up to
+/// `until`: their places in `entries`. `after` has what stood after each setting back before.
+fn standing(entries: &[LogEntry], upto: usize, until: Option<&str>, after: &BTreeMap<usize, Vec<usize>>) -> Vec<usize> {
+    let is_restore = |at: usize| matches!(entries[at], LogEntry::Restore(_));
+    // a state kept just before a setting back is older than it, even where the clock gave both the same moment
+    let last = (0..upto).rev().find(|at| is_restore(*at) && until.is_none_or(|until| entries[*at].ts() < until));
+    let mut standing = last.and_then(|at| after.get(&at).cloned()).unwrap_or_default();
+    let from = last.map_or(0, |at| at + 1);
+    standing.extend((from..upto).filter(|at| !is_restore(*at) && until.is_none_or(|until| entries[*at].ts() <= until)));
+    standing
+}
+
+/// The log as it holds for the text as it is now. Where the document was set back to an earlier
+/// saved state, the entries between that state and the setting back are left out; the notes of the
+/// settings back themselves stay, so that the disclosure can say there were any. A later setting
+/// back to a state from before an earlier one brings back what stood then. The file is not touched:
+/// it keeps every line.
+pub fn in_force(entries: Vec<LogEntry>) -> Vec<LogEntry> {
+    if !entries.iter().any(|e| matches!(e, LogEntry::Restore(_))) {
+        return entries;
+    }
+    let mut after = BTreeMap::new();
+    for (at, entry) in entries.iter().enumerate() {
+        if let LogEntry::Restore(restore) = entry {
+            let then = standing(&entries, at, Some(&restore.to), &after);
+            after.insert(at, then);
+        }
+    }
+    let stands: std::collections::HashSet<usize> = standing(&entries, entries.len(), None, &after).into_iter().collect();
+    entries.into_iter().enumerate().filter(|(at, entry)| matches!(entry, LogEntry::Restore(_)) || stands.contains(at)).map(|(_, entry)| entry).collect()
+}
+
 /// The log's files by name → content, as they were at one moment.
 pub type LogSnapshot = BTreeMap<String, String>;
 
@@ -118,8 +150,14 @@ impl Log {
         Ok(names)
     }
 
-    /// Every entry, oldest month first.
+    /// The entries that hold for the text as it is now, oldest month first: what every count, list
+    /// and disclosure is made from (see `in_force`).
     pub fn read(&self) -> io::Result<Vec<LogEntry>> {
+        self.read_all().map(in_force)
+    }
+
+    /// Every entry in the files, oldest month first, with those a setting back has set aside.
+    pub fn read_all(&self) -> io::Result<Vec<LogEntry>> {
         let _one = self.writing.lock().unwrap();
         let mut entries = Vec::new();
         for name in self.files()?.iter().filter(|n| n.ends_with(".jsonl")) {

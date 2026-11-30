@@ -1,14 +1,14 @@
 [package]
-name = "cowriting-suites"
-description = "Suites that ask real models: does a model keep to the assist-only rules in the CoWriting Editor?"
+name = "queskat-suites"
+description = "Suites that ask real models: does a model keep to the assist-only rules in QuesKat?"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
 
 [dependencies]
-cowriting-app = { path = "../crates/app" }
-cowriting-core = { path = "../crates/core" }
+queskat-app = { path = "../crates/app" }
+queskat-core = { path = "../crates/core" }
 serde.workspace = true
 serde_json.workspace = true
 regex.workspace = true

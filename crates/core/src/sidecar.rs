@@ -1,4 +1,4 @@
-//! Where a document's co-writing files live: for `/dir/thesis.md`, the folder `/dir/.cowriting/thesis.md/`.
+//! Where a document's co-writing files live: for `/dir/thesis.md`, the folder `/dir/.queskat/thesis.md/`.
 //! Nothing is written into the document itself.
 
 use crate::guard::Layout;
@@ -7,7 +7,11 @@ use serde::{Deserialize, Serialize};
 use std::io;
 
 /// The folder beside a document that holds every document's sidecar.
-pub const SIDECAR_FOLDER: &str = ".cowriting";
+pub const SIDECAR_FOLDER: &str = ".queskat";
+
+/// The same folder as the editor named it before it was called QuesKat (and as the CoWriting
+/// plugin still names it). It is copied to `SIDECAR_FOLDER` once and never changed (`bring_legacy`).
+pub const LEGACY_SIDECAR_FOLDER: &str = ".cowriting";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sidecar {
@@ -19,6 +23,18 @@ pub struct Sidecar {
     pub name: String,
     /// Where the project's settings are kept, when that is not beside the document: a folder of the editor's own.
     pub project: Option<String>,
+    /// For a document that is one file of a project of several: the folder of the settings all
+    /// its files share, and the project's file that lists them.
+    pub shared: Option<Shared>,
+}
+
+/// What a file of a project of several files knows about that project.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shared {
+    /// Where the experts, the linked files, the sources and the other shared settings are kept.
+    pub folder: String,
+    /// The project's file (`*.queskat.json`).
+    pub file: String,
 }
 
 /// What the sidecar remembers about its document: `doc.json`.
@@ -34,7 +50,9 @@ pub struct DocInfo {
     /// The language the document is written in: 'en' or 'de'.
     #[serde(default = "english")]
     pub language: String,
-    pub schema: u32,
+    /// What a newer version of the editor wrote here and this one does not know: kept as it is.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 fn english() -> String {
@@ -58,12 +76,18 @@ impl Sidecar {
             Some(at) => (&path[..at], &path[at + 1..]),
             None => (".", path),
         };
-        Sidecar { document: path.to_string(), folder: if folder.is_empty() { "/".into() } else { folder.to_string() }, name: name.to_string(), project: None }
+        Sidecar { document: path.to_string(), folder: if folder.is_empty() { "/".into() } else { folder.to_string() }, name: name.to_string(), project: None, shared: None }
     }
 
     /// The same document with its project's settings in `folder`, away from the document.
     pub fn with_project(mut self, folder: &str) -> Sidecar {
         self.project = Some(folder.trim_end_matches(['/', '\\']).to_string());
+        self
+    }
+
+    /// The same document as one file of a project of several: what the project's files share is in `folder`.
+    pub fn with_shared(mut self, folder: &str, file: &str) -> Sidecar {
+        self.shared = Some(Shared { folder: folder.trim_end_matches(['/', '\\']).to_string(), file: file.to_string() });
         self
     }
 
@@ -74,9 +98,16 @@ impl Sidecar {
         format!("{name}-{}", content_hash(document))
     }
 
-    /// Where the project's settings are: the experts and what they were told, the plan, the sources,
-    /// live review, linked files. In the editor's own folder when one was given, else with the log.
+    /// Where the project's settings are: the experts and what they were told, the sources, live
+    /// review, linked files. For a file of a project of several files that is the folder they
+    /// share; else the document's own (`own_dir`).
     pub fn settings_dir(&self) -> String {
+        self.shared.as_ref().map_or_else(|| self.own_dir(), |shared| shared.folder.clone())
+    }
+
+    /// Where this one document's settings are, which it shares with no other file: its plan. In
+    /// the editor's own folder when one was given, else with the log.
+    pub fn own_dir(&self) -> String {
         self.project.clone().unwrap_or_else(|| self.dir())
     }
 
@@ -97,7 +128,7 @@ impl Sidecar {
             return;
         }
         for name in ["party.md", "party", "party.json", "scope.md", "live.json", "sources.json"] {
-            let (old, new) = (format!("{}/{name}", self.dir()), format!("{}/{name}", self.settings_dir()));
+            let (old, new) = (format!("{}/{name}", self.dir()), format!("{}/{name}", self.own_dir()));
             if host.exists(&old) && !host.exists(&new) {
                 let _ = host.rename(&old, &new);
             }
@@ -140,6 +171,12 @@ impl Sidecar {
         format!("{}/disclosure", self.dir())
     }
 
+    /// What the author kept with statements of AI use outside the editor: chats and other files.
+    /// Neither the AI nor a turn writes here.
+    pub fn external_dir(&self) -> String {
+        format!("{}/external", self.dir())
+    }
+
     pub fn rewrites_dir(&self) -> String {
         format!("{}/log-rewrites", self.dir())
     }
@@ -159,9 +196,9 @@ impl Sidecar {
         format!("{}/party.json", self.settings_dir())
     }
 
-    /// The author's plan: goal, targets, sections, points.
+    /// The author's plan: goal, targets, sections, points. Every file of a project has its own.
     pub fn scope_md(&self) -> String {
-        format!("{}/scope.md", self.settings_dir())
+        format!("{}/scope.md", self.own_dir())
     }
 
     /// What the last point check found.
@@ -179,14 +216,14 @@ impl Sidecar {
         format!("{}/sources.json", self.settings_dir())
     }
 
-    /// The references an export takes from the author's Zotero, for pandoc.
-    pub fn export_references_json(&self) -> String {
-        format!("{}/export/references.json", self.dir())
-    }
-
     /// What the last reference check found.
     pub fn verify_json(&self) -> String {
         format!("{}/verify.json", self.dir())
+    }
+
+    /// Which hints of which answers the author marked as done: a working aid, not part of the log.
+    pub fn marks_json(&self) -> String {
+        format!("{}/marks.json", self.dir())
     }
 
     pub fn doc_json(&self) -> String {
@@ -197,9 +234,28 @@ impl Sidecar {
         Layout::editor(&self.folder, &self.relative())
     }
 
+    /// Looks at this document's stored files before they are used: one that cannot be read is set
+    /// aside and one from a newer editor is named, so that neither is written over (see `stored`).
+    pub fn look_over(&self, host: &dyn Host) -> Vec<crate::stored::Notice> {
+        use crate::stored::{look_at, CHECK, DOC, LIVE, MARKS, PARTY, PROJECT, SOURCES};
+        type Any = serde_json::Map<String, serde_json::Value>;
+        [
+            look_at::<DocInfo>(host, &self.doc_json(), &DOC),
+            look_at::<crate::project::Project>(host, &self.project_json(), &PROJECT),
+            look_at::<crate::review::LiveSettings>(host, &self.live_json(), &LIVE),
+            look_at::<crate::review::CheckFile>(host, &self.check_json(), &CHECK),
+            look_at::<Any>(host, &self.sources_json(), &SOURCES),
+            look_at::<Any>(host, &self.party_json(), &PARTY),
+            look_at::<Any>(host, &self.marks_json(), &MARKS),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
     /// What the sidecar knows about its document; `None` before the first use or when it cannot be read.
     pub fn info(&self, host: &dyn Host) -> Option<DocInfo> {
-        serde_json::from_str(&host.read(&self.doc_json()).ok()?).ok()
+        crate::stored::read_as(host, &self.doc_json(), &crate::stored::DOC)
     }
 
     /// The sidecar's `doc.json`, created at first use and brought up to date with the document's name and content.
@@ -210,7 +266,7 @@ impl Sidecar {
             created_at: host.now(),
             last_hash: String::new(),
             language: english(),
-            schema: 1,
+            extra: Default::default(),
         });
         let hash = content_hash(document_text);
         if info.last_hash != hash || info.file != self.name || !host.exists(&self.doc_json()) {
@@ -230,6 +286,32 @@ impl Sidecar {
         host.rename(&from.dir(), &self.dir())
     }
 
+    /// The sidecars an earlier version kept in `.cowriting/` beside the document are copied to
+    /// `.queskat/`, all of the folder's at once, the first time a document of the folder is opened.
+    /// The copy is made under another name and only then given its own, so a copy cut short
+    /// leaves no half `.queskat/`. Nothing in `.cowriting/` is changed or removed, and nothing
+    /// happens once `.queskat/` is there. Returns the sidecars copied.
+    pub fn bring_legacy(&self, host: &dyn Host) -> io::Result<Vec<String>> {
+        let folder = self.folder.trim_end_matches(['/', '\\']);
+        let (old, new) = (format!("{folder}/{LEGACY_SIDECAR_FOLDER}"), format!("{folder}/{SIDECAR_FOLDER}"));
+        if host.exists(&new) || !host.exists(&old) {
+            return Ok(Vec::new());
+        }
+        let mut names = host.folders(&old)?;
+        // a document's sidecar, or what the files of a project of several share; not what else may lie there
+        names.retain(|name| host.exists(&format!("{old}/{name}/doc.json")) || crate::project_file::is_project_file(name));
+        names.sort();
+        if names.is_empty() {
+            return Ok(names);
+        }
+        let incoming = format!("{folder}/{SIDECAR_FOLDER}-copy-{}", host.new_id());
+        for name in &names {
+            host.copy_folder(&format!("{old}/{name}"), &format!("{incoming}/{name}"))?;
+        }
+        host.rename(&incoming, &new)?;
+        Ok(names)
+    }
+
     /// Sidecars in this document's folder whose document is no longer there: a renamed or deleted file's log.
     pub fn orphans(&self, host: &dyn Host) -> Vec<(Sidecar, DocInfo)> {
         let mut names = host.folders(&format!("{}/{SIDECAR_FOLDER}", self.folder)).unwrap_or_default();
@@ -239,6 +321,6 @@ impl Sidecar {
     }
 
     pub fn write_info(&self, host: &dyn Host, info: &DocInfo) -> io::Result<()> {
-        host.write(&self.doc_json(), &format!("{}\n", serde_json::to_string_pretty(info).expect("doc.json is plain data")))
+        crate::stored::write(host, &self.doc_json(), &crate::stored::DOC, info)
     }
 }

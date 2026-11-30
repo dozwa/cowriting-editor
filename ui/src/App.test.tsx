@@ -1,16 +1,18 @@
 // The window with the app behind it replaced by a stand-in that keeps a log the way the real
 // one does. What is checked is what the author sees and what the window asks the app to do.
-import { render, screen, waitFor, within } from '@testing-library/react'
+import type { Finding } from './exportcheck'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, PdfChoice, SourcesView } from './api'
-import { App } from './App'
+import type { CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound } from './api'
+import { App, shownVersion } from './App'
+import { layoutInFrontMatter } from './dialogs'
 import type { Editor, EditorHandlers, Format, View } from './editor'
 import { type Preferences, STANDARD } from './preferences'
 import { linkLines } from './text'
 
 /** What the stand-in editor was told, for the tests to read. */
-type Seen = { jumps: number[]; formats: Format[]; view: View | null }
+type Seen = { jumps: number[]; formats: Format[]; pictures: string[]; finds: number[]; view: View | null; cursors: [number, number][]; /** Where the mark of a drop was shown, null where it was taken away. */ drops: ({ x: number; y: number } | null)[]; /** What the real editor says when the selection changes. */ select(from: number, to: number): void; /** What the real editor says when a picture is pasted or dropped. */ picture(file: File): void; /** What the real editor says it found that the export reads differently, and what it was asked to mend. */ check(found: Finding[]): void; mends: Finding[] }
 
 /** A text field in place of the real editor, which needs a browser's layout. */
 const plainEditor = (parent: HTMLElement, handlers: EditorHandlers): Editor & Seen => {
@@ -26,15 +28,37 @@ const plainEditor = (parent: HTMLElement, handlers: EditorHandlers): Editor & Se
   parent.append(field)
   const jumps: number[] = []
   const formats: Format[] = []
-  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: kind => void formats.push(kind), setView: view => void (lastEditor.view = view), focus: () => {}, destroy: () => field.remove(), jumps, formats, view: null }
+  const pictures: string[] = []
+  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to), jumps, formats, pictures, finds: [], cursors: [], drops: [], view: null }
   return lastEditor
 }
 let lastEditor: Editor & Seen
+/** What the app's window calls when files are dropped on it; set by the stand-in. */
+let dropFiles: (paths: string[], x: number, y: number) => void = () => {}
+/** What the app's window calls while files are held over it, and with null when they leave. */
+let dragFiles: (at: { x: number; y: number } | null) => void = () => {}
 
-function standIn(options: { isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; orphans?: Orphan[]; stylePicked?: string } = {}) {
+/** What the stand-in finds in an export of another tool. */
+const CHATS = { form: 'chatgpt', name: 'conversations.json', list: [{ index: 0, title: 'Mixed model in R', tool: 'ChatGPT', date: '2026-11-01', turns: 2 }, { index: 1, title: 'Holiday plans', tool: 'ChatGPT', date: '2026-11-02', turns: 1 }], canKeepAsFile: true }
+
+/**
+ * The document is open: its name is shown and the text field is there. The field comes a moment
+ * after the name, so a test that types or drops right after the name alone fails now and then.
+ */
+async function documentOpened(name = 'thesis.md') {
+  await screen.findByText(name)
+  await screen.findByLabelText('Document')
+}
+
+function standIn(options: { /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string } = {}) {
+  let exportChoice: PdfChoice | null = options.exportChoice ?? null
+  let book: { goal: string; words?: number; files: string[]; aiReadsFiles?: boolean } | null = options.book === undefined ? null : { goal: '', files: [...options.book] }
+  let openPath = ''
+  const last = (path: string) => path.split('/').pop()!
+  let keptLayouts: KeptLayout[] = options.keptLayouts ?? []
   const turns: TurnRow[] = []
   let release = () => {}
-  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string }[]; annotated: [string, Use, string][]; exported: unknown[]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; pdf: PdfChoice[]; adopted: string[]; moved: [string, string][]; preferences: Preferences[]; picked: string[]; feedback: [string, string, string][]; usage: [boolean, boolean][]; reportFiles: [string, number, string | null][]; project: unknown[][]; support: string[]; pages: string[] } = { feedback: [], usage: [], reportFiles: [], project: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [] }
+  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string }[]; annotated: [string, Use, string][]; exported: unknown[]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][] } = { restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [] }
   const watch = { isOn: false, personas: ['reviewer-2'], hints: [] as LiveHint[] }
   const pace = () => ({ pauseMs: settings.preferences.livePauseSeconds === STANDARD.livePauseSeconds ? 30 : settings.preferences.livePauseSeconds * 1000, gapMs: settings.preferences.liveGapSeconds * 1000, perHour: settings.preferences.livePerHour })
   let plan = ''
@@ -55,17 +79,19 @@ function standIn(options: { isReady?: boolean; holdAnswer?: boolean; answer?: st
   const detect = (text: string, source: 'paste' | 'typed', line: number, documentText: string): AiTextRow[] => {
     const turn = turns.find(t => t.answer !== '' && text.includes(t.answer))
     if (turn === undefined || aiText.some(row => row.turn === turn.id)) return []
-    const row: AiTextRow = { id: `a${aiText.length + 1}`, ts: '2026-11-23T10:05:00.000Z', source, match: 'exact', kind: 'text', words: turn.answer.split(/\s+/).length, excerpt: turn.answer, line, turn: turn.id, asked: turn.asked, note: '', stillInText: documentText.includes(turn.answer) }
+    const row: AiTextRow = { id: `a${aiText.length + 1}`, ts: '2026-11-23T10:05:00.000Z', source, match: 'exact', kind: 'text', words: turn.answer.split(/\s+/).length, excerpt: turn.answer, line, turn: turn.id, outside: '', asked: turn.asked, note: '', stillInText: documentText.includes(turn.answer) }
     aiText.unshift(row)
     return [row]
   }
   const figure = { palette: { H: '#6b4226' }, sprite: ['.HH.', 'HSSH'], prompt: 'You are an expert. Your perspective: the weak points.', isPromptEdited: false }
-  let project: ProjectView = { files: [], overrides: {}, folder: '/home/me/.config/cowriting-editor/projects/thesis.md-1' }
+  let folder = 'images'
+  let project: ProjectView = { files: [], overrides: {}, folder: '/home/me/.config/queskat/projects/thesis.md-1' }
   const experts: Expert[] = [
     { id: 'reviewer-2', name: 'Reviewer #2', short: 'Reviewer #2', role: 'Weaknesses, limitations, tough questions', category: 'feedback', isCustom: false, isMember: true, brief: '', ...figure },
     { id: 'clinician', name: 'The Clinician', short: 'Clinician', role: 'Clinical relevance', category: 'content', isCustom: false, isMember: false, brief: '', ...figure },
   ]
   let everyone = ''
+  const states = [...(options.states ?? [])]
   const view = (text = ''): LogView => ({
     stats: { turns: turns.length, today: turns.length, unannotated: turns.filter(t => t.isOpen).length, aiText: 0, annotations: turns.filter(t => t.use !== '').length, rejected: 0, guardEvents: 0 },
     turns: [...turns].reverse(),
@@ -73,10 +99,33 @@ function standIn(options: { isReady?: boolean; holdAnswer?: boolean; answer?: st
     aiText: aiText.map(row => ({ ...row, stillInText: text.includes(row.excerpt) })),
     external: external.map(row => ({ ...row })),
     words: 7,
+    chars: { withSpaces: 12345, withoutSpaces: 10321 },
+    savedStates: states.length,
   })
-  let settings: SettingsView = { backend: 'anthropic', model: 'claude-opus-5-5', baseUrl: '', maxTokens: 0, general: { backend: 'anthropic', model: 'claude-opus-5-5', baseUrl: '', maxTokens: 0 }, isAiOwn: false, preferences: { ...STANDARD }, version: '0.1.0', system: 'macos aarch64', feedbackByMail: true, contact: 'me@example.org', repository: 'https://github.com/dozwa/cowriting-editor', asking: { isDue: false, withStar: true }, showTour: false, usage: { isAvailable: false, isAsked: false, installation: null }, settingsFolder: '/home/me/.config/cowriting-editor', hasKey: options.isReady ?? true, isReady: options.isReady ?? true, modelStatus: 'tested', isFirstRun: false, openAtStart: '/work/thesis.md', ...options.settings }
+  let settings: SettingsView = { backend: 'anthropic', model: 'claude-opus-5-5', baseUrl: '', maxTokens: 0, general: { backend: 'anthropic', model: 'claude-opus-5-5', baseUrl: '', maxTokens: 0 }, isAiOwn: false, preferences: { ...STANDARD }, version: '0.1.0', system: 'macos aarch64', feedbackByMail: true, contact: 'me@example.org', repository: 'https://github.com/dozwa/queskat', asking: { isDue: false, withStar: true }, showTour: false, usage: { isAvailable: false, isAsked: false, installation: null }, terms: { isDue: false, isChange: false, version: '2026-11-28' }, canCheckForUpdate: options.update !== undefined, notices: [], settingsFolder: '/home/me/.config/queskat', hasKey: options.isReady ?? true, isReady: options.isReady ?? true, modelStatus: 'tested', isFirstRun: false, openAtStart: '/work/thesis.md', ...options.settings }
   const api: Api = {
     sendFeedback: async (way, title, text) => void calls.feedback.push([way, title, text]),
+    termsText: async language => (language === 'de' ? '# Nutzungsbedingungen\n\nDer Anbieter haftet nicht.' : '# Terms of use\n\nThe provider is not liable.'),
+    termsAgreed: async () => {
+      calls.terms.push('agreed')
+      settings = { ...settings, terms: { ...settings.terms, isDue: false } }
+    },
+    quit: async () => void calls.terms.push('quit'),
+    // the stand-in's server: what `update` says, or the reason it cannot be asked; the check at start is silent then
+    updateAtStart: async () => {
+      if (options.update === undefined || !settings.preferences.updateCheck || settings.terms.isDue) return null
+      calls.updates.push('start')
+      return typeof options.update === 'string' ? null : options.update
+    },
+    checkForUpdate: async () => {
+      calls.updates.push('check')
+      if (options.update === undefined || typeof options.update === 'string') throw options.update ?? 'This version does not check for updates.'
+      return options.update
+    },
+    installUpdate: async () => {
+      calls.updates.push('install')
+      if (options.installFails !== undefined) throw options.installFails
+    },
     usageAnswered: async (ping, figures) => {
       calls.usage.push([ping, figures])
       settings = { ...settings, preferences: { ...settings.preferences, usagePing: ping, usageFigures: figures }, usage: { isAvailable: true, isAsked: true, installation: ping || figures ? 'a1b2c3' : null } }
@@ -85,20 +134,48 @@ function standIn(options: { isReady?: boolean; holdAnswer?: boolean; answer?: st
     usagePreview: async () => ['{ "kind": "start", "installation": "(a random number, made when you agree)" }', '{ "kind": "session", "aiRequests": 0 }'],
     privacyStatement: async language => (language === 'de' ? 'Datenschutzerklärung: Nutzungszahlen' : 'Privacy statement: usage figures'),
     recordSeen: async () => {},
-    recentDiagnostics: async () => ['2026-11-24T10:01:00.000Z start CoWriting Editor 0.1.0, macos aarch64', '2026-11-24T10:02:10.500Z call exportDocument failed 4012ms: pandoc ended with <path>', '2026-11-24T10:02:11.000Z document at-failed-export: 41 bytes, 41 characters, 4 lines'].join('\n'),
+    recentDiagnostics: async () => ['2026-11-24T10:01:00.000Z start QuesKat 0.1.0, macos aarch64', '2026-11-24T10:02:10.500Z call exportDocument failed 4012ms: pandoc ended with <path>', '2026-11-24T10:02:11.000Z document at-failed-export: 41 bytes, 41 characters, 4 lines'].join('\n'),
     clearDiagnostics: async () => void calls.support.push('log deleted'),
-    pickReportFile: async () => '/work/cowriting-report.txt',
+    pickReportFile: async () => '/work/queskat-report.txt',
     writeReportFile: async (target, minutes, documentText) => void calls.reportFiles.push([target, minutes, documentText]),
     stateExternal: async stated => {
       calls.project.push(['state', stated])
-      external = stated.id === '' ? [...external, { ...stated, id: `x${external.length + 1}` }] : external.map(row => (row.id === stated.id ? { ...stated, id: `${stated.id}b` } : row))
+      // what is added is kept: a chat for each conversation chosen or a marked text, a file as it is
+      const added = stated.add.flatMap((add, at): ExternalUse['attachments'] => {
+        const kept = { bytes: 100, sha256: 'ab12'.repeat(16), state: 'intact' as const, use: '' as const, note: '' }
+        if (add.kind === 'chats') return add.conversations.map(index => ({ ...kept, file: `chat-${at}-${index}.json`, kind: 'chat' as const, turns: CHATS.list[index]?.turns ?? 0, title: CHATS.list[index]?.title ?? '', from: CHATS.form }))
+        if (add.kind === 'text') return [{ ...kept, file: `text-${at}.md`, kind: 'text' as const, turns: 0, title: '', from: '' }]
+        return [{ ...kept, file: `f${at}-notes.pdf`, kind: 'file' as const, turns: 0, title: 'notes.pdf', from: '' }]
+      })
+      const now = { ...stated, attachments: [...stated.attachments, ...added], add: [] }
+      external = stated.id === '' ? [...external, { ...now, id: `x${external.length + 1}` }] : external.map(row => (row.id === stated.id ? { ...now, id: `${stated.id}b` } : row))
     },
+    pickChat: async () => options.chatPicked ?? '/downloads/conversations.json',
+    readChats: async path => (path.endsWith('.json') ? CHATS : { form: '', name: 'notes.pdf', list: [], canKeepAsFile: true }),
     withdrawExternal: async id => {
       calls.project.push(['withdraw', id])
       external = external.filter(row => row.id !== id)
     },
     project: async () => project,
     pickLinkedFile: async () => '/work/wording.md',
+    pickPicture: async folder => (calls.pictures.push(`from ${folder}`), options.picturePicked === undefined ? '/work/figures/plot.png' : options.picturePicked),
+    picture: async path => {
+      if (!path.endsWith('.png')) throw `${path} is not a picture the export can use.`
+      const name = path.slice(path.lastIndexOf('/') + 1)
+      return path.startsWith('/work/') ? { path: path.slice('/work/'.length), name, isInside: true } : { path: `..${path}`, name, isInside: false }
+    },
+    copyPicture: async (path, into) => {
+      calls.pictures.push(`copied ${path}`)
+      folder = into ?? folder
+      return { path: `${folder}/${path.slice(path.lastIndexOf('/') + 1)}`, name: path.slice(path.lastIndexOf('/') + 1), isInside: true }
+    },
+    pastePicture: async (kind, content) => (calls.pictures.push(`pasted ${kind} of ${content.length} bytes`), { path: `${folder}/picture-2026-11-27.${kind}`, name: `picture-2026-11-27.${kind}`, isInside: true }),
+    picturesFolder: async () => folder,
+    onFilesDropped: (dropped, dragged) => {
+      dropFiles = dropped
+      dragFiles = dragged ?? (() => {})
+      return () => void (dropFiles = () => {})
+    },
     linkFile: async (path, personas) => {
       calls.project.push(['link', path, personas])
       if (path.endsWith('.pdf')) throw `${path} cannot be read as text.`
@@ -149,18 +226,70 @@ function standIn(options: { isReady?: boolean; holdAnswer?: boolean; answer?: st
     pickDocument: async folder => (calls.picked.push(`open in ${folder}`), null),
     pickNewDocument: async folder => (calls.picked.push(`new in ${folder}`), null),
     confirmLeave: async () => true,
-    openDocument: async path => ({ path, name: 'thesis.md', text: '# Thesis\n\nWe recruited 48 subjects.\n', language: 'en', orphans: options.orphans ?? [] }),
+    openDocument: async path => {
+      openPath = path
+      const other = book !== null && last(path) !== 'thesis.md'
+      return { path, name: other ? last(path) : 'thesis.md', text: other ? `# ${last(path)}\n` : '# Thesis\n\nWe recruited 48 subjects.\n', language: 'en', orphans: options.orphans ?? [], notices: options.notices ?? [] }
+    },
+    pickProject: async document => document.replace(/thesis\.md$/, 'book.queskat.json'),
+    pickProjectFile: async folder => `${folder}/results.md`,
+    projectFiles: async text => {
+      if (book === null) return null
+      const files = book.files.map(name => {
+        const isOpen = openPath === `/work/${name}`
+        const planned = name === 'method.md' ? { target: 400, progress: 0.25, points: 4, pointsMade: 1 } : { points: 0, pointsMade: 0 }
+        return { path: `/work/${name}`, name, words: isOpen ? text.split(/\s+/).filter(Boolean).length : 100, ...planned, isMissing: false, isOpen }
+      })
+      return { path: '/work/book.queskat.json', name: 'book', goal: book.goal, ...(book.words === undefined ? {} : { wordsTarget: book.words }), words: files.reduce((sum, file) => sum + file.words, 0), chars: 9000, aiReadsFiles: book.aiReadsFiles ?? false, files }
+    },
+    makeProject: async path => {
+      calls.files.push(['make', path])
+      book = { goal: '', files: ['thesis.md'] }
+      return path
+    },
+    addProjectFile: async path => {
+      calls.files.push(['add', path])
+      book!.files.push(last(path))
+    },
+    removeProjectFile: async path => {
+      calls.files.push(['remove', path])
+      book!.files = book!.files.filter(name => name !== last(path))
+    },
+    orderProjectFiles: async paths => {
+      calls.files.push(['order', ...paths])
+      book!.files = paths.map(last)
+    },
+    renameProjectFile: async (path, name) => {
+      calls.files.push(['rename', path, name])
+      if (!name.endsWith('.md')) throw 'The file needs a name that ends in .md, without a folder.'
+      book!.files = book!.files.map(file => (file === last(path) ? name : file))
+      return `/work/${name}`
+    },
+    setProjectAiReadsFiles: async may => {
+      calls.files.push(['aiReads', may])
+      book = { ...book!, aiReadsFiles: may }
+    },
+    setProjectGoal: async (goal, words) => {
+      calls.files.push(['goal', goal, words])
+      book = { ...book!, goal, ...(words === null ? {} : { words }) }
+    },
     adoptLog: async name => {
       calls.adopted.push(name)
-      return { path: '/work/thesis.md', name: 'thesis.md', text: '# Thesis\n\nWe recruited 48 subjects.\n', language: 'en', orphans: [] }
+      return { path: '/work/thesis.md', name: 'thesis.md', text: '# Thesis\n\nWe recruited 48 subjects.\n', language: 'en', orphans: [], notices: [] }
     },
     pickMove: async () => '/work/drafts/chapter-1.md',
     openGuide: async which => void calls.pages.push(which),
-    moveDocument: async (target, text) => {
-      calls.moved.push([target, text])
-      return { path: target, name: 'chapter-1.md', text, language: 'en', orphans: [] }
+    figures: async () => ({ sections: [{ title: 'Thesis', level: 1, words: 5 }, ...(options.headings ?? []).map(title => ({ title, level: 2, words: 0 }))], pictures: 2, tables: 1, cited: 3, footnotes: 0 }),
+    countSelection: async (text, from, to) => {
+      const part = text.slice(from, to)
+      return { words: part.split(/\s+/).filter(Boolean).length, chars: { withSpaces: part.length, withoutSpaces: part.replace(/\s/g, '').length } }
     },
-    newDocument: async path => ({ path, name: 'new.md', text: '', language: 'en', orphans: [] }),
+    picturesToMove: async () => options.picturesToMove ?? { inside: [], outside: [] },
+    moveDocument: async (target, text, pictures) => {
+      calls.moved.push(pictures === undefined ? [target, text] : [target, text, pictures])
+      return { path: target, name: 'chapter-1.md', text, language: 'en', orphans: [], notices: [] }
+    },
+    newDocument: async path => ({ path, name: 'new.md', text: '', language: 'en', orphans: [], notices: [] }),
     saveDocument: async text => {
       calls.saved.push(text)
       return detect(text, 'typed', 0, text)
@@ -181,12 +310,33 @@ function standIn(options: { isReady?: boolean; holdAnswer?: boolean; answer?: st
       watch.hints.unshift({ turn: `t${turns.length}`, persona: 'reviewer-2', who: 'Reviewer #2', line: 4, text: 'Why should a reader believe this?', ts: '2026-11-23T10:06:00.000Z' })
       return { kind: 'reviewed', hints: 1, ts: '2026-11-23T10:06:00.000Z' }
     },
-    exportSetup: async () => [{ hasPandoc: options.hasPandoc ?? true, pdfEngines: options.pdfEngines ?? ['typst'], isOwn: true, hasZotero: false }, '/work/thesis.pdf', '/work/thesis.docx'],
+    exportSetup: async () => [{ hasPandoc: options.hasPandoc ?? true, pdfEngines: options.pdfEngines ?? ['typst'], isOwn: true, hasZotero: false, fonts: ['Arial', 'Libertinus Serif', 'Times New Roman'] }, '/work/thesis.pdf', '/work/thesis.docx', exportChoice, book === null ? null : { name: 'book', files: book.files.length, pdf: '/work/book.pdf', docx: '/work/book.docx' }],
+    keepExportChoice: async pdf => void (exportChoice = pdf),
+    layouts: async () => keptLayouts,
+    keepLayout: async (name, pdf) => {
+      if (name.includes('/')) throw 'A layout\'s name is made of letters, digits, spaces and a few signs.'
+      return (keptLayouts = [...keptLayouts.filter(one => one.name !== name), { name, paper: pdf.paper, layout: pdf.layout }].sort((a, b) => a.name.localeCompare(b.name)))
+    },
+    removeLayout: async name => (keptLayouts = keptLayouts.filter(one => one.name !== name)),
+    // a colleague's file, as the system's dialog would hand it over
+    importLayout: async () => {
+      keptLayouts = [...keptLayouts, { name: 'Medicine', paper: 'letter', layout: { ...STANDARD_LAYOUT, marginCm: 3.5, twoColumns: true } }]
+      return ['Medicine', keptLayouts]
+    },
+    exportLayout: async name => `/shared/${name}.json`,
     pickExport: async (_format, suggested) => suggested,
+    pickWordTemplate: async () => '/templates/faculty.docx',
+    previewDocument: async (format, documentText, pdf) => {
+      calls.previews.push([format, documentText, pdf])
+      return { path: `/tmp/queskat-preview/thesis.${format}`, cited: 2, fromZotero: 0, missing: [], warnings: [], missingFonts: [] }
+    },
     exportDocument: async (format, target, documentText, pdf) => {
       calls.exports.push([format, target, documentText])
       calls.pdf.push(pdf)
-      return { path: target, cited: 2, fromZotero: 0, missing: ['ghost1999'], warnings: [] }
+      // the stand-in computer has the typefaces `exportSetup` lists, and no others
+      const here = ['arial', 'libertinus serif', 'times new roman']
+      const missingFonts = [...new Set([pdf.layout.font, pdf.layout.headingFont, pdf.layout.codeFont].map(font => font.trim()).filter(font => font !== '' && !here.includes(font.toLowerCase())))]
+      return { path: target, cited: 2, fromZotero: 0, missing: ['ghost1999'], warnings: [], missingFonts }
     },
     sources: async () => ({ files: bibFiles, entries: bibFiles.reduce((n, f) => n + f.entries, 0), cited: 2, missing: bibFiles.length > 0 ? ['ghost1999'] : [], checked: refsChecked, style }),
     pickBibliography: async () => '/work/refs.bib',
@@ -208,15 +358,31 @@ function standIn(options: { isReady?: boolean; holdAnswer?: boolean; answer?: st
       calls.searched.push(query)
       return { from: 'bibliography', hits: [{ citekey: 'smith2020', title: 'Walking breaks and attention', authors: 'Smith, Lee', year: '2020', doi: '10.1000/walk.2020', file: 'refs.bib' }] }
     },
-    checkReferences: async () => {
-      refsChecked = { ts: '2026-11-23T10:00:00.000Z', rows: [
+    checkReferencesPart: async (_text, from, citedOnly) => {
+      await options.checkWaits?.()
+      const all: CheckedRef[] = [
         { key: 'smith2020', derived: false, file: 'refs.bib', title: 'Walking breaks and attention', year: '2020', doi: '10.1000/walk.2020', status: 'ok' },
         { key: 'lee2021', derived: false, file: 'refs.bib', title: 'Sitting time, measured', year: '2021', doi: '10.1000/sit.2021', status: 'mismatch', found: { doi: '10.1000/sit.2021', title: 'Standing desks in schools', year: '2021' } },
         { key: 'nodoi', derived: false, file: 'refs.bib', title: 'An entry with nothing else', year: '', doi: '', status: 'no_doi', suggestion: '10.1000/entry' },
-      ] }
-      return refsChecked
+      ]
+      const wanted = citedOnly ? all.slice(0, 1) : all
+      // two at a time, as the app takes a few at a time
+      refsChecked = { ts: '2026-11-23T10:00:00.000Z', rows: [...(from === 0 ? [] : refsChecked?.rows ?? []), ...wanted.slice(from, from + 2)] }
+      return { checked: refsChecked, total: wanted.length }
     },
-    scope: async documentText => ({ text: plan, template: '## Goal\n\n## Points\n', templateDe: '## Ziel\n\n## Kernaussagen\n', progress: progress(documentText) }),
+    // the stand-in reads a plan's goal and points; a plan with a comment is one the fields do not hold
+    scope: async documentText => ({
+      text: plan,
+      template: '## Goal\n\n## Points\n',
+      templateDe: '## Ziel\n\n## Kernaussagen\n',
+      progress: progress(documentText),
+      plan: { goal: /## Goal\n([^#\n]*)/.exec(plan)?.[1] ?? '', sections: [], points: plan.split('\n').filter(line => line.startsWith('- ')).map(line => ({ text: line.slice(2).replace(/^\[x\] /, ''), isTicked: line.startsWith('- [x] ') })) },
+      holdsAll: !plan.includes('<!--'),
+    }),
+    setScopePlan: async fields => {
+      plan = `## Goal\n${fields.goal}\n\n## Points\n${fields.points.map(point => `- ${point.isTicked ? '[x] ' : ''}${point.text}`).join('\n')}`
+      calls.scope.push(plan)
+    },
     setScope: async text => {
       calls.scope.push(text)
       plan = text
@@ -230,6 +396,24 @@ function standIn(options: { isReady?: boolean; holdAnswer?: boolean; answer?: st
       calls.comments.push([id, note])
       aiText.find(row => row.id === id)!.note = note
     },
+    savedStates: async () => states.map(({ id, ts, words }) => ({ id, ts, words })),
+    savedState: async id => {
+      const state = states.find(state => state.id === id)
+      if (state === undefined) throw 'That saved state is no longer there.'
+      return state.text
+    },
+    restoreState: async (id, text) => {
+      const state = states.find(state => state.id === id)
+      if (state === undefined) throw 'That saved state is no longer there.'
+      calls.restored.push([id, text])
+      // as the app does: the text as it was is one more state, and what was asked after the state no longer counts
+      states.unshift({ id: 'before', ts: '2026-11-29T12:00:00.000Z', words: 9, text })
+      const setAside = turns.length
+      turns.length = 0
+      return { text: state.text, setAside }
+    },
+    hintMarks: async () => ({ ...calls.marks }),
+    setHintMarks: async (turn, done) => void (calls.marks[turn] = done),
     stopAnswer: async () => {
       calls.picked.push('stopped')
       release()
@@ -265,6 +449,11 @@ function standIn(options: { isReady?: boolean; holdAnswer?: boolean; answer?: st
     },
     annotate: async (reference, use, note) => {
       calls.annotated.push([reference, use, note])
+      if (reference.startsWith('external:')) {
+        // a chat kept with a statement of outside use, named by its file
+        external = external.map(row => ({ ...row, attachments: row.attachments.map(kept => (`external:${kept.file}` === reference ? { ...kept, use, note } : kept)) }))
+        return
+      }
       const turn = turns.find(t => t.id === reference)!
       Object.assign(turn, { use, note, isOpen: false })
     },
@@ -284,7 +473,7 @@ function standIn(options: { isReady?: boolean; holdAnswer?: boolean; answer?: st
       experts.push({ id: 'health-economist', name, short: name, role, category: 'content', isCustom: true, isMember: true, brief: '', ...figure })
       return 'health-economist'
     },
-    exportDisclosure: async o => (calls.exported.push(o), { paths: ['/work/.cowriting/thesis.md/disclosure/ai-register.en.md'], register: '# AI register (disclosure of AI use)' }),
+    exportDisclosure: async o => (calls.exported.push(o), { paths: ['/work/.queskat/thesis.md/disclosure/ai-register.en.md'], register: '# AI register (disclosure of AI use)' }),
   }
   return { api, calls }
 }
@@ -332,13 +521,20 @@ test('the author asks, reads the answer, classifies it, and the log shows the ch
   await user.click(screen.getByRole('button', { name: 'Disclosure…' }))
   expect(screen.getByText(/One AI input is not classified yet/)).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Write the disclosure' }))
-  await screen.findByText('/work/.cowriting/thesis.md/disclosure/ai-register.en.md')
-  expect(calls.exported).toEqual([{ language: 'en', format: 'md', withPrompts: false, withAnswers: false }])
+  await screen.findByText('/work/.queskat/thesis.md/disclosure/ai-register.en.md')
+  expect(calls.exported).toEqual([{ language: 'en', format: 'md', withPrompts: false, withAnswers: false, withOutside: false }])
   // it lies in a hidden folder: it can be shown there, and its text copied
   const copied: string[] = []
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void copied.push(text) } })
-  await user.click(screen.getByRole('button', { name: 'Show in its folder' }))
-  expect(calls.picked).toEqual(['folder:/work/.cowriting/thesis.md/disclosure/ai-register.en.md'])
+  // the outcome is a message that names the file and where it lies; it can be shown there
+  const message = within(screen.getByRole('dialog', { name: 'Disclosure written' }))
+  expect(message.getByText('ai-register.en.md')).toBeTruthy()
+  await user.click(message.getByRole('button', { name: 'Show in its folder' }))
+  expect(calls.picked).toEqual(['folder:/work/.queskat/thesis.md/disclosure/ai-register.en.md'])
+  // closed, the dialog behind it still holds the text, to read and to copy
+  await user.click(message.getByRole('button', { name: 'Close' }))
+  expect(screen.queryByRole('dialog', { name: 'Disclosure written' })).toBeNull()
+  expect(screen.getByText('# AI register (disclosure of AI use)')).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Copy the text' }))
   await screen.findByText('Copied.')
   expect(copied).toEqual(['# AI register (disclosure of AI use)'])
@@ -348,9 +544,10 @@ test('saving sends the text as typed, and a refused write is shown in the log', 
   const user = userEvent.setup()
   const { api, calls } = standIn({ refuse: true })
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
-  await user.type(screen.getByLabelText('Document'), 'Mine.')
+  // the file's name is shown a moment before the text field is there
+  await user.type(await screen.findByLabelText('Document'), 'Mine.')
   await user.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(calls.saved).toEqual(['# Thesis\n\nWe recruited 48 subjects.\nMine.']))
   await screen.findByText('saved')
@@ -410,7 +607,7 @@ test('a tested model carries no notice, and choosing Claude sends the key to the
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   expect(screen.queryByRole('note')).toBeNull()
   expect(screen.queryByText('untested model')).toBeNull()
 
@@ -424,11 +621,112 @@ test('a tested model carries no notice, and choosing Claude sends the key to the
   expect(document.body.textContent).not.toContain('sk-ant-secret')
 })
 
+const HINTS = '- Line 3: name the offices.\n- Line 5: needs a source.\n  - a nested point\n\n| Line | Hint |\n|---|---|\n| 3 | subjects → participants |\n| 5 | data is plural |\n\nA closing remark.'
+
+const REVIEW = 'The authors claim novelty. I remain unconvinced.\n\n**Major concerns**\n\n**1. No contribution (l. 1–3)** The aim is to practise. *Which one sentence should a reader keep?*\n\n**2. A judgement without a reason (l. 7)** “that is great”.\n\n**Minor concerns**\n\n- **Compound (l. 3):** one word.\n- **Comma (l. 3):** before “to”.\n\n**Fragen an den Autor**\n\n- Is this an exercise?\n- In which language do you write?\n\n**Recommendation:** major revision.'
+
+test('the main concerns of a review are ticked off like its other hints, and its questions to the author are not', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ answer: REVIEW })
+  const { container } = render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.type(screen.getByLabelText('Ask the AI'), 'hi')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await screen.findByText(/major revision/)
+  // the two items of the list first, as they were counted before paragraphs were, then the two numbered paragraphs
+  const hints = [...container.querySelectorAll('.answer [data-hint]')].sort((a, b) => Number(a.getAttribute('data-hint')) - Number(b.getAttribute('data-hint')))
+  expect(hints.map(hint => `${hint.tagName} ${hint.textContent?.slice(0, 12)}`)).toEqual(['LI Compound (l.', 'LI Comma (l. 3)', 'P 1. No contri', 'P 2. A judgeme'])
+  expect(screen.getByText('0 of 4 hints done.')).toBeTruthy()
+  // a title in bold, the opening line and the recommendation are no hints
+  expect(screen.getByText('Major concerns').closest('[data-hint]')).toBeNull()
+  expect(screen.getByText(/major revision/).closest('[data-hint]')).toBeNull()
+  // a question is answered, not ticked off: no box, and not counted
+  const question = screen.getByText('Is this an exercise?').closest('li')!
+  expect(question.className).toContain('question')
+  expect(question.querySelector('input')).toBeNull()
+
+  // answered where it stands: the answer is kept in what the one who asked is told about the document, and nothing is sent
+  await user.click(within(question).getByRole('button', { name: 'Answer' }))
+  expect(within(question).getByText(/Nothing is sent now/)).toBeTruthy()
+  await user.type(within(question).getByLabelText('Your answer'), 'Yes, an exercise.')
+  await user.click(within(question).getByRole('button', { name: 'Keep the answer' }))
+  await waitFor(() => expect(calls.party.at(-1)).toEqual(['brief', 'everyone', 'Asked: Is this an exercise?\nMy answer: Yes, an exercise.']))
+  expect(await within(question).findByRole('status')).toBeTruthy()
+  expect(calls.asked.length).toBe(1)
+
+  await user.click(within(hints[2] as HTMLElement).getByRole('checkbox'))
+  await waitFor(() => expect(calls.marks).toEqual({ t1: [2] }))
+  expect(container.querySelector('.answer p.done')?.textContent).toContain('No contribution')
+  await user.click(screen.getByRole('button', { name: 'Mark all' }))
+  await waitFor(() => expect(calls.marks).toEqual({ t1: [0, 1, 2, 3] }))
+})
+
+test('each hint of an answer can be ticked off as done, all at once too, and the ticks are kept', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ answer: HINTS })
+  const { container, unmount } = render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.type(screen.getByLabelText('Ask the AI'), 'hi')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await screen.findByText('A closing remark.')
+  // a box for every list item, the nested one too, and for every row below the table's head; none for a paragraph
+  const boxes = () => [...container.querySelectorAll<HTMLInputElement>('.answer input.hint-done')]
+  expect(boxes().map(box => box.getAttribute('aria-label'))).toEqual(['Hint 1 is done', 'Hint 2 is done', 'Hint 3 is done', 'Hint 4 is done', 'Hint 5 is done'])
+  expect(container.querySelectorAll('.answer thead th').length).toBe(3)
+  expect(screen.getByText('0 of 5 hints done.')).toBeTruthy()
+
+  const second = screen.getByRole('checkbox', { name: 'Hint 2 is done' })
+  await user.click(second)
+  // the answer is not built anew by a tick: the box is the one that was pressed, and keeps the cursor
+  expect(screen.getByRole('checkbox', { name: 'Hint 2 is done' })).toBe(second)
+  expect(document.activeElement).toBe(second)
+  await user.click(screen.getByRole('checkbox', { name: 'Hint 4 is done' }))
+  await waitFor(() => expect(calls.marks).toEqual({ t1: [1, 3] }))
+  expect(screen.getByText('2 of 5 hints done.')).toBeTruthy()
+  expect(container.querySelector('.answer li.done')?.textContent).toContain('needs a source')
+  expect(container.querySelector('.answer tr.done')?.textContent).toContain('subjects → participants')
+  // the nested point is a hint of its own: it is not done because the one above it is
+  expect(container.querySelectorAll('.answer li.done').length).toBe(1)
+
+  await user.click(screen.getByRole('checkbox', { name: 'Hint 2 is done' }))
+  await waitFor(() => expect(calls.marks).toEqual({ t1: [3] }))
+  await user.click(screen.getByRole('button', { name: 'Mark all' }))
+  await waitFor(() => expect(calls.marks).toEqual({ t1: [0, 1, 2, 3, 4] }))
+  expect(boxes().every(box => box.checked)).toBe(true)
+  expect(screen.queryByRole('button', { name: 'Mark all' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Unmark all' }))
+  await waitFor(() => expect(calls.marks).toEqual({ t1: [] }))
+  expect(boxes().some(box => box.checked)).toBe(false)
+
+  // the document is opened again: what was ticked is ticked
+  await user.click(screen.getByRole('checkbox', { name: 'Hint 5 is done' }))
+  await waitFor(() => expect(calls.marks).toEqual({ t1: [4] }))
+  unmount()
+  const again = render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('tab', { name: /Log/ }))
+  await user.click(again.container.querySelector<HTMLElement>('button.turn')!)
+  await screen.findByText('A closing remark.')
+  expect([...again.container.querySelectorAll<HTMLInputElement>('.answer input.hint-done')].map(box => box.checked)).toEqual([false, false, false, false, true])
+})
+
+test('an answer without lists or tables has nothing to tick, and one that is still being written neither', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn({ answer: 'One paragraph, no list.' })
+  const { container } = render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.type(screen.getByLabelText('Ask the AI'), 'hi')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await screen.findByText('One paragraph, no list.')
+  expect(container.querySelector('.answer input')).toBeNull()
+  expect(screen.queryByText(/hints? done/)).toBeNull()
+})
+
 test('HTML in an answer is shown as text, and a web address is not a link', async () => {
   const user = userEvent.setup()
   const { api } = standIn({ answer: 'See <img src=x onerror="window.pwned=1"> and [this page](https://example.org/x).' })
   const { container } = render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.type(screen.getByLabelText('Ask the AI'), 'hi')
   await user.click(screen.getByRole('button', { name: 'Ask' }))
   await screen.findByText('this page')
@@ -448,7 +746,7 @@ test('the author briefs an expert, asks it for a review, and replies to it', asy
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Experts' }))
 
   // the party first, the others after; each with its figure
@@ -493,7 +791,7 @@ test('the author adds an expert of their own, and a name that is taken is refuse
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Experts' }))
   await user.click(screen.getByRole('button', { name: 'New expert…' }))
   expect((screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(true)
@@ -519,7 +817,7 @@ test('AI text pasted into the document is logged, said once, and can be commente
   const answer = 'Participants were randomly assigned to one of the two conditions by a colleague.'
   const { api, calls } = standIn({ answer })
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   const field = (await screen.findByLabelText('Document')) as HTMLTextAreaElement
 
   // pasting before anything was asked, or pasting one's own words, says nothing
@@ -564,9 +862,9 @@ test('AI text pasted into the document is logged, said once, and can be commente
 
 test('with live review on, a pause in writing sends the text for hints; off, nothing is sent', async () => {
   const user = userEvent.setup()
-  const { api, calls } = standIn()
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB } })
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   const field = (await screen.findByLabelText('Document')) as HTMLTextAreaElement
 
   // off: the author writes and pauses, and nothing is sent
@@ -597,9 +895,14 @@ test('with live review on, a pause in writing sends the text for hints; off, not
   expect(screen.getByRole('status').textContent).toMatch(/^1 hint at /)
   await user.click(screen.getByRole('button', { name: 'line 4' }))
   expect(lastEditor.jumps).toEqual([4])
-  await user.click(screen.getByRole('button', { name: 'Classify or reply' }))
-  expect(await screen.findByLabelText('Reply')).toBeTruthy()
+  // a hint that is not classified counts among what waits in the log
   expect(screen.getByRole('tab', { name: /^Log/ }).textContent).toContain('1')
+  // the choices stand at the hint, the same as under any answer; replying is the second, named way
+  const run = within(screen.getByText('Why should a reader believe this?').closest('li.run') as HTMLElement)
+  await user.click(run.getByRole('button', { name: /adapted|changed/ }))
+  await waitFor(() => expect(calls.annotated.at(-1)?.slice(0, 2)).toEqual([calls.annotated.at(-1)![0], 'adapted']))
+  await user.click(run.getByRole('button', { name: 'Reply to this hint' }))
+  expect(await screen.findByLabelText('Reply')).toBeTruthy()
 
   // turned off again: writing on sends nothing more
   await user.click(screen.getByRole('tab', { name: /^Live/ }))
@@ -612,9 +915,9 @@ test('with live review on, a pause in writing sends the text for hints; off, not
 
 test('a review that comes too soon is asked for again later, and a failed one is said plainly', async () => {
   const user = userEvent.setup()
-  const { api, calls } = standIn({ review: { kind: 'wait', ms: 40 } })
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB }, review: { kind: 'wait', ms: 40 } })
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(screen.getByRole('tab', { name: /^Live/ }))
   await user.click(screen.getByLabelText('Live review'))
   await user.type(screen.getByLabelText('Document'), 'More words here.')
@@ -623,22 +926,73 @@ test('a review that comes too soon is asked for again later, and a failed one is
   await waitFor(() => expect(calls.reviewed.length).toBeGreaterThan(1))
 })
 
+test('a plan is edited as text when the author wants that, and always when it says more than the fields hold', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('tab', { name: 'Plan' }))
+  await user.click(await screen.findByRole('button', { name: 'Make a plan' }))
+  const dialog = () => within(screen.getByRole('dialog', { name: 'Your plan' }))
+
+  // the text is the second way: what the plan starts from, with how each part is written beside it
+  await user.click(dialog().getByRole('button', { name: 'Edit as text' }))
+  const field = dialog().getByLabelText('Your plan as text') as HTMLTextAreaElement
+  expect(field.value).toBe('## Goal\n\n## Points\n')
+  expect(dialog().getByText(/One line for each thing the text must say/)).toBeTruthy()
+  await user.click(dialog().getByRole('button', { name: 'Back to the fields' }))
+  expect(dialog().getByLabelText('Goal')).toBeTruthy()
+  await user.click(dialog().getByRole('button', { name: 'Edit as text' }))
+  await user.type(dialog().getByLabelText('Your plan as text'), '- Breaks help\n<!-- ask Lee -->')
+  await user.click(dialog().getByRole('button', { name: 'Save the plan' }))
+  await waitFor(() => expect(calls.scope).toEqual(['## Goal\n\n## Points\n- Breaks help\n<!-- ask Lee -->']))
+
+  // a comment is nothing the fields hold: this plan opens as text, says why, and offers no fields that would drop it
+  await user.click(await screen.findByRole('button', { name: 'Edit the plan' }))
+  expect((dialog().getByLabelText('Your plan as text') as HTMLTextAreaElement).value).toContain('<!-- ask Lee -->')
+  expect(dialog().getByText(/says more than the fields hold/)).toBeTruthy()
+  expect(dialog().queryByRole('button', { name: 'Back to the fields' })).toBeNull()
+  // cancelled, it stays as it was
+  await user.click(dialog().getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(calls.scope.length).toBe(1)
+})
+
 test('the author makes a plan, sees how far the text is, and has the points checked', async () => {
   const user = userEvent.setup()
-  const { api, calls } = standIn()
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB }, headings: ['Methods', 'Results'] })
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Plan' }))
 
-  // no plan: an invitation, and the template to start from
+  // no plan: an invitation, and a dialog with a field for each part of the plan, not a format to type
   await user.click(await screen.findByRole('button', { name: 'Make a plan' }))
-  const field = screen.getByLabelText('Your plan') as HTMLTextAreaElement
-  expect(field.value).toBe('## Goal\n\n## Points\n')
-  // how each part is written stands beside it, not inside it
-  expect(screen.getByText(/One line for each thing the text must say/)).toBeTruthy()
-  await user.type(field, '- 48 people in two offices\n- Breaks help')
-  await user.click(screen.getByRole('button', { name: 'Save the plan' }))
-  await waitFor(() => expect(calls.scope).toEqual(['## Goal\n\n## Points\n- 48 people in two offices\n- Breaks help']))
+  const dialog = within(screen.getByRole('dialog', { name: 'Your plan' }))
+  await user.type(dialog.getByLabelText('Goal'), 'Show it.')
+  expect((dialog.getByLabelText('Words') as HTMLInputElement).type).toBe('number')
+  expect((dialog.getByLabelText('Deadline') as HTMLInputElement).type).toBe('date')
+  await user.click(dialog.getByRole('button', { name: 'Add a point' }))
+  await user.type(within(dialog.getByRole('group', { name: 'Point 1' })).getByLabelText('What the text must say'), '48 people in two offices')
+  await user.click(dialog.getByRole('button', { name: 'Add a point' }))
+  await user.type(within(dialog.getByRole('group', { name: 'Point 2' })).getByLabelText('What the text must say'), 'Breaks help')
+  // the headings of the text are offered as sections; a lone title above them is no section, and none is taken twice
+  await user.click(dialog.getByRole('button', { name: 'Take the headings of your text' }))
+  expect(dialog.getByText('2 headings taken.')).toBeTruthy()
+  expect((within(dialog.getByRole('group', { name: 'Section 2' })).getByLabelText('Heading of the section') as HTMLInputElement).value).toBe('Results')
+  await user.click(dialog.getByRole('button', { name: 'Take the headings of your text' }))
+  expect(dialog.getByText('No heading that the plan does not name yet.')).toBeTruthy()
+  await user.click(dialog.getByRole('button', { name: 'Remove Methods' }))
+  await user.click(dialog.getByRole('button', { name: 'Remove Results' }))
+  // a section's name is what the plan is read by: a wrong one is marked at its field, and the plan is not saved with it
+  await user.click(dialog.getByRole('button', { name: 'Add a section' }))
+  const section = within(dialog.getByRole('group', { name: 'Section 1' }))
+  await user.type(section.getByLabelText('Heading of the section'), 'Part 1: Aim')
+  expect(section.getByRole('alert').textContent).toBe('A name without a colon, please: the plan is read by it.')
+  expect((dialog.getByRole('button', { name: 'Save the plan' }) as HTMLButtonElement).disabled).toBe(true)
+  await user.click(section.getByRole('button', { name: 'Remove Part 1: Aim' }))
+  await user.click(dialog.getByRole('button', { name: 'Save the plan' }))
+  await waitFor(() => expect(calls.scope).toEqual(['## Goal\nShow it.\n\n## Points\n- 48 people in two offices\n- Breaks help']))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
   // progress against the plan, before any check
   expect(await screen.findByText('20 %')).toBeTruthy()
@@ -668,7 +1022,7 @@ test('the author adds a bibliography, finds a reference and has the references c
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Sources' }))
 
   // nothing yet: how to get a bibliography, and nothing to check
@@ -685,28 +1039,63 @@ test('the author adds a bibliography, finds a reference and has the references c
   await user.type(screen.getByLabelText('Search your references'), 'walking{Enter}')
   expect(await screen.findByText(/Zotero is not running/)).toBeTruthy()
   expect(calls.searched).toEqual(['walking'])
-  expect(screen.getByText('@smith2020')).toBeTruthy()
+  // the key is a thing of its own: a click copies it, and nothing else of the hit comes along
+  await user.click(screen.getByRole('button', { name: '@smith2020' }))
+  expect(await navigator.clipboard.readText()).toBe('@smith2020')
+  expect(screen.getByText('copied')).toBeTruthy()
   // the key goes into the text where the cursor is, by the author's click
   await user.click(screen.getByRole('button', { name: 'Cite' }))
   expect((screen.getByLabelText('Document') as HTMLTextAreaElement).value).toContain('[@smith2020]')
 
   // the check: what needs a look comes first, and a suggested DOI is not called verified
-  await user.click(screen.getByRole('button', { name: 'Check 3 references' }))
-  expect((await screen.findByRole('status')).textContent).toMatch(/1 fine, 1 to look at, 1 without a DOI/)
+  // what the document cites is the check on offer; all of the file is the second choice
+  expect(screen.getByRole('button', { name: 'Check the 1 cited reference' })).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Check all 3' }))
+  expect((await screen.findByText(/1 fine, 1 to look at, 1 without a DOI/)).getAttribute('role')).toBe('status')
   const verdicts = Array.from(document.querySelectorAll('.refs .verdict')).map(v => v.textContent)
   expect(verdicts).toEqual(['the DOI belongs to something else', 'no DOI', 'DOI and title agree'])
   expect(screen.getByText(/Crossref has: Standing desks in schools/)).toBeTruthy()
   expect(screen.getByText(/Check it yourself before you use it/)).toBeTruthy()
 
+  await user.click(screen.getByRole('button', { name: 'Check the 1 cited reference' }))
+  await waitFor(() => expect(document.querySelectorAll('.refs .verdict').length).toBe(1))
+
   await user.click(screen.getByRole('button', { name: 'Take off the list' }))
   expect(await screen.findByText(/No bibliography yet/)).toBeTruthy()
+})
+
+test('a running check of the references shows how far it is and can be stopped, keeping what it found', async () => {
+  const user = userEvent.setup()
+  const steps: (() => void)[] = []
+  const { api } = standIn({ checkWaits: () => new Promise<void>(go => steps.push(go)) })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('tab', { name: 'Sources' }))
+  await user.click(await screen.findByRole('button', { name: 'Add a bibliography file' }))
+  await user.click(await screen.findByRole('button', { name: 'Check all 3' }))
+
+  // at work: said in words, counted, and not a greyed button
+  const sign = await screen.findByText('Checking against Crossref…')
+  expect(sign.closest('[role="status"]')?.textContent).toContain('0 of 3')
+  expect(screen.queryByRole('button', { name: 'Check all 3' })).toBeNull()
+  // nothing is done yet: the line keeps moving, and no bar stands at nothing
+  expect(document.querySelector('.working .working-line')).toBeTruthy()
+  expect(screen.queryByRole('progressbar')).toBeNull()
+
+  // stopped between two steps: the step under way ends and what it found is kept, the rest is not asked for
+  await user.click(screen.getByRole('button', { name: 'Stop' }))
+  steps.shift()!()
+  expect(await screen.findByText('Stopped: 2 of 3 checked. What was found is below.')).toBeTruthy()
+  expect(document.querySelectorAll('.refs .verdict').length).toBe(2)
+  expect(screen.getByRole('button', { name: 'Check all 3' })).toBeTruthy()
+  expect(steps.length).toBe(0)
 })
 
 test('the author exports the document as it is in the editor, and is told which keys were not found', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.type(screen.getByLabelText('Document'), ' Not saved yet.')
   await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export…' }))
   expect(await screen.findByText(/Zotero with Better BibTeX is not running/)).toBeTruthy()
@@ -715,10 +1104,21 @@ test('the author exports the document as it is in the editor, and is told which 
   const status = await screen.findByRole('status')
   expect(status.textContent).toContain('/work/thesis.docx')
   expect(status.textContent).toContain('Not found anywhere, and left as they are in the text: @ghost1999.')
+  // the outcome is a message of its own, named after what was done, and not a paragraph in the form
+  const message = within(screen.getByRole('dialog', { name: 'Exported' }))
+  expect(message.getByText('thesis.docx')).toBeTruthy()
   // the file just written can be opened and found from here
-  await user.click(within(status).getByRole('button', { name: 'Open' }))
-  await user.click(within(status).getByRole('button', { name: 'Show in its folder' }))
+  await user.click(message.getByRole('button', { name: 'Open' }))
+  await user.click(message.getByRole('button', { name: 'Show in its folder' }))
   expect(calls.picked).toEqual(['open:/work/thesis.docx', 'folder:/work/thesis.docx'])
+  // back to the form for another export, or closed: then the export is closed with it
+  await user.click(message.getByRole('button', { name: 'Export once more…' }))
+  expect(screen.queryByRole('dialog', { name: 'Exported' })).toBeNull()
+  expect(screen.getByRole('dialog', { name: 'Export the document' })).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Export' }))
+  await user.click(within(await screen.findByRole('dialog', { name: 'Exported' })).getByRole('button', { name: 'Close' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  calls.exports.length = 1
   expect(calls.exports.length).toBe(1)
   const [format, target, exportedText] = calls.exports[0]!
   expect([format, target]).toEqual(['docx', '/work/thesis.docx'])
@@ -730,7 +1130,7 @@ test('without pandoc the export says what to install and does not try', async ()
   const user = userEvent.setup()
   const { api, calls } = standIn({ hasPandoc: false })
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export…' }))
   expect(await screen.findByText(/pandoc was not found/)).toBeTruthy()
   expect((screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(true)
@@ -743,12 +1143,230 @@ function windowStorage() {
   vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) })
 }
 
+/** The preferences of an author who added the tabs that are out of the row as standard. */
+const EVERY_TAB: Preferences = { ...STANDARD, hiddenTabs: [] }
+
+const STANDARD_LAYOUT: PdfChoice['layout'] = { font: '', headingFont: '', codeFont: '', fontSize: null, marginCm: null, marginTopCm: null, marginBottomCm: null, marginLeftCm: null, marginRightCm: null, twoSided: false, lineSpacing: null, twoColumns: false, pageNumbers: null, noNumberOnFirstPage: false, indent: false, ragged: false, numbered: false }
+
+test('the type and layout of a PDF can be set as a call for papers asks, are remembered, and the front matter comes first', async () => {
+  const user = userEvent.setup()
+  windowStorage()
+  const { api, calls } = standIn({ pdfEngines: ['typst', 'pdflatex'] })
+  const { unmount } = render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export…' }))
+  // closed until something is set: the standard needs no attention
+  const layout = (await screen.findByText('Type and layout')).closest('details')!
+  expect(layout.open).toBe(false)
+  await user.click(screen.getByText('Type and layout'))
+
+  await user.type(screen.getByLabelText('Typeface of the text'), 'Times New Roman')
+  await user.selectOptions(screen.getByLabelText('Size'), '12')
+  await user.selectOptions(screen.getByLabelText('Margins'), '2.5')
+  await user.selectOptions(screen.getByLabelText('Line spacing'), '1.5')
+  await user.click(screen.getByLabelText(/Indent the first line/))
+  await user.click(screen.getByLabelText(/Number the headings/))
+  expect(screen.getByText(/Type and layout · set by you/)).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Export' }))
+  await screen.findByRole('status')
+  expect(calls.pdf[0]?.layout).toEqual({ ...STANDARD_LAYOUT, font: 'Times New Roman', fontSize: 12, marginCm: 2.5, lineSpacing: 1.5, indent: true, numbered: true })
+
+  // a typeface the computer does not have, and an engine that cannot use the system's typefaces, are said
+  expect(screen.queryByText(/not among the typefaces/)).toBeNull()
+  await user.type(screen.getByLabelText('Typeface of the text'), ' Extra')
+  expect(screen.getByText(/“Times New Roman Extra” is not among the typefaces/)).toBeTruthy()
+  await user.selectOptions(screen.getByLabelText('Typeset with'), 'pdflatex')
+  expect(screen.getByText(/pdfLaTeX cannot use the typefaces of your system/)).toBeTruthy()
+  unmount()
+
+  // next time the layout is still there, and the part is open because something is set
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export…' }))
+  expect(((await screen.findByLabelText('Margins')) as HTMLSelectElement).value).toBe('2.5')
+  expect((await screen.findByText(/Type and layout/)).closest('details')!.open).toBe(true)
+  await user.click(screen.getByRole('button', { name: 'Back to the standard' }))
+  expect((screen.getByLabelText('Margins') as HTMLSelectElement).value).toBe('')
+  expect((screen.getByLabelText(/Indent the first line/) as HTMLInputElement).checked).toBe(false)
+})
+
+test('a project keeps its own layout, and a project without one starts from what was chosen last on this computer', async () => {
+  const user = userEvent.setup()
+  windowStorage()
+  // chosen in some other project on this computer
+  localStorage.setItem('queskat.pdf', JSON.stringify({ engine: null, paper: 'letter', layout: { ...STANDARD_LAYOUT, marginCm: 4 } }))
+  const first = standIn()
+  const { unmount } = render(<App api={first.api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export…' }))
+  expect(((await screen.findByLabelText('Margins')) as HTMLSelectElement).value).toBe('4')
+  // what is set now is kept with the project, not only in the window
+  await user.selectOptions(screen.getByLabelText('Margins'), '2.5')
+  expect((await first.api.exportSetup())[3]?.layout.marginCm).toBe(2.5)
+  unmount()
+
+  // a project with a layout of its own shows that one, whatever this computer chose last
+  const own = standIn({ exportChoice: { engine: null, paper: 'a4', layout: { ...STANDARD_LAYOUT, marginCm: 3, numbered: true }, wordTemplate: '' } })
+  render(<App api={own.api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export…' }))
+  await waitFor(() => expect((screen.getByLabelText('Margins') as HTMLSelectElement).value).toBe('3'))
+  expect((screen.getByLabelText('Paper') as HTMLSelectElement).value).toBe('a4')
+  expect((screen.getByLabelText(/Number the headings/) as HTMLInputElement).checked).toBe(true)
+})
+
+test('headings, code, single sides, columns and page numbers can be set, and what the computer lacks or LaTeX needs is said', async () => {
+  const user = userEvent.setup()
+  windowStorage()
+  const { api, calls } = standIn({ pdfEngines: ['typst', 'xelatex'] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export…' }))
+  await user.click(await screen.findByText('Type and layout'))
+
+  await user.type(screen.getByLabelText('Typeface of the headings'), 'Arial')
+  await user.type(screen.getByLabelText('Typeface of code'), 'Fira Code')
+  await user.selectOptions(screen.getByLabelText('Size'), '14')
+  // no number on the first page needs numbers that are placed here
+  expect((screen.getByLabelText('No number on the first page') as HTMLInputElement).disabled).toBe(true)
+  await user.selectOptions(screen.getByLabelText('Page numbers'), 'top-outer')
+  await user.click(screen.getByLabelText('No number on the first page'))
+  await user.click(screen.getByLabelText('Two columns'))
+  // the sides are called by what they are on the page
+  await user.click(screen.getByText('A margin of its own for single sides'))
+  await user.type(screen.getByLabelText('Left (cm)'), '3.5')
+  await user.click(screen.getByLabelText(/Two-sided/))
+  expect(screen.getByLabelText('Inside (cm)')).toBeTruthy()
+  expect(within(screen.getByLabelText('Page numbers')).getByRole('option', { name: 'At the top, outside' })).toBeTruthy()
+
+  // only the typeface this computer does not have is named; a size LaTeX's classes lack is explained once LaTeX is chosen
+  expect(screen.getByText(/“Fira Code” is not among the typefaces/)).toBeTruthy()
+  expect(screen.queryByText(/“Arial” is not among/)).toBeNull()
+  expect(screen.queryByText(/KOMA-Script/)).toBeNull()
+  await user.selectOptions(screen.getByLabelText('Typeset with'), 'xelatex')
+  expect(screen.getByText(/KOMA-Script/)).toBeTruthy()
+
+  await user.click(screen.getByRole('button', { name: 'Export' }))
+  await screen.findByRole('status')
+  // after the export, too: this PDF does not have the typeface it was meant to have
+  expect(within(screen.getByRole('status')).getByText(/This computer does not have “Fira Code”/)).toBeTruthy()
+  expect(calls.pdf[0]?.layout).toEqual({ ...STANDARD_LAYOUT, headingFont: 'Arial', codeFont: 'Fira Code', fontSize: 14, pageNumbers: 'top-outer', noNumberOnFirstPage: true, twoColumns: true, marginLeftCm: 3.5, twoSided: true })
+})
+
+test('a Word file takes the layout as its styles, or a template of the author\'s in its place', async () => {
+  const user = userEvent.setup()
+  windowStorage()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export…' }))
+  await user.selectOptions(await screen.findByLabelText('Format'), 'docx')
+  // the same layout as for a PDF, without what Word sets itself
+  expect(screen.getByText(/gets the paper and what is set under/)).toBeTruthy()
+  await user.click(screen.getByText('Type and layout'))
+  await user.selectOptions(screen.getByLabelText('Margins'), '2.5')
+  expect(screen.queryByLabelText(/Ragged right/)).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Export' }))
+  await screen.findByRole('status')
+  expect(calls.exports[0]?.slice(0, 2)).toEqual(['docx', '/work/thesis.docx'])
+  expect(calls.pdf[0]).toMatchObject({ wordTemplate: '', layout: { marginCm: 2.5 } })
+
+  // a template of the author's: named, kept with the project, and the layout steps back
+  await user.click(screen.getByRole('button', { name: 'Choose a Word template…' }))
+  expect(await screen.findByText('faculty.docx')).toBeTruthy()
+  expect(screen.getByText(/come from your template/)).toBeTruthy()
+  expect(screen.queryByText(/^Type and layout/)).toBeNull()
+  expect((await api.exportSetup())[3]?.wordTemplate).toBe('/templates/faculty.docx')
+  await user.click(screen.getByRole('button', { name: 'Export' }))
+  await waitFor(() => expect(calls.pdf[1]?.wordTemplate).toBe('/templates/faculty.docx'))
+  // a PDF still has its layout; taking the template off brings it back for Word
+  await user.selectOptions(screen.getByLabelText('Format'), 'pdf')
+  expect(screen.getByText(/^Type and layout/)).toBeTruthy()
+  await user.selectOptions(screen.getByLabelText('Format'), 'docx')
+  await user.click(screen.getByRole('button', { name: 'Take it off' }))
+  expect(screen.getByText(/^Type and layout/)).toBeTruthy()
+})
+
+test('a layout is kept under a name, used again, passed on as a file and taken in from one', async () => {
+  const user = userEvent.setup()
+  windowStorage()
+  const { api, calls } = standIn({ keptLayouts: [{ name: 'Abstract', paper: 'a4', layout: { ...STANDARD_LAYOUT, fontSize: 10, twoColumns: true } }] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export…' }))
+  await user.click(await screen.findByText('Type and layout'))
+
+  // set one by hand and keep it; a name that cannot be a file's is refused and said
+  await user.selectOptions(screen.getByLabelText('Margins'), '2.5')
+  await user.click(screen.getByRole('button', { name: 'Keep this layout…' }))
+  await user.type(screen.getByLabelText('Name of the layout'), 'a/b')
+  await user.click(screen.getByRole('button', { name: 'Keep' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('name is made of letters')
+  await user.clear(screen.getByLabelText('Name of the layout'))
+  await user.type(screen.getByLabelText('Name of the layout'), 'Thesis')
+  await user.click(screen.getByRole('button', { name: 'Keep' }))
+  await waitFor(() => expect((screen.getByLabelText('Kept layouts') as HTMLSelectElement).value).toBe('Thesis'))
+  expect(screen.queryByRole('alert')).toBeNull()
+
+  // another kept one sets the paper and the whole layout, and the project keeps it
+  await user.selectOptions(screen.getByLabelText('Kept layouts'), 'Abstract')
+  expect((screen.getByLabelText('Size') as HTMLSelectElement).value).toBe('10')
+  expect((screen.getByLabelText('Margins') as HTMLSelectElement).value).toBe('')
+  expect((screen.getByLabelText('Two columns') as HTMLInputElement).checked).toBe(true)
+  expect((await api.exportSetup())[3]?.layout.fontSize).toBe(10)
+
+  // passed on as a file, and one from a colleague taken in and used at once
+  await user.click(screen.getByRole('button', { name: 'Save “Abstract” as a file to pass on…' }))
+  expect((await screen.findByText(/Saved as/)).textContent).toContain('/shared/Abstract.json')
+  await user.click(screen.getByRole('button', { name: 'From a file…' }))
+  await waitFor(() => expect((screen.getByLabelText('Kept layouts') as HTMLSelectElement).value).toBe('Medicine'))
+  expect((screen.getByLabelText('Margins') as HTMLSelectElement).value).toBe('3.5')
+  expect((screen.getByLabelText('Paper') as HTMLSelectElement).value).toBe('letter')
+  await user.click(screen.getByRole('button', { name: 'Remove “Medicine”' }))
+  await waitFor(() => expect(within(screen.getByLabelText('Kept layouts')).queryByRole('option', { name: 'Medicine' })).toBeNull())
+  // removing a kept layout does not change what is set
+  expect((screen.getByLabelText('Margins') as HTMLSelectElement).value).toBe('3.5')
+  await user.click(screen.getByRole('button', { name: 'Export' }))
+  await screen.findByText(/Written to/)
+  expect(calls.pdf[0]).toMatchObject({ paper: 'letter', layout: { marginCm: 3.5, twoColumns: true } })
+})
+
+test('a preview sets the document with the layout as it is now and opens it, without writing an export', async () => {
+  const user = userEvent.setup()
+  windowStorage()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export…' }))
+  await user.click(await screen.findByText('Type and layout'))
+  await user.selectOptions(screen.getByLabelText('Margins'), '3')
+  await user.click(screen.getByRole('button', { name: 'Preview' }))
+  expect((await screen.findByRole('status')).textContent).toContain('nothing was written beside your document')
+  // the temporary file is opened; no export was made and no place was asked for
+  expect(calls.previews.map(([format, , pdf]) => [format, pdf.layout.marginCm])).toEqual([['pdf', 3]])
+  expect(calls.picked).toEqual(['open:/tmp/queskat-preview/thesis.pdf'])
+  expect(calls.exports).toEqual([])
+  // a change makes the preview old: its note goes
+  await user.selectOptions(screen.getByLabelText('Margins'), '2')
+  expect(screen.queryByRole('status')).toBeNull()
+  // a Word file can be looked at the same way
+  await user.selectOptions(screen.getByLabelText('Format'), 'docx')
+  await user.click(screen.getByRole('button', { name: 'Preview' }))
+  await waitFor(() => expect(calls.picked[1]).toBe('open:/tmp/queskat-preview/thesis.docx'))
+})
+
+test('the layout a document sets in its front matter is named', () => {
+  expect(layoutInFrontMatter('---\ntitle: Thesis\nfontsize: 12pt\ngeometry: margin=3cm\nlinestretch: 1.5\n---\n\n# Text\n\nfontsize: no\n')).toEqual(['fontsize', 'geometry', 'linestretch'])
+  expect(layoutInFrontMatter('---\nclassoption: twocolumn\nheader-includes: |\n  \\usepackage{x}\nmonofont: Menlo\n---\n')).toEqual(['classoption', 'header-includes', 'monofont'])
+  expect(layoutInFrontMatter('# No front matter\n\nfontsize: 12pt\n')).toEqual([])
+})
+
 test('a PDF is set with Typst on the chosen paper, and an installed LaTeX can be chosen and is remembered', async () => {
   const user = userEvent.setup()
   windowStorage()
   const { api, calls } = standIn({ pdfEngines: ['typst', 'xelatex'] })
   const { unmount } = render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export…' }))
 
   // the standard: Typst
@@ -756,20 +1374,21 @@ test('a PDF is set with Typst on the chosen paper, and an installed LaTeX can be
   await user.selectOptions(screen.getByLabelText('Paper'), 'letter')
   await user.click(screen.getByRole('button', { name: 'Export' }))
   await screen.findByRole('status')
-  expect(calls.pdf).toEqual([{ engine: 'typst', paper: 'letter' }])
+  expect(calls.pdf).toEqual([{ engine: 'typst', paper: 'letter', layout: STANDARD_LAYOUT, wordTemplate: '' }])
 
   // the author's own LaTeX
   await user.selectOptions(screen.getByLabelText('Typeset with'), 'xelatex')
   await user.click(screen.getByRole('button', { name: 'Export' }))
-  await waitFor(() => expect(calls.pdf[1]).toEqual({ engine: 'xelatex', paper: 'letter' }))
-  // a Word file has neither choice
+  await waitFor(() => expect(calls.pdf[1]).toEqual({ engine: 'xelatex', paper: 'letter', layout: STANDARD_LAYOUT, wordTemplate: '' }))
+  // a Word file has the paper too, and no typesetter
   await user.selectOptions(screen.getByLabelText('Format'), 'docx')
-  expect(screen.queryByLabelText('Paper')).toBeNull()
+  expect((screen.getByLabelText('Paper') as HTMLSelectElement).value).toBe('letter')
+  expect(screen.queryByLabelText('Typeset with')).toBeNull()
   unmount()
 
   // next time the choice is still there
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export…' }))
   expect(((await screen.findByLabelText('Typeset with')) as HTMLSelectElement).value).toBe('xelatex')
   expect((screen.getByLabelText('Paper') as HTMLSelectElement).value).toBe('letter')
@@ -784,7 +1403,7 @@ test('with Typst alone there is nothing to choose but the paper', async () => {
   // the editor's own words stay English here; what follows the system is the paper
   const { api } = standIn({ settings: { preferences: { ...STANDARD, interfaceLanguage: 'en' } } })
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export…' }))
   expect(((await screen.findByLabelText('Paper')) as HTMLSelectElement).value).toBe('a4')
   expect(screen.queryByLabelText('Typeset with')).toBeNull()
@@ -795,7 +1414,7 @@ test('Claude Code is chosen without a key or an address, and the dialog says who
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(screen.getByRole('button', { name: 'Settings…' }))
   const dialog = within(screen.getByRole('dialog', { name: 'Settings' }))
   await user.click(dialog.getByRole('radio', { name: /Claude Code on this computer/ }))
@@ -807,11 +1426,131 @@ test('Claude Code is chosen without a key or an address, and the dialog says who
   await waitFor(() => expect(calls.settings).toEqual([[{ backend: 'claude-code', model: 'sonnet', baseUrl: '', maxTokens: 0 }, null]]))
 })
 
+test('Cmd or Ctrl with F opens the find bar, wherever the cursor is', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByPlaceholderText(/Ask about your text/))
+  await user.keyboard('{Control>}f{/Control}')
+  expect(lastEditor.finds).toEqual([1])
+})
+
+test('a picture from the clipboard is saved beside the document and named in the text, and is not taken for pasted text', async () => {
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  act(() => lastEditor.picture(new File([new Uint8Array([137, 80, 78, 71, 1, 2, 3])], 'image.png', { type: 'image/png' })))
+  await waitFor(() => expect(lastEditor.pictures).toEqual(['images/picture-2026-11-27.png']))
+  expect(calls.pictures).toEqual(['pasted png of 7 bytes'])
+  expect(calls.pasted).toEqual([])
+  // a kind the export cannot use is refused in plain words, and nothing is written
+  act(() => lastEditor.picture(new File([new Uint8Array([1])], 'photo.heic', { type: 'image/heic' })))
+  expect((await screen.findByRole('alert')).textContent).toContain('“image/heic” cannot be used by the export')
+  expect(lastEditor.pictures.length).toBe(1)
+})
+
+test('pictures dropped on the window go where they are dropped, and one outside the folder is asked about with a folder to name', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  // while the files are held over the window, the text shows where they would go
+  act(() => dragFiles({ x: 300, y: 200 }))
+  act(() => dragFiles(null))
+  expect(lastEditor.drops).toEqual([{ x: 300, y: 200 }, null])
+  act(() => dropFiles(['/work/figures/plot.png', '/home/me/logo.png'], 320, 240))
+  await waitFor(() => expect(lastEditor.pictures).toEqual(['figures/plot.png']))
+  expect(lastEditor.cursors).toEqual([[320, 240]])
+  const dialog = within(await screen.findByRole('dialog', { name: 'Where the picture lies' }))
+  const folder = dialog.getByLabelText(/Folder for this project/) as HTMLInputElement
+  expect(folder.value).toBe('images')
+  await user.clear(folder)
+  expect((dialog.getByRole('button', { name: 'Copy it beside the document' }) as HTMLButtonElement).disabled).toBe(true)
+  await user.type(folder, 'figures')
+  await user.click(dialog.getByRole('button', { name: 'Copy it beside the document' }))
+  await waitFor(() => expect(lastEditor.pictures).toEqual(['figures/plot.png', 'figures/logo.png']))
+  expect(calls.pictures).toEqual(['copied /home/me/logo.png'])
+  // the folder is the project's from now on: the next question starts with it
+  act(() => dropFiles(['/home/me/other.png'], 10, 10))
+  expect(((await screen.findByLabelText(/Folder for this project/)) as HTMLInputElement).value).toBe('figures')
+})
+
+test('a document that names pictures from its folder asks what becomes of them before it moves', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ picturesToMove: { inside: ['images/plot.png'], outside: ['../shared/logo.svg'] } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'Move…' }))
+  const dialog = await screen.findByRole('dialog', { name: 'The pictures of this document' })
+  expect(dialog.textContent).toContain('names 2 pictures')
+  expect(dialog.textContent).toContain('images/plot.png')
+  expect(dialog.textContent).toContain('../shared/logo.svg')
+  expect(calls.moved).toEqual([])
+  // cancelling moves nothing
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(calls.moved).toEqual([])
+  await user.click(screen.getByRole('button', { name: 'Move…' }))
+  await user.click(await screen.findByRole('button', { name: 'Copy them along' }))
+  await waitFor(() => expect(calls.moved).toEqual([['/work/drafts/chapter-1.md', '# Thesis\n\nWe recruited 48 subjects.\n', 'copy']]))
+})
+
+test('pictures that all lie outside the folder can only be named from the new place', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ picturesToMove: { inside: [], outside: ['../shared/logo.svg'] } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'Move…' }))
+  await screen.findByRole('dialog', { name: 'The pictures of this document' })
+  expect(screen.queryByRole('button', { name: 'Copy them along' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Leave them, rewrite the ways' }))
+  await waitFor(() => expect(calls.moved[0]?.[2]).toBe('leave'))
+})
+
+test('while text is selected the top bar counts the selection, and the document again when it ends', async () => {
+  const { api } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const bar = screen.getByRole('banner')
+  expect(within(bar).getByText(/12,345 characters/)).toBeTruthy()
+  // "We recruited 48 subjects." in '# Thesis\n\nWe recruited 48 subjects.\n'
+  act(() => lastEditor.select(10, 35))
+  const counted = await within(bar).findByRole('status')
+  expect(counted.textContent).toBe('Selected: 4 words · 25 characters')
+  // its detail opens under it: the selection beside the document
+  await userEvent.click(counted)
+  const detail = within(within(bar).getByRole('group', { name: 'The count in detail' }))
+  expect(detail.getByRole('row', { name: 'Characters without spaces 10,321 22' })).toBeTruthy()
+  expect(detail.getByRole('row', { name: 'Words 7 4' })).toBeTruthy()
+  await userEvent.click(counted)
+  expect(within(bar).queryByRole('group', { name: 'The count in detail' })).toBeNull()
+  // the selection moves on while the count is still out: the last one stands
+  act(() => lastEditor.select(10, 12))
+  await waitFor(() => expect(within(bar).getByRole('status').textContent).toBe('Selected: 1 word · 2 characters'))
+  act(() => lastEditor.select(12, 12))
+  await waitFor(() => expect(within(bar).queryByRole('status')).toBeNull())
+  expect(within(bar).getByText(/12,345 characters/)).toBeTruthy()
+})
+
+test('a stored file that was set aside or is from a newer editor is named, and the notice can be closed', async () => {
+  const user = userEvent.setup()
+  const notices: StoredNotice[] = [{ what: 'setAside', file: '/home/me/config/projects/thesis.md-1/project.json', keptAs: '/home/me/config/projects/thesis.md-1/project.json.broken-2026-11-27' }]
+  const { api } = standIn({ notices, settings: { notices: [{ what: 'newer', file: 'C:\\Users\\me\\config\\settings.json' }] } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const note = await screen.findByText(/project\.json could not be read/)
+  expect(note.textContent).toContain('kept as project.json.broken-2026-11-27')
+  expect(screen.getByText(/A newer version of the editor wrote settings\.json/)).toBeTruthy()
+  await user.click(within(note.parentElement!).getByRole('button', { name: 'Dismiss' }))
+  expect(screen.queryByText(/could not be read/)).toBeNull()
+})
+
 test('a renamed document is offered its old log, and takes it only when the author says so', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn({ orphans: [{ name: 'draft.md', isSameText: true, questions: 4 }] })
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   const offer = await screen.findByText(/This folder holds an AI log for/)
   expect(offer.textContent).toContain('draft.md (4 questions)')
   expect(offer.textContent).toContain('Its last saved text is exactly this document.')
@@ -825,7 +1564,7 @@ test('saying no to the old log leaves it alone, and moving sends the text as it 
   const user = userEvent.setup()
   const { api, calls } = standIn({ orphans: [{ name: 'draft.md', isSameText: false, questions: 1 }] })
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   expect((await screen.findByText(/This folder holds an AI log for/)).textContent).toContain('Its last saved text differs from this document.')
   await user.click(screen.getByRole('button', { name: 'No, this is a new document' }))
   expect(screen.queryByText(/This folder holds an AI log for/)).toBeNull()
@@ -845,10 +1584,15 @@ test('an action button asks with what was typed, or its own question, and names 
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   const actions = within(screen.getByRole('group', { name: 'Ready-made requests' }))
-  // explaining needs something to explain
-  expect((actions.getByRole('button', { name: 'Explain' }) as HTMLButtonElement).disabled).toBe(true)
+  // explaining needs something to explain: a click says so at the field, asks nothing, and typing takes the note away
+  await user.click(actions.getByRole('button', { name: 'Explain' }))
+  expect(screen.getByText('“Explain” needs something to go on: type what you want explained, then click it again.')).toBeTruthy()
+  expect(calls.asked).toEqual([])
+  await user.type(screen.getByLabelText('Ask the AI'), 'x')
+  expect(screen.queryByText(/needs something to go on/)).toBeNull()
+  await user.clear(screen.getByLabelText('Ask the AI'))
 
   await user.click(actions.getByRole('button', { name: 'Language' }))
   await waitFor(() => expect(calls.asked.length).toBe(1))
@@ -866,7 +1610,7 @@ test('an action button asks with what was typed, or its own question, and names 
 test('the status bar says Claude Code when Claude Code answers', async () => {
   const { api } = standIn({ settings: { backend: 'claude-code', model: 'haiku', baseUrl: '' } })
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   expect(await screen.findByText('haiku · Claude Code')).toBeTruthy()
 })
 
@@ -896,6 +1640,53 @@ test('the side panel is as wide as the author made it, also the next time', asyn
   vi.unstubAllGlobals()
 })
 
+test('the picture button lets the author choose the file, and asks before a picture outside the folder is copied', async () => {
+  const user = userEvent.setup()
+  // in the document's folder: written as it lies, nothing asked
+  const inside = standIn()
+  const first = render(<App api={inside.api} makeEditor={plainEditor} />)
+  await user.click(within(await screen.findByRole('toolbar', { name: 'Markdown' })).getByRole('button', { name: 'Picture' }))
+  await waitFor(() => expect(lastEditor.pictures).toEqual(['figures/plot.png']))
+  expect(inside.calls.pictures).toEqual(['from /work'])
+  expect(screen.queryByRole('dialog')).toBeNull()
+  first.unmount()
+
+  // the author cancels the choice: nothing is written
+  const second = render(<App api={standIn({ picturePicked: null }).api} makeEditor={plainEditor} />)
+  await user.click(within(await screen.findByRole('toolbar', { name: 'Markdown' })).getByRole('button', { name: 'Picture' }))
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect([lastEditor.pictures, lastEditor.formats]).toEqual([[], []])
+  second.unmount()
+
+  // somewhere else: copied beside the document, named where it is, or left
+  const outside = standIn({ picturePicked: '/home/me/plot.png' })
+  const third = render(<App api={outside.api} makeEditor={plainEditor} />)
+  const button = within(await screen.findByRole('toolbar', { name: 'Markdown' })).getByRole('button', { name: 'Picture' })
+  await user.click(button)
+  let dialog = within(await screen.findByRole('dialog', { name: 'Where the picture lies' }))
+  expect(dialog.getByText(/plot\.png is not in your document's folder/)).toBeTruthy()
+  expect(dialog.getByText(/\.\.\/home\/me\/plot\.png/)).toBeTruthy()
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }))
+  expect(lastEditor.pictures).toEqual([])
+  await user.click(button)
+  dialog = within(await screen.findByRole('dialog', { name: 'Where the picture lies' }))
+  await user.click(dialog.getByRole('button', { name: 'Name it where it is' }))
+  expect(lastEditor.pictures).toEqual(['../home/me/plot.png'])
+  await user.click(button)
+  dialog = within(await screen.findByRole('dialog', { name: 'Where the picture lies' }))
+  await user.click(dialog.getByRole('button', { name: 'Copy it beside the document' }))
+  await waitFor(() => expect(lastEditor.pictures).toEqual(['../home/me/plot.png', 'images/plot.png']))
+  expect(outside.calls.pictures.filter(call => call.startsWith('copied'))).toEqual(['copied /home/me/plot.png'])
+  expect(screen.queryByRole('dialog')).toBeNull()
+  third.unmount()
+
+  // a file that is no picture: said, and nothing written
+  render(<App api={standIn({ picturePicked: '/work/notes.txt' }).api} makeEditor={plainEditor} />)
+  await user.click(within(await screen.findByRole('toolbar', { name: 'Markdown' })).getByRole('button', { name: 'Picture' }))
+  expect(await screen.findByText(/notes\.txt is not a picture the export can use/)).toBeTruthy()
+  expect(lastEditor.pictures).toEqual([])
+})
+
 test('markdown buttons, line numbers and the source view are the author\'s choice, and stay chosen', async () => {
   withStorage()
   const user = userEvent.setup()
@@ -916,7 +1707,7 @@ test('markdown buttons, line numbers and the source view are the author\'s choic
   first.unmount()
 
   render(<App api={standIn().api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: true, source: true, spellcheck: true, language: 'en' }))
   expect(screen.queryByRole('toolbar', { name: 'Markdown' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Source' }).getAttribute('aria-pressed')).toBe('true')
@@ -942,9 +1733,9 @@ test('the author can read how markdown works, and go on to the full guide in the
 
 test('the settings change how the editor looks at once, keep it on Save, and put it back on Cancel', async () => {
   const user = userEvent.setup()
-  const { api, calls } = standIn()
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB } })
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   const root = document.documentElement
   const openSection = async (name: string) => {
     if (screen.queryByRole('dialog', { name: 'Settings' }) === null) await user.click(screen.getByRole('button', { name: 'Settings…' }))
@@ -985,7 +1776,7 @@ test('the settings change how the editor looks at once, keep it on Save, and put
   await user.click(dialog.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(calls.settings).toEqual([])
-  expect(calls.preferences).toEqual([{ ...STANDARD, theme: 'dark', lineWidth: 'wide', spellcheck: false, documentsFolder: '/work/exports', autosaveSeconds: 30, livePauseSeconds: 45, liveGapSeconds: 600, disclosureLanguage: 'de' }])
+  expect(calls.preferences).toEqual([{ ...EVERY_TAB, theme: 'dark', lineWidth: 'wide', spellcheck: false, documentsFolder: '/work/exports', autosaveSeconds: 30, livePauseSeconds: 45, liveGapSeconds: 600, disclosureLanguage: 'de' }])
 
   // and the window is as set: dark, wide lines, no spelling marks, "Open" starts in the folder, live review says its pace
   expect(root.dataset.theme).toBe('dark')
@@ -1007,7 +1798,7 @@ test('the settings change how the editor looks at once, keep it on Save, and put
   // everything but the AI goes back to how the editor came
   dialog = await openSection('About')
   expect(dialog.getByText('version 0.1.0')).toBeTruthy()
-  expect(dialog.getByText('/home/me/.config/cowriting-editor')).toBeTruthy()
+  expect(dialog.getByText('/home/me/.config/queskat')).toBeTruthy()
   await user.click(dialog.getByRole('button', { name: 'Show the folder' }))
   expect(calls.picked).toContain('shown')
   await user.click(dialog.getByRole('button', { name: 'Everything but the AI back to standard' }))
@@ -1021,7 +1812,7 @@ test('an answer\'s length can be limited, but not to less than a model needs to 
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(screen.getByRole('button', { name: 'Settings…' }))
   const dialog = within(screen.getByRole('dialog', { name: 'Settings' }))
   const save = dialog.getByRole('button', { name: 'Save' }) as HTMLButtonElement
@@ -1048,18 +1839,76 @@ test('with saving by itself on, the text is saved once the author pauses', async
   const user = userEvent.setup()
   const { api, calls } = standIn({ settings: { preferences: { ...STANDARD, autosaveSeconds: 0.2 } } })
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.type(screen.getByLabelText('Document'), 'Mine.')
   expect(calls.saved).toEqual([]) // not while typing
   await waitFor(() => expect(calls.saved).toEqual(['# Thesis\n\nWe recruited 48 subjects.\nMine.']))
   await screen.findByText('saved')
 })
 
+test('the row holds four tabs as standard, and the author adds the others in the settings', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const row = () => within(screen.getByRole('tablist')).getAllByRole('tab').map(tab => tab.textContent?.replace(/\d+$/, ''))
+  expect(row()).toEqual(['Ask', 'Experts', 'Sources', 'Log'])
+
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Settings' }))
+  await user.click(dialog.getByRole('tab', { name: 'Text and look' }))
+  for (const name of ['Live review', 'Plan', 'Project']) expect((dialog.getByRole('checkbox', { name }) as HTMLInputElement).checked).toBe(false)
+  for (const name of ['Experts', 'Sources', 'Log']) expect((dialog.getByRole('checkbox', { name }) as HTMLInputElement).checked).toBe(true)
+  await user.click(dialog.getByRole('checkbox', { name: 'Plan' }))
+  await user.click(dialog.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.preferences.at(-1)).toMatchObject({ hiddenTabs: ['live', 'project'] }))
+  await waitFor(() => expect(row()).toEqual(['Ask', 'Experts', 'Plan', 'Sources', 'Log']))
+})
+
+test('a tab the author hides is out of the row, and comes back while it is opened or live review is on', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const row = () => within(screen.getByRole('tablist')).getAllByRole('tab').map(tab => tab.textContent?.replace(/\d+$/, ''))
+  expect(row()).toEqual(['Ask', 'Experts', 'Live review', 'Plan', 'Project', 'Sources', 'Log'])
+
+  // hidden in the settings while it is the open one: the panel moves to the next tab that is shown
+  await user.click(screen.getByRole('tab', { name: 'Experts' }))
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Settings' }))
+  await user.click(dialog.getByRole('tab', { name: 'Text and look' }))
+  expect(dialog.queryByRole('checkbox', { name: 'Ask' })).toBeNull()
+  for (const name of ['Experts', 'Live review', 'Log']) await user.click(dialog.getByRole('checkbox', { name }))
+  await user.click(dialog.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.preferences.at(-1)).toMatchObject({ hiddenTabs: ['experts', 'live', 'log'] }))
+  await waitFor(() => expect(row()).toEqual(['Ask', 'Plan', 'Project', 'Sources']))
+  expect(screen.getByRole('tab', { name: 'Plan' }).getAttribute('aria-selected')).toBe('true')
+
+  // its shortcut still opens it, and it is in the row for as long as it is open
+  await user.click(screen.getByLabelText('Document'))
+  await user.keyboard('{Control>}6{/Control}')
+  expect(row()).toEqual(['Ask', 'Plan', 'Project', 'Sources', 'Log'])
+  expect(screen.getByRole('tab', { name: /Log/ }).getAttribute('aria-selected')).toBe('true')
+  await user.click(screen.getByRole('tab', { name: 'Ask' }))
+  expect(row()).toEqual(['Ask', 'Plan', 'Project', 'Sources'])
+
+  // a tab that is unticked is out of the row, also that of a live review that is on: the status bar says that it runs and leads to it
+  expect(screen.queryByRole('button', { name: 'Live review on' })).toBeNull()
+  await user.keyboard('{Control>}3{/Control}')
+  await user.click(await screen.findByRole('checkbox', { name: /Live review/ }))
+  await user.click(screen.getByRole('tab', { name: 'Ask' }))
+  await waitFor(() => expect(row()).toEqual(['Ask', 'Plan', 'Project', 'Sources']))
+  await user.click(screen.getByRole('button', { name: 'Live review on' }))
+  expect(row()).toEqual(['Ask', 'Live review', 'Plan', 'Project', 'Sources'])
+  expect(screen.getByRole('tab', { name: /Live review/ }).getAttribute('aria-selected')).toBe('true')
+})
+
 test('shortcuts do what their buttons do, and the author can give them other keys', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   const text = screen.getByLabelText('Document')
   await user.type(text, 'Mine.')
   await user.keyboard('{Control>}b{/Control}{Control>}s{/Control}')
@@ -1116,10 +1965,10 @@ test('the author chooses a reference style file for the export, and takes it off
   const opened: string[] = []
   api.openGuide = async which => void opened.push(which)
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Sources' }))
-  // without a choice the export's style is named, so nobody wonders where "Chicago" came from
-  expect(await screen.findByText(/None chosen: citations and the reference list are exported in pandoc's standard style/)).toBeTruthy()
+  // without a choice the export's style is named, so nobody wonders where it came from
+  expect(await screen.findByText(/None chosen: citations and the reference list are exported in Harvard \(Cite Them Right; author and year\), the style built into the editor/)).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Choose a style file' }))
   expect(await screen.findByText('American Psychological Association 7th edition')).toBeTruthy()
   expect(screen.getByText('apa.csl')).toBeTruthy()
@@ -1134,7 +1983,7 @@ test('the author chooses a reference style file for the export, and takes it off
 test('a file that is no style is refused in plain words', async () => {
   const user = userEvent.setup()
   render(<App api={standIn({ stylePicked: '/work/refs.bib' }).api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Sources' }))
   await user.click(await screen.findByRole('button', { name: 'Choose a style file' }))
   expect((await screen.findByRole('alert')).textContent).toContain('A reference style is a .csl file')
@@ -1145,7 +1994,21 @@ test('the editor speaks German as soon as it is chosen, and the three languages 
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
+  // words and characters, with the other count of characters behind it
+  // words and characters; a click opens the detail: both counts of characters, the sections, what else the text holds, what is left out
+  await user.click(await screen.findByText('7 words · 12,345 characters'))
+  const detail = within(screen.getByRole('group', { name: 'The count in detail' }))
+  expect(detail.getByRole('row', { name: 'Characters with spaces 12,345' })).toBeTruthy()
+  expect(detail.getByRole('row', { name: 'Characters without spaces 10,321' })).toBeTruthy()
+  expect((await detail.findByText('Thesis')).parentElement?.textContent).toBe('Thesis5')
+  expect(detail.getByText('2 pictures · 1 table · 3 sources cited · 0 footnotes')).toBeTruthy()
+  expect(detail.getByText(/^Not counted: front matter, code, comments/)).toBeTruthy()
+  await user.click(detail.getByRole('button', { name: 'Copy the figures' }))
+  expect(await navigator.clipboard.readText()).toContain('Characters without spaces: 10,321\nThesis: 5\n2 pictures, 1 table')
+  // closed again by Escape, with nothing saved
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('group', { name: 'The count in detail' })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Settings…' }))
   let dialog = within(screen.getByRole('dialog', { name: 'Settings' }))
   await user.click(dialog.getByRole('tab', { name: 'Language' }))
@@ -1154,6 +2017,7 @@ test('the editor speaks German as soon as it is chosen, and the three languages 
   await user.selectOptions(dialog.getByLabelText(/^Language of the editor/), 'de')
   dialog = within(screen.getByRole('dialog', { name: 'Einstellungen' }))
   expect(document.documentElement.lang).toBe('de')
+  expect(screen.getByText('7 Wörter · 12.345 Zeichen')).toBeTruthy()
   await user.selectOptions(dialog.getByLabelText(/^Sprache, in der Sie schreiben/), 'en')
   await user.selectOptions(dialog.getByLabelText(/^Sprache, in der die KI antwortet/), 'de')
   await user.click(dialog.getByRole('button', { name: 'Speichern' }))
@@ -1184,7 +2048,7 @@ test('buttons and panels are drawn as large as the author sets them, and the tex
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   const root = document.documentElement
   expect(root.style.getPropertyValue('--ui-zoom')).toBe('')
   await user.click(screen.getByRole('button', { name: 'Settings…' }))
@@ -1202,9 +2066,12 @@ test('a bug is reported from a button everybody sees, in three parts, and goes o
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   // the footer says which version this is, and that it is an alpha
   expect(within(screen.getByRole('contentinfo')).getByText('alpha 0.1.0')).toBeTruthy()
+  // a version that says what it is stands as it is: the dev app and an alpha are told apart at a glance
+  const alpha = (version: string) => `alpha ${version}`
+  expect([shownVersion('0.1.1-dev', alpha), shownVersion('0.1.1-alpha', alpha), shownVersion('0.1.0', alpha)]).toEqual(['0.1.1-dev', '0.1.1-alpha', 'alpha 0.1.0'])
 
   await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Report a bug' }))
   const dialog = within(screen.getByRole('dialog', { name: 'Report a bug' }))
@@ -1215,7 +2082,7 @@ test('a bug is reported from a button everybody sees, in three parts, and goes o
   await user.type(dialog.getByLabelText(/What happened/), 'Nothing arrives.')
   await user.type(dialog.getByLabelText(/What you expected/), 'A PDF.')
   const outgoing = () => (dialog.getByLabelText(/What goes out/) as HTMLTextAreaElement).value
-  expect(outgoing()).toBe('Bug: Export stops\n\nWhat I did:\nChose PDF.\n\nWhat happened:\nNothing arrives.\n\nWhat I expected:\nA PDF.\n\n---\nCoWriting Editor 0.1.0, macos aarch64\nShown in: en\nAI: anthropic, model claude-opus-5-5')
+  expect(outgoing()).toBe('Bug: Export stops\n\nWhat I did:\nChose PDF.\n\nWhat happened:\nNothing arrives.\n\nWhat I expected:\nA PDF.\n\n---\nQuesKat 0.1.0, macos aarch64\nShown in: en\nAI: anthropic, model claude-opus-5-5')
   expect(outgoing()).not.toContain('48 subjects')
   expect(calls.feedback).toEqual([])
 
@@ -1223,19 +2090,19 @@ test('a bug is reported from a button everybody sees, in three parts, and goes o
   const withLog = dialog.getByRole('checkbox', { name: /technical log of the last 10 minutes/ }) as HTMLInputElement
   expect(withLog.checked).toBe(false)
   await user.click(withLog)
-  await waitFor(() => expect(outgoing()).toContain('--- Technical log, last 10 minutes ---\n10:01:00 start CoWriting Editor 0.1.0, macos aarch64\n10:02:10 call exportDocument failed 4012ms: pandoc ended with <path>\n10:02:11 document at-failed-export'))
+  await waitFor(() => expect(outgoing()).toContain('--- Technical log, last 10 minutes ---\n10:01:00 start QuesKat 0.1.0, macos aarch64\n10:02:10 call exportDocument failed 4012ms: pandoc ended with <path>\n10:02:11 document at-failed-export'))
   expect(outgoing()).not.toContain('48 subjects')
   await user.click(withLog)
   expect(outgoing()).not.toContain('Technical log')
 
   // a file to attach holds the log; the document's text goes into it only after the author agreed
   await user.click(dialog.getByRole('button', { name: 'Save a file to attach…' }))
-  await waitFor(() => expect(calls.reportFiles).toEqual([['/work/cowriting-report.txt', 10, null]]))
+  await waitFor(() => expect(calls.reportFiles).toEqual([['/work/queskat-report.txt', 10, null]]))
   expect(dialog.getByRole('status').textContent).toContain('without any text of yours')
   await user.click(dialog.getByRole('checkbox', { name: /Put the text of my document into this file too/ }))
   expect(dialog.getByText(/An issue on GitHub is public/)).toBeTruthy()
   await user.click(dialog.getByRole('button', { name: 'Save a file to attach…' }))
-  await waitFor(() => expect(calls.reportFiles.at(-1)).toEqual(['/work/cowriting-report.txt', 10, expect.stringContaining('We recruited 48 subjects.')]))
+  await waitFor(() => expect(calls.reportFiles.at(-1)).toEqual(['/work/queskat-report.txt', 10, expect.stringContaining('We recruited 48 subjects.')]))
   expect(dialog.getByRole('status').textContent).toContain('with the text of your document')
   expect(outgoing()).not.toContain('48 subjects')
 
@@ -1251,7 +2118,7 @@ test('a bug is reported from a button everybody sees, in three parts, and goes o
   const settings = within(screen.getByRole('dialog', { name: 'Settings' }))
   await user.click(settings.getByRole('tab', { name: 'About' }))
   settings.getByText('me@example.org')
-  await user.click(settings.getByRole('button', { name: 'github.com/dozwa/cowriting-editor' }))
+  await user.click(settings.getByRole('button', { name: 'github.com/dozwa/queskat' }))
   expect(calls.pages).toEqual(['repository'])
   await user.click(settings.getByRole('button', { name: 'Give feedback…' }))
   const feedback = within(screen.getByRole('dialog', { name: 'Feedback' }))
@@ -1269,7 +2136,7 @@ test('at a start when the editor asks for support it asks once, and what the aut
   const user = userEvent.setup()
   const { api, calls } = standIn({ settings: { asking: { isDue: true, withStar: false } } })
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   const dialog = within(await screen.findByRole('dialog', { name: 'Does the editor help you?' }))
   // a star that was given is not asked for again
   expect(dialog.queryByRole('button', { name: 'Star it on GitHub' })).toBeNull()
@@ -1289,18 +2156,26 @@ test('the author links a file as background, says whom it is for, and rewords an
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Experts' }))
-  screen.getByText('None linked.')
-  await user.click(screen.getByRole('button', { name: 'Link a file…' }))
-  await screen.findByText('wording.md')
+  // the tab is for the experts: of the files it keeps one line, and they are managed in a dialog of their own
+  screen.getByText('No background files linked.')
+  expect(screen.queryByText('None linked.')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Background files…' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Background files' }))
+  dialog.getByText('None linked.')
+  await user.click(dialog.getByRole('button', { name: 'Link a file…' }))
+  await dialog.findByText('wording.md')
   expect(calls.project).toEqual([['link', '/work/wording.md', []]])
+  screen.getByText('1 background file linked.')
 
   // for everyone until an expert is ticked
   await user.click(screen.getByRole('button', { name: 'Who gets wording.md' }))
   await user.click(within(screen.getByRole('group', { name: 'Who gets wording.md' })).getByRole('checkbox', { name: 'Reviewer #2' }))
   await waitFor(() => expect(calls.project.at(-1)).toEqual(['link', '/work/wording.md', ['reviewer-2']]))
   expect(screen.getByRole('button', { name: 'Who gets wording.md' }).textContent).toBe('For Reviewer #2')
+  await user.click(dialog.getByRole('button', { name: 'Done' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
 
   // the whole of what an expert is told can be reworded, and put back
   const reviewer = () => within(screen.getByText('Weaknesses, limitations, tough questions').closest('li')!)
@@ -1314,15 +2189,17 @@ test('the author links a file as background, says whom it is for, and rewords an
   await user.click(await within(screen.getByText('Weaknesses, limitations, tough questions').closest('li')!).findByRole('button', { name: 'Back to the standard' }))
   await waitFor(() => expect(calls.project.at(-1)).toEqual(['prompt', 'reviewer-2', '']))
 
+  await user.click(screen.getByRole('button', { name: 'Background files…' }))
   await user.click(screen.getByRole('button', { name: 'Unlink wording.md' }))
   await screen.findByText('None linked.')
+  screen.getByText('No background files linked.')
 })
 
 test('languages can be set for one document alone, and distraction-free hides the explanations until it is turned off', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(screen.getByRole('button', { name: 'Settings…' }))
   let dialog = within(screen.getByRole('dialog', { name: 'Settings' }))
   await user.click(dialog.getByRole('tab', { name: 'Language' }))
@@ -1354,9 +2231,14 @@ test('AI use outside the editor is stated in a form with two things needed, corr
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
-  // nothing logged yet: no disclosure, but the way to state outside use is there
-  expect((screen.getByRole('button', { name: 'Disclosure…' }) as HTMLButtonElement).disabled).toBe(true)
+  await documentOpened()
+  // nothing logged yet: the dialog says why there is nothing to write, in its text and not in a tooltip, and writes nothing
+  await user.click(screen.getByRole('button', { name: 'Disclosure…' }))
+  const empty = within(await screen.findByRole('dialog', { name: /disclosure/i }))
+  expect(empty.getByText('Nothing to disclose yet: the AI has not been asked, and no use of other AI tools is stated.')).toBeTruthy()
+  expect((empty.getByRole('button', { name: 'Write the disclosure' }) as HTMLButtonElement).disabled).toBe(true)
+  await user.click(empty.getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   await user.click(screen.getByRole('tab', { name: /Log/ }))
   await user.click(screen.getByRole('button', { name: 'State AI use elsewhere…' }))
   let dialog = within(screen.getByRole('dialog', { name: 'AI use outside the editor' }))
@@ -1367,7 +2249,7 @@ test('AI use outside the editor is stated in a form with two things needed, corr
   await user.type(dialog.getByLabelText('What it was used for'), 'R code for the analysis')
   await user.type(dialog.getByLabelText(/What it worked on/), 'the trial data')
   await user.click(save)
-  await waitFor(() => expect(calls.project.at(-1)).toEqual(['state', { id: '', tool: 'ChatGPT', model: '', date: '', purpose: 'R code for the analysis', material: 'the trial data', result: '', checked: '' }]))
+  await waitFor(() => expect(calls.project.at(-1)).toEqual(['state', { id: '', tool: 'ChatGPT', model: '', date: '', purpose: 'R code for the analysis', material: 'the trial data', result: '', checked: '', attachments: [], add: [] }]))
   await screen.findByText('R code for the analysis')
   expect(screen.queryByRole('dialog', { name: 'AI use outside the editor' })).toBeNull()
   // a statement alone is something to disclose
@@ -1385,11 +2267,87 @@ test('AI use outside the editor is stated in a form with two things needed, corr
   expect(calls.project.at(-1)).toEqual(['withdraw', 'x1b'])
 })
 
+test('chats from another tool are chosen from its export, kept with the statement, and can go into an appendix', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('tab', { name: /Log/ }))
+  await user.click(screen.getByRole('button', { name: 'State AI use elsewhere…' }))
+  let dialog = within(screen.getByRole('dialog', { name: 'AI use outside the editor' }))
+  await user.type(dialog.getByLabelText('Tool'), 'ChatGPT')
+  await user.type(dialog.getByLabelText('What it was used for'), 'R code')
+
+  // the export's conversations are offered; nothing is kept that is not ticked, and the form waits for the choice
+  await user.click(dialog.getByRole('button', { name: 'Add a chat or file…' }))
+  await dialog.findByText('conversations.json (ChatGPT export): which conversations belong to this work?')
+  const save = dialog.getByRole('button', { name: 'Add to the log' }) as HTMLButtonElement
+  expect(save.disabled).toBe(true)
+  expect((dialog.getByRole('button', { name: 'Keep the chosen' }) as HTMLButtonElement).disabled).toBe(true)
+  await user.click(dialog.getByRole('checkbox', { name: 'Mixed model in R, 2026-11-01, 2 exchanges' }))
+  await user.click(dialog.getByRole('button', { name: 'Keep 1 conversation' }))
+  dialog.getByText('1 chat from conversations.json')
+
+  // a chat pasted as text, and one taken away again before saving
+  await user.click(dialog.getByRole('button', { name: 'Paste a chat…' }))
+  await user.type(dialog.getByLabelText(/The chat, as text/), 'Prompt: Why?')
+  await user.click(dialog.getByRole('button', { name: 'Keep this text' }))
+  await user.click(dialog.getByRole('button', { name: 'Paste a chat…' }))
+  await user.type(dialog.getByLabelText(/The chat, as text/), 'wrong window')
+  await user.click(dialog.getByRole('button', { name: 'Keep this text' }))
+  await user.click(dialog.getAllByRole('button', { name: 'Take away pasted text' }).at(-1) as HTMLElement)
+  await user.click(save)
+  await waitFor(() => expect(calls.project.at(-1)).toMatchObject(['state', { tool: 'ChatGPT', attachments: [], add: [{ kind: 'chats', path: '/downloads/conversations.json', conversations: [0] }, { kind: 'text', text: 'Prompt: Why?' }] }]))
+  await screen.findByText(/Kept with it: chat “Mixed model in R” \(ChatGPT export, 2 exchanges\); pasted text/)
+
+  // each kept chat is classified like an answer of the editor's own AI; the choice goes into the disclosure
+  const chat = within(screen.getByRole('group', { name: 'chat “Mixed model in R” (ChatGPT export, 2 exchanges)' }))
+  await user.type(chat.getByLabelText('Comment on this input'), 'Wrote the code myself')
+  await user.click(chat.getByRole('button', { name: '✎ changed' }))
+  await waitFor(() => expect(calls.annotated.at(-1)).toEqual(['external:chat-0-0.json', 'adapted', 'Wrote the code myself']))
+  expect(await chat.findByText(/in your own way · “Wrote the code myself”/)).toBeTruthy()
+  expect(within(screen.getByRole('group', { name: 'pasted text' })).getByRole('button', { name: '✓ used' })).toBeTruthy()
+
+  // a correction keeps what is there unless it is taken away
+  await user.click(screen.getByRole('button', { name: 'Correct the statement about ChatGPT' }))
+  dialog = within(screen.getByRole('dialog', { name: 'Correct the statement' }))
+  await user.click(dialog.getByRole('button', { name: 'Take away pasted text' }))
+  await user.click(dialog.getByRole('button', { name: 'Save the correction' }))
+  await waitFor(() => expect(calls.project.at(-1)).toMatchObject(['state', { id: 'x1', attachments: [{ file: 'chat-0-0.json' }], add: [] }]))
+  await waitFor(() => expect(screen.queryByText(/pasted text/)).toBeNull())
+
+  // the disclosure offers the appendix only when something is kept
+  await user.click(screen.getByRole('button', { name: 'Disclosure…' }))
+  const disclosure = within(screen.getByRole('dialog', { name: /Disclos/ }))
+  await user.click(disclosure.getByRole('checkbox', { name: /appendix of AI use outside the editor/ }))
+  await user.click(disclosure.getByRole('button', { name: /Write|Export|Create/ }))
+  await waitFor(() => expect(calls.exported.at(-1)).toMatchObject({ withOutside: true }))
+})
+
+test('a file that is no chat is kept as it is', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ chatPicked: '/downloads/notes.pdf' })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('tab', { name: /Log/ }))
+  await user.click(screen.getByRole('button', { name: 'State AI use elsewhere…' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'AI use outside the editor' }))
+  await user.type(dialog.getByLabelText('Tool'), 'Elicit')
+  await user.type(dialog.getByLabelText('What it was used for'), 'Finding studies')
+  await user.click(dialog.getByRole('button', { name: 'Add a chat or file…' }))
+  await dialog.findByText('file notes.pdf')
+  await user.click(dialog.getByRole('button', { name: 'Add to the log' }))
+  await waitFor(() => expect(calls.project.at(-1)).toMatchObject(['state', { add: [{ kind: 'file', path: '/downloads/notes.pdf' }] }]))
+  await screen.findByText('Kept with it: file notes.pdf')
+  // nothing kept that could be printed: the disclosure still offers the appendix, since the file is named there
+  expect((screen.getByRole('button', { name: 'Disclosure…' }) as HTMLButtonElement).disabled).toBe(false)
+})
+
 test('a new author is shown around: the tour goes through the window part by part, marks what it speaks about, and is told to the app once it is through', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn({ settings: { showTour: true } })
   const { container } = render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   const tour = within(await screen.findByRole('dialog', { name: 'You write, the AI reads' }))
   tour.getByText('Step 1 of 12')
   expect(tour.queryByRole('button', { name: 'Back' })).toBeNull()
@@ -1454,7 +2412,7 @@ test('the tour can be seen again: from the first page, and from About in the set
   const user = userEvent.setup()
   const { api } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   expect(screen.queryByRole('dialog')).toBeNull() // seen before: it does not start by itself
   await user.click(screen.getByRole('button', { name: 'Settings…' }))
   const settings = within(await screen.findByRole('dialog', { name: 'Settings' }))
@@ -1518,7 +2476,7 @@ test('closing the question about usage figures is a no, and without a server nob
 
   const quiet = standIn()
   render(<App api={quiet.api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   expect(screen.queryByRole('dialog')).toBeNull()
   await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Settings…' }))
   const settings = within(screen.getByRole('dialog', { name: 'Settings' }))
@@ -1531,7 +2489,7 @@ test('a document can have an AI of its own: it is kept with the document, and th
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Settings…' }))
   let dialog = within(screen.getByRole('dialog', { name: 'Settings' }))
   const own = dialog.getByRole('checkbox', { name: 'Only for thesis.md' }) as HTMLInputElement
@@ -1564,39 +2522,45 @@ test('a file is linked for one expert from that expert’s own card, and taken a
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Experts' }))
   const files = (name: string) => screen.getByRole('button', { name: `Background files of ${name}` })
   expect(files('Reviewer #2').textContent).toBe('Files')
+  // the expert's own link opens the dialog of the files, set to this expert
   await user.click(files('Reviewer #2'))
+  const dialog = within(screen.getByRole('dialog', { name: 'Background files' }))
+  const shown = () => dialog.getByLabelText('Show') as HTMLSelectElement
+  expect(shown().value).toBe('reviewer-2')
   const reviewer = () => within(screen.getByRole('group', { name: 'Background files of Reviewer #2' }))
   reviewer().getByText('No file is linked for Reviewer #2 alone.')
   await user.click(reviewer().getByRole('button', { name: 'Link a file for Reviewer #2…' }))
   await waitFor(() => expect(calls.project.at(-1)).toEqual(['link', '/work/wording.md', ['reviewer-2']]))
   await waitFor(() => expect(files('Reviewer #2').textContent).toBe('Files (1)'))
   // the list of all files says the same
-  expect(screen.getByRole('button', { name: 'Who gets wording.md' }).textContent).toBe('For Reviewer #2')
+  await user.selectOptions(shown(), '')
+  expect(dialog.getByRole('button', { name: 'Who gets wording.md' }).textContent).toBe('For Reviewer #2')
 
   // the same file for a second expert: both get it
-  await user.click(files('The Clinician'))
-  await user.click(screen.getByRole('button', { name: 'Link a file for The Clinician…' }))
+  await user.selectOptions(shown(), 'clinician')
+  await user.click(dialog.getByRole('button', { name: 'Link a file for The Clinician…' }))
   await waitFor(() => expect(calls.project.at(-1)).toEqual(['link', '/work/wording.md', ['reviewer-2', 'clinician']]))
 
   // taken from one it stays with the other; taken from the last it is unlinked, not handed to everyone
-  await user.click(files('Reviewer #2'))
-  await user.click(screen.getByRole('button', { name: 'Take wording.md away from Reviewer #2' }))
+  await user.selectOptions(shown(), 'reviewer-2')
+  await user.click(dialog.getByRole('button', { name: 'Take wording.md away from Reviewer #2' }))
   await waitFor(() => expect(calls.project.at(-1)).toEqual(['link', '/work/wording.md', ['clinician']]))
-  await user.click(files('The Clinician'))
-  await user.click(screen.getByRole('button', { name: 'Take wording.md away from The Clinician' }))
+  await user.selectOptions(shown(), 'clinician')
+  await user.click(dialog.getByRole('button', { name: 'Take wording.md away from The Clinician' }))
   await waitFor(() => expect(calls.project.at(-1)).toEqual(['unlink', '/work/wording.md']))
-  await screen.findByText('None linked.')
+  await user.selectOptions(shown(), '')
+  await dialog.findByText('None linked.')
 })
 
 test('Escape closes a dialog', async () => {
   const user = userEvent.setup()
   const { api } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export…' }))
   await user.click(await screen.findByLabelText('Format'))
   await user.keyboard('{Escape}')
@@ -1607,7 +2571,7 @@ test('an answer that is coming in can be stopped, and what was read stays', asyn
   const user = userEvent.setup()
   const { api, calls } = standIn({ holdAnswer: true })
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
   await user.type(screen.getByLabelText('Ask the AI'), 'Any feedback?')
   await user.click(screen.getByRole('button', { name: 'Ask' }))
@@ -1624,7 +2588,7 @@ test('a classification can be changed afterwards', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn()
   render(<App api={api} makeEditor={plainEditor} />)
-  await screen.findByText('thesis.md')
+  await documentOpened()
   await user.type(screen.getByLabelText('Ask the AI'), 'Any feedback?')
   await user.click(screen.getByRole('button', { name: 'Ask' }))
   await user.click(await screen.findByRole('button', { name: '✗ not used' }))
@@ -1639,4 +2603,530 @@ test('a classification can be changed afterwards', async () => {
   await user.click(screen.getByRole('button', { name: '✓ used' }))
   await waitFor(() => expect(calls.annotated).toEqual([['t1', 'rejected', ''], ['t1', 'adopted', 'took it after all']]))
   await screen.findByText(/as suggested/)
+})
+
+test('a document on its own becomes the first file of a project, and files are added to it', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('tab', { name: 'Project' }))
+  expect(screen.getByText(/This document is a project of its own/)).toBeTruthy()
+
+  // what is typed is saved before the document is opened again as the project's first file
+  await user.type(screen.getByLabelText('Document'), 'More.')
+  await user.click(screen.getByRole('button', { name: 'Make a project of several files…' }))
+  await waitFor(() => expect(calls.files).toEqual([['make', '/work/book.queskat.json']]))
+  expect(calls.saved.at(-1)).toContain('More.')
+  const files = within(await screen.findByRole('list', { name: 'Files' }))
+  expect(files.getByText('thesis.md').getAttribute('aria-current')).toBe('true')
+  expect(screen.getByRole('button', { name: 'book' }).getAttribute('title')).toContain('files of this project')
+  // a project keeps at least one file
+  expect(files.getByRole('button', { name: 'Take out' })).toHaveProperty('disabled', true)
+
+  await user.click(screen.getByRole('button', { name: 'Add a file…' }))
+  await waitFor(() => expect(calls.files.at(-1)).toEqual(['add', '/work/results.md']))
+  expect(await files.findByRole('button', { name: 'results.md' })).toBeTruthy()
+})
+
+test('a file of a project can be exported and disclosed alone or with the whole project', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ book: ['thesis.md', 'method.md', 'results.md'] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export…' }))
+  const of = await screen.findByLabelText('Of')
+  expect((of as HTMLSelectElement).value).toBe('document')
+  await user.selectOptions(screen.getByLabelText('Format'), 'docx')
+  await user.selectOptions(of, 'The whole project “book” (3 files)')
+  expect(screen.getByText(/front matter are taken from the first file/)).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Export' }))
+  await waitFor(() => expect(calls.exports.at(-1)?.slice(0, 2)).toEqual(['docx', '/work/book.docx']))
+  expect(calls.pdf.at(-1)?.wholeProject).toBe(true)
+  // the choice is for this export: it is not kept with the project's layout
+  expect((await api.exportSetup())[3]?.wholeProject ?? false).toBe(false)
+  await user.selectOptions(of, 'This document')
+  await user.click(screen.getByRole('button', { name: 'Export' }))
+  await waitFor(() => expect(calls.exports.at(-1)?.slice(0, 2)).toEqual(['docx', '/work/thesis.docx']))
+  expect(calls.pdf.at(-1)?.wholeProject ?? false).toBe(false)
+  await user.click(within(screen.getByRole('dialog', { name: 'Exported' })).getByRole('button', { name: 'Close' }))
+
+  // this file was never put to the AI; another file of the project may have been
+  await user.click(screen.getByRole('button', { name: 'Disclosure…' }))
+  await user.selectOptions(screen.getByLabelText('Of'), 'The whole project “book” (3 files)')
+  // another file may have kept chats, so their appendix is offered for the whole
+  await user.click(screen.getByLabelText(/appendix of AI use outside the editor/))
+  await user.click(screen.getByRole('button', { name: 'Write the disclosure' }))
+  await waitFor(() => expect(calls.exported).toEqual([{ language: 'en', format: 'md', withPrompts: false, withAnswers: false, withOutside: true, wholeProject: true }]))
+})
+
+test('the AI reads the other files of a project only when the author allows it', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB }, book: ['thesis.md', 'method.md'] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('tab', { name: 'Project' }))
+  const allow = (await screen.findByLabelText('The AI may read the other files of the project')) as HTMLInputElement
+  // off until it is switched on: asked in a file, the AI stays with that file
+  expect(allow.checked).toBe(false)
+  expect(screen.getByText(/what it reads goes to your AI provider/)).toBeTruthy()
+  await user.click(allow)
+  await waitFor(() => expect(calls.files.at(-1)).toEqual(['aiReads', true]))
+  await waitFor(() => expect((screen.getByLabelText('The AI may read the other files of the project') as HTMLInputElement).checked).toBe(true))
+})
+
+test('an explanation shows one line, and the rest only when it is asked for', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn({ settings: { preferences: EVERY_TAB } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('tab', { name: 'Project' }))
+  // the first line is there; what is good to know once is behind "More", for the mouse and the keyboard alike
+  expect(screen.getByText(/This document is a project of its own/)).toBeTruthy()
+  const rest = screen.getByText(/A project is one small file beside the chapters/)
+  expect(rest.hidden).toBe(true)
+  const more = screen.getByRole('button', { name: 'More' })
+  expect(more.getAttribute('aria-expanded')).toBe('false')
+  expect(more.getAttribute('aria-controls')).toBe(rest.id)
+  more.focus()
+  await user.keyboard('{Enter}')
+  expect(rest.hidden).toBe(false)
+  const less = screen.getByRole('button', { name: 'Less' })
+  expect(less.getAttribute('aria-expanded')).toBe('true')
+  await user.click(less)
+  expect(rest.hidden).toBe(true)
+})
+
+test('the project tab shows every file against its plan and the whole against its target, and opens, orders, renames and takes out files', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB }, book: ['thesis.md', 'method.md', 'results.md'] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('tab', { name: 'Project' }))
+  const rows = () => within(screen.getByRole('list', { name: 'Files' })).getAllByRole('listitem').map(row => row.textContent ?? '')
+  await waitFor(() => expect(rows()).toHaveLength(3))
+  expect(rows()[0]).toMatch(/^thesis\.mdopen.*no plan/)
+  expect(rows()[1]).toMatch(/method\.md100 of 400 words · 25 % of its plan · 1 of 4 points/)
+  expect(screen.getByText('No goal for the whole project yet.')).toBeTruthy()
+  expect(screen.getByText('The files’ own plans add up to 400 words.')).toBeTruthy()
+
+  // the whole: a goal in the author's words and a number of words
+  await user.click(screen.getByRole('button', { name: 'Goal and words of the whole' }))
+  await user.type(screen.getByLabelText('What the whole is to say or reach'), 'A book on walking breaks.')
+  await user.type(screen.getByLabelText('Words in all files together'), '40.000')
+  await user.click(screen.getByRole('button', { name: 'Save the goal' }))
+  await waitFor(() => expect(calls.files.at(-1)).toEqual(['goal', 'A book on walking breaks.', 40000]))
+  expect(await screen.findByText('A book on walking breaks.')).toBeTruthy()
+  expect(screen.getByText(/of 40,000 words in all files/)).toBeTruthy()
+  expect(screen.getByRole('progressbar', { name: 'Words in all files' })).toBeTruthy()
+
+  // the order of the text
+  await user.click(screen.getByRole('button', { name: 'Move results.md up' }))
+  await waitFor(() => expect(calls.files.at(-1)).toEqual(['order', '/work/thesis.md', '/work/results.md', '/work/method.md']))
+  await waitFor(() => expect(rows()[1]).toMatch(/^results\.md/))
+  expect(screen.getByRole('button', { name: 'Move thesis.md up' })).toHaveProperty('disabled', true)
+
+  // another file gets a new name here; a name the app refuses stays to be corrected
+  await user.click(within(within(screen.getByRole('list', { name: 'Files' })).getAllByRole('listitem')[1]!).getByRole('button', { name: 'Rename' }))
+  const name = screen.getByLabelText('New name for results.md')
+  await user.clear(name)
+  await user.type(name, 'findings')
+  await user.click(within(within(screen.getByRole('list', { name: 'Files' })).getAllByRole('listitem')[1]!).getByRole('button', { name: 'Rename' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('ends in .md')
+  await user.type(screen.getByLabelText('New name for results.md'), '.md')
+  await user.click(within(within(screen.getByRole('list', { name: 'Files' })).getAllByRole('listitem')[1]!).getByRole('button', { name: 'Rename' }))
+  await waitFor(() => expect(calls.files.at(-1)).toEqual(['rename', '/work/results.md', 'findings.md']))
+  await waitFor(() => expect(rows()[1]).toMatch(/^findings\.md/))
+  // the open document is renamed with the window's own "Move…", which takes the text as it is
+  await user.click(within(within(screen.getByRole('list', { name: 'Files' })).getAllByRole('listitem')[0]!).getByRole('button', { name: 'Rename' }))
+  await waitFor(() => expect(calls.moved).toHaveLength(1))
+
+  // a click opens another file, and what was typed in this one is saved first
+  await user.type(screen.getByLabelText('Document'), 'Unsaved.')
+  await user.click(screen.getByRole('button', { name: 'method.md' }))
+  await waitFor(() => expect(screen.getByText('method.md', { selector: '[aria-current]' })).toBeTruthy())
+  expect(calls.saved.at(-1)).toContain('Unsaved.')
+  expect((screen.getByLabelText('Document') as HTMLTextAreaElement).value).toBe('# method.md\n')
+
+  await user.click(within(within(screen.getByRole('list', { name: 'Files' })).getAllByRole('listitem')[1]!).getByRole('button', { name: 'Take out' }))
+  await waitFor(() => expect(calls.files.at(-1)).toEqual(['remove', '/work/findings.md']))
+  await waitFor(() => expect(rows()).toHaveLength(2))
+})
+
+const NEWER: UpdateFound = { state: 'newer', version: '0.2.0-alpha', notes: '### Added\n\n- **Tables** can be sorted. See [the guide](https://example.org/guide).', date: '2026-12-01', isNews: true, canInstall: true }
+
+test('a newer version is shown by itself once, with what changed, and installing saves the document first', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ update: NEWER })
+  render(<App api={api} makeEditor={plainEditor} />)
+  const dialog = within(await screen.findByRole('dialog', { name: 'Updates' }))
+  expect(dialog.getByText('Version 0.2.0-alpha is available, released on 2026-12-01. You have 0.1.0.')).toBeTruthy()
+  const notes = within(dialog.getByLabelText('What changed'))
+  expect(notes.getByText('Tables')).toBeTruthy()
+  // the notes are text: a link in them leads nowhere
+  expect(notes.queryByRole('link')).toBeNull()
+  expect(notes.getByText('the guide')).toBeTruthy()
+  expect(calls.updates).toEqual(['start'])
+
+  // not now: the notice is gone, and the footer still says that there is a newer version
+  await user.click(dialog.getByRole('button', { name: 'Later' }))
+  expect(screen.queryByRole('dialog', { name: 'Updates' })).toBeNull()
+  expect(calls.updates).toEqual(['start'])
+  await user.type(await screen.findByRole('textbox', { name: 'Document' }), 'More.')
+  await user.click(screen.getByRole('button', { name: '0.2.0-alpha is available' }))
+  await user.click(within(screen.getByRole('dialog', { name: 'Updates' })).getByRole('button', { name: 'Install and restart' }))
+  await waitFor(() => expect(calls.updates).toEqual(['start', 'install']))
+  expect(calls.saved.at(-1)).toContain('More.')
+})
+
+test('a version the author was told about before only stands in the footer, and one that cannot install itself points to the releases', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ update: { ...NEWER, isNews: false, canInstall: false } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  const more = await screen.findByRole('button', { name: '0.2.0-alpha is available' })
+  expect(screen.queryByRole('dialog', { name: 'Updates' })).toBeNull()
+  await user.click(more)
+  const dialog = within(screen.getByRole('dialog', { name: 'Updates' }))
+  expect(dialog.queryByRole('button', { name: 'Install and restart' })).toBeNull()
+  expect(dialog.getByText(/cannot update itself/)).toBeTruthy()
+  await user.click(dialog.getByRole('button', { name: 'Releases page' }))
+  expect(calls.pages).toEqual(['releases'])
+})
+
+test('checking by hand says that this is the newest version, or why the server could not be asked', async () => {
+  const user = userEvent.setup()
+  const newest = standIn({ update: { state: 'newest' } })
+  const first = render(<App api={newest.api} makeEditor={plainEditor} />)
+  await screen.findByRole('textbox', { name: 'Document' })
+  expect(screen.queryByRole('dialog', { name: 'Updates' })).toBeNull()
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Settings…' }))
+  await user.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('tab', { name: 'About' }))
+  await user.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('button', { name: 'Check for updates…' }))
+  expect(await within(await screen.findByRole('dialog', { name: 'Updates' })).findByText('You have the newest version (0.1.0).')).toBeTruthy()
+  expect(newest.calls.updates).toEqual(['start', 'check'])
+  first.unmount()
+
+  // the server is down: the start says nothing, the check by hand says why
+  const down = standIn({ update: 'The server could not be reached.' })
+  render(<App api={down.api} makeEditor={plainEditor} />)
+  await screen.findByRole('textbox', { name: 'Document' })
+  expect(screen.queryByRole('dialog', { name: 'Updates' })).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Settings…' }))
+  await user.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('tab', { name: 'About' }))
+  await user.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('button', { name: 'Check for updates…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Updates' }))
+  expect((await dialog.findByRole('alert')).textContent).toBe('The check did not work. The server could not be reached.')
+  expect(dialog.getByRole('button', { name: 'Releases page' })).toBeTruthy()
+})
+
+test('with the check at start switched off nothing is asked, and a version that does not check shows nothing about updates', async () => {
+  const user = userEvent.setup()
+  const off = standIn({ update: NEWER, settings: { preferences: { ...STANDARD, updateCheck: false } } })
+  const first = render(<App api={off.api} makeEditor={plainEditor} />)
+  await screen.findByRole('textbox', { name: 'Document' })
+  expect(off.calls.updates).toEqual([])
+  expect(screen.queryByRole('dialog', { name: 'Updates' })).toBeNull()
+  // the settings say what the check sends, and switching it on again is saved
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Settings…' }))
+  const settings = within(screen.getByRole('dialog', { name: 'Settings' }))
+  await user.click(settings.getByRole('tab', { name: 'About' }))
+  const check = settings.getByRole('checkbox', { name: 'Ask at each start whether there is a newer version' }) as HTMLInputElement
+  expect(check.checked).toBe(false)
+  expect(settings.getByText(/one request to GitHub/)).toBeTruthy()
+  await user.click(check)
+  await user.click(settings.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(off.calls.preferences.at(-1)).toMatchObject({ updateCheck: true }))
+  first.unmount()
+
+  const without = standIn()
+  render(<App api={without.api} makeEditor={plainEditor} />)
+  await screen.findByRole('textbox', { name: 'Document' })
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Settings…' }))
+  const none = within(screen.getByRole('dialog', { name: 'Settings' }))
+  await user.click(none.getByRole('tab', { name: 'About' }))
+  expect(none.queryByRole('button', { name: 'Check for updates…' })).toBeNull()
+  expect(none.queryByText(/one request to GitHub/)).toBeNull()
+  expect(without.calls.updates).toEqual([])
+})
+
+test('an update that fails says why and leaves the editor as it is', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ update: NEWER, installFails: 'The update could not be installed: the signature does not fit.' })
+  render(<App api={api} makeEditor={plainEditor} />)
+  const dialog = within(await screen.findByRole('dialog', { name: 'Updates' }))
+  await user.click(dialog.getByRole('button', { name: 'Install and restart' }))
+  expect((await dialog.findByRole('alert')).textContent).toBe('The update could not be installed: the signature does not fit.')
+  expect(calls.updates).toEqual(['start', 'install'])
+  expect((dialog.getByRole('button', { name: 'Install and restart' }) as HTMLButtonElement).disabled).toBe(false)
+})
+
+test('at the first start the terms are shown before anything else, and the editor goes on only with an agreement', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ update: NEWER, settings: { terms: { isDue: true, isChange: false, version: '2026-11-28' }, showTour: true, usage: { isAvailable: true, isAsked: false, installation: null } } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  const dialog = within(await screen.findByRole('dialog', { name: 'Terms of use and privacy' }))
+  expect(dialog.getByText(/^Before you start/)).toBeTruthy()
+  expect(await dialog.findByText('The provider is not liable.')).toBeTruthy()
+  // nothing else asks or shows itself meanwhile, and the server was not asked about a newer version
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  expect(calls.updates).toEqual([])
+  // Escape is no answer
+  await user.keyboard('{Escape}')
+  expect(screen.getByRole('dialog', { name: 'Terms of use and privacy' })).toBeTruthy()
+  // the privacy statement can be read in the same place
+  await user.click(dialog.getByRole('tab', { name: 'Privacy statement' }))
+  expect(await dialog.findByText('Privacy statement: usage figures')).toBeTruthy()
+  expect(dialog.getByText(/is not a consent to usage figures/)).toBeTruthy()
+
+  await user.click(dialog.getByRole('button', { name: 'I agree to the terms of use' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Terms of use and privacy' })).toBeNull())
+  expect(calls.terms).toEqual(['agreed'])
+  // now what waited comes: the check for a newer version ran
+  await waitFor(() => expect(calls.updates).toEqual(['start']))
+})
+
+test('changed terms are asked for again after an update, and not agreeing closes the editor', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { terms: { isDue: true, isChange: true, version: '2026-11-28' } } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  const dialog = within(await screen.findByRole('dialog', { name: 'Terms of use and privacy' }))
+  expect(dialog.getByText(/comes with changed terms of use or a changed privacy statement/)).toBeTruthy()
+  await user.click(dialog.getByRole('button', { name: 'Do not agree and quit' }))
+  expect(calls.terms).toEqual(['quit'])
+  expect(screen.getByRole('dialog', { name: 'Terms of use and privacy' })).toBeTruthy()
+})
+
+test('the terms and the privacy statement can be read again in the settings', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await screen.findByLabelText('Document')
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Settings…' }))
+  const settings = within(screen.getByRole('dialog', { name: 'Settings' }))
+  await user.click(settings.getByRole('tab', { name: 'About' }))
+  await user.click(settings.getByRole('button', { name: 'Terms of use' }))
+  expect(await settings.findByText('The provider is not liable.')).toBeTruthy()
+  await user.click(settings.getByRole('button', { name: 'Privacy statement' }))
+  expect(await settings.findByText('Privacy statement: usage figures')).toBeTruthy()
+  expect(settings.queryByText('The provider is not liable.')).toBeNull()
+})
+
+test('places the export reads differently are counted in the status bar, listed with what to do, mended by a click, and named in the export dialog', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  // a text the export reads as the view shows it has no such count
+  expect(screen.queryByRole('button', { name: /the export reads differently/ })).toBeNull()
+  const list: Finding = { rule: 'listNeedsEmptyLine', line: 3, from: 20, to: 30, fix: [20] }
+  const lines: Finding = { rule: 'linesRunTogether', line: 12, from: 80, to: 99, count: 4 }
+  act(() => lastEditor.check([list, lines]))
+  await user.click(screen.getByRole('button', { name: '2 places the export reads differently' }))
+  const panel = within(screen.getByRole('group', { name: 'What the export reads differently' }))
+  expect(panel.getByText('An empty line is missing before this list: the export sets it as running text.')).toBeTruthy()
+  expect(panel.getByText(/These 4 lines become one in the export/)).toBeTruthy()
+  // each place leads to its line; only what an empty line mends beyond doubt has a button for it
+  await user.click(panel.getByRole('button', { name: 'Line 12' }))
+  expect(lastEditor.jumps).toEqual([12])
+  expect(panel.getAllByRole('button', { name: 'Insert the empty line' }).length).toBe(1)
+  await user.click(panel.getByRole('button', { name: 'Insert the empty line' }))
+  expect(lastEditor.mends).toEqual([list])
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('group', { name: 'What the export reads differently' })).toBeNull()
+  // the export dialog says it and does not refuse the export; its link leads to the list
+  await user.click(screen.getByRole('button', { name: 'Export…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Export the document' }))
+  expect(dialog.getByText(/2 places of the text will come out differently/)).toBeTruthy()
+  await user.click(dialog.getByRole('button', { name: 'Show them' }))
+  expect(screen.queryByRole('dialog', { name: 'Export the document' })).toBeNull()
+  expect(screen.getByRole('group', { name: 'What the export reads differently' })).toBeTruthy()
+})
+
+const MORNING = { id: '2026-11-29T09-00-00-000Z', ts: '2026-11-29T09:00:00.000Z', words: 6, text: '# Thesis\n\nWe recruited 48 subjects.\n\nA paragraph of the morning.\n' }
+const EARLIER = { id: '2026-11-28T16-30-00-000Z', ts: '2026-11-28T16:30:00.000Z', words: 4, text: '# Thesis\n\nWe recruited 48 subjects.\n' }
+
+test('the author looks at a saved state, sees what would change and what happens to the record, and goes back to it', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { preferences: { ...STANDARD, keepStates: true } }, states: [MORNING, EARLIER] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  // a question to the AI, and a line that is not saved yet
+  await user.type(screen.getByLabelText('Ask the AI'), 'is this clear?')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await screen.findByText(/why subjects/)
+  await user.type(screen.getByLabelText('Document'), '\nA line I regret.')
+
+  await user.click(screen.getByRole('button', { name: 'States…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Saved states' }))
+  // what going back does to the record is said before anything is chosen, and nothing can be done yet
+  expect(dialog.getByText(/its record of AI use with it: questions and answers from after that state no longer count, but stay in the log/)).toBeTruthy()
+  expect(dialog.getByText('Choose a state to see what would change.')).toBeTruthy()
+  expect((dialog.getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled).toBe(true)
+  const list = within(dialog.getByRole('radiogroup', { name: 'The saved states, newest first' }))
+  expect(list.getAllByRole('radio')).toHaveLength(2)
+  expect(list.getByText('6 words')).toBeTruthy()
+
+  // the state of the morning: one paragraph would come back, the line just typed would go
+  await user.click(list.getAllByRole('radio')[0]!)
+  const changes = within(await dialog.findByRole('group', { name: 'What would change' }))
+  expect(await changes.findByText('Against the text as it is now: 1 paragraph would come back, 1 paragraph would go.')).toBeTruthy()
+  expect(changes.getByText('A paragraph of the morning.').closest('ins')).not.toBeNull()
+  expect(changes.getByText('A line I regret.').closest('del')).not.toBeNull()
+
+  await user.click(dialog.getByRole('button', { name: 'Restore' }))
+  // the outcome is a message of its own: what the document is now, what no longer counts, and where the text went
+  const done = within(await screen.findByRole('dialog', { name: 'Restored' }))
+  expect(done.getByText(/^The document is as it was on /)).toBeTruthy()
+  expect(done.getByText('1 question to the AI from after that state no longer counts; the log keeps it.')).toBeTruthy()
+  expect(done.getByText('The text as it was just before is the newest saved state.')).toBeTruthy()
+  // the unsaved text went along, so that it is kept; the editor shows the state, and it counts as saved
+  expect(calls.restored).toEqual([[MORNING.id, '# Thesis\n\nWe recruited 48 subjects.\n\nA line I regret.']])
+  expect((screen.getByLabelText('Document') as HTMLTextAreaElement).value).toBe(MORNING.text)
+  await user.click(done.getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(screen.getByText('saved')).toBeTruthy()
+  expect(calls.saved).toEqual([])
+})
+
+test('a state that is the present text cannot be gone back to, Cancel changes nothing, and a failure is said where it happened', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { preferences: { ...STANDARD, keepStates: true } }, states: [EARLIER] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'States…' }))
+  let dialog = within(await screen.findByRole('dialog', { name: 'Saved states' }))
+  await user.click(dialog.getByRole('radio'))
+  expect(await dialog.findByText('This state is the text as it is now.')).toBeTruthy()
+  expect((dialog.getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled).toBe(true)
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(calls.restored).toEqual([])
+
+  // the state is gone by the time it is asked for: an error, in the dialog, and the document as it was
+  await user.type(screen.getByLabelText('Document'), ' More.')
+  await user.click(screen.getByRole('button', { name: 'States…' }))
+  dialog = within(await screen.findByRole('dialog', { name: 'Saved states' }))
+  await user.click(dialog.getByRole('radio'))
+  await dialog.findByText(/1 paragraph would go/)
+  api.restoreState = async () => {
+    throw 'That saved state is no longer there.'
+  }
+  await user.click(dialog.getByRole('button', { name: 'Restore' }))
+  expect((await dialog.findByRole('alert')).textContent).toBe('That saved state is no longer there.')
+  expect((screen.getByLabelText('Document') as HTMLTextAreaElement).value).toBe('# Thesis\n\nWe recruited 48 subjects.\n More.')
+})
+
+test('states are reached only where some are kept or there are some, and the settings switch them on with their number', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  expect(screen.queryByRole('button', { name: 'States…' })).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Settings' }))
+  await user.click(dialog.getByRole('tab', { name: 'Files' }))
+  // the number is asked for only once states are kept, and what a state is stands at the field
+  expect(dialog.queryByLabelText(/^How many states are kept/)).toBeNull()
+  await user.click(dialog.getByLabelText('Keep saved states of a document, to go back to'))
+  const number = dialog.getByLabelText(/^How many states are kept/)
+  expect((number as HTMLInputElement).value).toBe('10')
+  expect(dialog.getByText(/kept at most every five minutes; beyond this number the oldest go\./)).toBeTruthy()
+  await user.clear(number)
+  await user.type(number, '400{Enter}')
+  expect((number as HTMLInputElement).value).toBe('50')
+  await user.click(dialog.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(calls.preferences).toEqual([{ ...STANDARD, keepStates: true, keptStates: 50 }])
+
+  // now there is a way to them, and a dialog that says there are none yet and what makes one
+  await user.click(await screen.findByRole('button', { name: 'States…' }))
+  const states = within(await screen.findByRole('dialog', { name: 'Saved states' }))
+  expect(states.getByText('No state has been kept yet. One is kept when you save, at most every five minutes.')).toBeTruthy()
+  expect((states.getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+test('with keeping switched off, states from before are still there to go back to, and the dialog says no new ones are added', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn({ states: [EARLIER] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(await screen.findByRole('button', { name: 'States…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Saved states' }))
+  expect(await dialog.findByText('Keeping states is switched off in the settings: these are from before, and no new ones are added.')).toBeTruthy()
+})
+
+test('the dialog of the saved states speaks German where the editor does', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn({ settings: { preferences: { ...STANDARD, interfaceLanguage: 'de', keepStates: true } }, states: [MORNING] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(await screen.findByRole('button', { name: 'Stände…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Gespeicherte Stände' }))
+  await user.click(await dialog.findByRole('radio'))
+  expect(await dialog.findByText('Gegenüber dem jetzigen Text: 1 Absatz käme zurück, 0 Absätze fielen weg.')).toBeTruthy()
+  expect(dialog.getByText('kommt zurück')).toBeTruthy()
+  await user.click(dialog.getByRole('button', { name: 'Zurücksetzen' }))
+  const done = within(await screen.findByRole('dialog', { name: 'Zurückgesetzt' }))
+  expect(done.getByText('Der Text, wie er unmittelbar davor war, ist der neueste gespeicherte Stand.')).toBeTruthy()
+})
+
+test('what is sent to whom, what one agrees to and why something cannot be done is marked to stay when the calm mode hides explanations', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn({ settings: { preferences: { ...STANDARD, calm: true } } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await waitFor(() => expect(document.documentElement.dataset.calm).toBe(''))
+  // the calm mode hides a dialog's and the panel's muted explanations, except those marked "stays" (styles.css)
+  const stays = (text: string | RegExp) => expect(screen.getByText(text).closest('.stays')).not.toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  stays('Your questions and your document are sent to Anthropic when you ask.')
+  stays('Kept in your system’s key store, not in a file.')
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+  await user.click(screen.getByRole('button', { name: /Report a bug/ }))
+  const report = within(await screen.findByRole('dialog', { name: /bug/i }))
+  stays(/^Nothing of your document, your questions or the AI log is added\./)
+  // who can read an issue stands in the text for everyone, not in the button's tooltip
+  stays('An issue needs a GitHub account, and everyone who can see the project can read it.')
+  expect(report.getByRole('button', { name: /GitHub/ }).getAttribute('title')).toBeNull()
+  // and a button that cannot be used yet has its reason beside it
+  stays('A report needs a subject and what happened.')
+  expect(report.getByRole('button', { name: 'Cancel' })).toBeTruthy()
+})
+
+test('the second button of a dialog is Cancel until something was done in it', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'Export…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: /export/i }))
+  expect(dialog.getByRole('button', { name: 'Cancel' })).toBeTruthy()
+  expect(dialog.queryByRole('button', { name: 'Close' })).toBeNull()
+})
+
+test('an opened explanation leads on to its page of the user guide, and is closed again whenever it is drawn', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  let dialog = within(await screen.findByRole('dialog', { name: 'Settings' }))
+  await user.click(dialog.getByRole('tab', { name: 'Files' }))
+  // closed: one line and "More"; the link to the guide is part of what opens
+  const note = dialog.getByText(/^Both are only where the dialogs start/)
+  expect(within(note).queryByRole('button', { name: 'In the guide' })).toBeNull()
+  await user.click(within(note).getByRole('button', { name: 'More' }))
+  await user.click(within(note).getByRole('button', { name: 'In the guide' }))
+  // the window names the page; the address is the app's
+  expect(calls.pages).toEqual(['guide:Files-and-folders'])
+
+  // opened anew, the explanation is one line again
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }))
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  dialog = within(await screen.findByRole('dialog', { name: 'Settings' }))
+  await user.click(dialog.getByRole('tab', { name: 'Files' }))
+  expect(within(dialog.getByText(/^Both are only where the dialogs start/)).getByRole('button', { name: 'More' }).getAttribute('aria-expanded')).toBe('false')
 })

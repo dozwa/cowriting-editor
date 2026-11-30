@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { type CheckedRef, GUIDES, type SourceHits, type SourcesView } from './api'
 import { m } from './i18n'
 import { when } from './text'
+import { More } from './more'
+import { Working } from './parts'
 
 type Props = {
   view: SourcesView
@@ -13,7 +15,8 @@ type Props = {
   /** Shows where styles can be downloaded, in the browser. */
   onStyles(): void
   onSearch(query: string): Promise<SourceHits | null>
-  onCheck(): Promise<void>
+  /** Checks the references the document cites, or all; says how far it is after each step and asks whether to go on. */
+  onCheck(citedOnly: boolean, progress: (done: number, total: number) => void, isStopped: () => boolean): Promise<void>
   /** Puts a citation of this key into the document, where the cursor is. */
   onCite(key: string): void
 }
@@ -26,7 +29,34 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
   const style = view.style
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<SourceHits | null>(null)
-  const [isChecking, setChecking] = useState(false)
+  /** How far a running check is; null while none runs. */
+  const [checking, setChecking] = useState<{ done: number; total: number } | null>(null)
+  /** Where the last check was stopped before its end. */
+  const [stoppedAt, setStoppedAt] = useState<{ done: number; total: number } | null>(null)
+  const isStopped = useRef(false)
+  const [isSearching, setSearching] = useState(false)
+  /** The citekey just copied, for a moment. */
+  const [copied, setCopied] = useState<string | null>(null)
+  const copyKey = async (key: string) => {
+    try {
+      await navigator.clipboard.writeText(`@${key}`)
+      setCopied(key)
+      window.setTimeout(() => setCopied(now => (now === key ? null : now)), 1600)
+    } catch {
+      // a web view that keeps the clipboard to itself: the key can still be selected by hand, and only the key
+    }
+  }
+  /** The references the document cites that a bibliography file holds: the ones a check is usually about. */
+  const citedHere = view.files.length === 0 ? 0 : view.cited - view.missing.length
+  const check = async (citedOnly: boolean) => {
+    isStopped.current = false
+    setStoppedAt(null)
+    let far = { done: 0, total: citedOnly ? citedHere : view.entries }
+    setChecking(far)
+    await onCheck(citedOnly, (done, total) => setChecking((far = { done, total })), () => isStopped.current)
+    setChecking(null)
+    if (far.done < far.total && isStopped.current) setStoppedAt(far)
+  }
   const rows = view.checked === null ? [] : [...view.checked.rows].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status))
   const t = m.sources
   const count = (status: CheckedRef['status']) => rows.filter(row => row.status === status).length
@@ -36,7 +66,7 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
       <section>
         <h3>{t.bibliographyHeading}</h3>
         {view.files.length === 0 ? (
-          <p className="muted">{t.noBibliography(<code>bibliography: refs.bib</code>)}</p>
+          <More guide="Sources-and-citations" more={t.noBibliographyMore(<code>bibliography: refs.bib</code>)}>{t.noBibliography}</More>
         ) : (
           <ul className="bibfiles">
             {view.files.map(file => (
@@ -60,7 +90,7 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
       <section>
         <h3>{t.styleHeading}</h3>
         {style === null ? (
-          <p className="muted">{t.noStyle(<code>csl: apa.csl</code>)}</p>
+          <More guide="Sources-and-citations" more={t.noStyleMore(<code>csl: apa.csl</code>)}>{t.noStyle}</More>
         ) : (
           <ul className="bibfiles">
             <li title={style.path}>
@@ -71,30 +101,41 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
           </ul>
         )}
         {style?.isFromDocument !== true && <button onClick={() => void onStyle()}>{style === null ? t.chooseStyle : t.chooseOtherStyle}</button>}
-        <p className="muted">{t.styleNote(<button className="link" onClick={onStyles}>{GUIDES.styles.name}</button>)}</p>
+        <More guide="Sources-and-citations" more={t.styleNoteMore}>{t.styleNote(<button className="link" onClick={onStyles}>{GUIDES.styles.name}</button>)}</More>
       </section>
       <section>
         <h3>{t.findHeading}</h3>
         <form
           onSubmit={async e => {
             e.preventDefault()
+            setSearching(true)
             setFound(await onSearch(query))
+            setSearching(false)
           }}
         >
           <input aria-label={t.searchLabel} value={query} onChange={e => setQuery(e.target.value)} placeholder={t.searchPlaceholder} />
           <button type="submit">{t.searchButton}</button>
         </form>
+        {isSearching && <Working>{t.searching}</Working>}
         {found !== null && (
           <>
             <p className="muted">{t.found(found.from, found.hits.length)}</p>
             <ul className="refs">
               {found.hits.map((hit, i) => (
-                <li key={i}>
-                  <span>
-                    {hit.citekey !== null ? <><code>@{hit.citekey}</code> <button className="link" title={t.citeTitle} onClick={() => onCite(hit.citekey!)}>{t.cite}</button></> : <span className="muted">{t.noCitekey}</span>} {hit.authors} {hit.year !== '' && `(${hit.year})`}
-                  </span>
+                <li key={i} className="hit">
+                  {/* what one reads, and apart from it what one takes: the key by a click, the citation by the button */}
+                  <span className="hit-who">{hit.authors}{hit.year !== '' && ` (${hit.year})`}</span>
                   <span>{hit.title}</span>
                   {hit.doi !== '' && <span className="muted">doi:{hit.doi}</span>}
+                  {hit.citekey !== null ? (
+                    <span className="hit-take">
+                      <button className="key" title={t.copyKey} onClick={() => void copyKey(hit.citekey!)}><code>@{hit.citekey}</code></button>
+                      {copied === hit.citekey && <span className="muted" role="status">{t.keyCopied}</span>}
+                      <button title={t.citeTitle} onClick={() => onCite(hit.citekey!)}>{t.cite}</button>
+                    </span>
+                  ) : (
+                    <span className="muted">{t.noCitekey}</span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -103,17 +144,20 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
       </section>
       <section>
         <h3>{t.checkHeading}</h3>
-        <p className="muted">{t.checkNote}</p>
-        <button
-          disabled={isChecking || view.entries === 0}
-          onClick={async () => {
-            setChecking(true)
-            await onCheck()
-            setChecking(false)
-          }}
-        >
-          {isChecking ? t.checking : view.entries === 0 ? t.checkNothing : t.checkButton(view.entries)}
-        </button>
+        <More stays guide="Sources-and-citations" more={t.checkNoteMore}>{t.checkNote}</More>
+        {checking !== null ? (
+          <Working done={checking.done} total={checking.total} onStop={() => (isStopped.current = true)}>{t.checking}</Working>
+        ) : (
+          <div className="row">
+            {citedHere > 0 && <button onClick={() => void check(true)}>{t.checkCited(citedHere)}</button>}
+            {(citedHere === 0 || view.entries > citedHere) && (
+              <button className={citedHere > 0 ? 'link' : undefined} disabled={view.entries === 0} onClick={() => void check(false)}>
+                {view.entries === 0 ? t.checkNothing : citedHere > 0 ? t.checkAll(view.entries) : t.checkButton(view.entries)}
+              </button>
+            )}
+          </div>
+        )}
+        {stoppedAt !== null && <p className="muted" role="status">{t.checkStopped(stoppedAt.done, stoppedAt.total)}</p>}
         {view.entries === 0 && <p className="muted">{t.checkNeedsFile}</p>}
         {view.checked !== null && (
           <>

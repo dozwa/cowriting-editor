@@ -1,9 +1,16 @@
 name: CI
 
+# Work is on the branch `dev`; `main` is the state of the alpha that is out. A push to either, or
+# a pull request, is checked and tested. The app is built only when the workflow is started by
+# hand on `dev` (Actions → CI → Run workflow → Branch: dev, or `gh workflow run ci.yml --ref dev`),
+# and what it builds is the dev app: "QuesKat Dev", with its own settings, for the
+# developer alone. Its installers hang on the run and are gone after 90 days. An alpha for testers
+# is built when `dev` is merged into `main` (release.yml, DEVELOPING.md).
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   check:
@@ -35,18 +42,32 @@ jobs:
         run: |
           npm run build
           npm test
+      - name: One version in every file
+        run: python3 scripts/set-version.py --check
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - name: pandoc and Typst, for the export and the installer
         run: python3 scripts/fetch-tools.py
       - run: cargo test --workspace
         env:
-          COWRITING_NEED_TOOLS: 1
-      - name: Unsigned build
+          QUESKAT_NEED_TOOLS: 1
+      - name: The dev app is built from a dev version
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          version=$(python3 scripts/set-version.py --check)
+          case "$version" in *-dev) ;; *) echo "::error::This is $version, not a dev version: start the workflow on the branch dev (gh workflow run ci.yml --ref dev). An alpha is built when dev is merged into main."; exit 1 ;; esac
+      - name: The dev app, unsigned
+        if: github.event_name == 'workflow_dispatch'
         run: ui/node_modules/.bin/tauri build
+      - id: commit
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
-          name: cowriting-editor-${{ matrix.os }}
+          name: queskat-dev-${{ steps.commit.outputs.short }}-${{ matrix.os }}
           path: |
             target/release/bundle/dmg/*.dmg
             target/release/bundle/nsis/*.exe

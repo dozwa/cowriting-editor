@@ -1,7 +1,7 @@
 //! The bibliography parsers and the title comparison against the plugin's own output
 //! (`fixtures/goldens/sources.json`, written by `scripts/make-goldens.py`).
 
-use cowriting_core::sources::{clean_doi, family, format_name, judge, load, lookup_query, norm, pick, ratio, search, similar, Entry, Record, Status};
+use queskat_core::sources::{clean_doi, family, format_name, judge, load, lookup_query, norm, pick, ratio, search, similar, Entry, Record, Status};
 use serde_json::{json, Value};
 
 fn read(relative: &str) -> String {
@@ -97,10 +97,10 @@ fn a_reference_is_judged_by_what_crossref_holds_for_its_doi() {
 
 // ------------------------------------------------------------ the document's own bibliography
 
-use cowriting_core::host::{Host, MemoryHost};
-use cowriting_core::sidecar::Sidecar;
-use cowriting_core::sources::{cited_keys, front_matter_files, load_bibliography};
-use cowriting_core::tools::{execute, tool_defs, ToolContext};
+use queskat_core::host::{Host, MemoryHost};
+use queskat_core::sidecar::Sidecar;
+use queskat_core::sources::{cited_keys, front_matter_files, load_bibliography};
+use queskat_core::tools::{execute, tool_defs, ToolContext};
 
 const DOCUMENT: &str = "---\ntitle: Walking breaks\nbibliography: refs.bib\n---\n\n# Walking breaks\n\nBreaks help [@smith2020; @ghost1999, p. 3], as @lee2021 found.\nWrite to me@example.org. `@not-a-key`\n\n```\n@in_code\n```\n";
 
@@ -116,6 +116,15 @@ fn the_front_matter_names_the_bibliography_one_file_or_several() {
 #[test]
 fn only_citations_in_the_prose_count_as_cited() {
     assert_eq!(cited_keys(DOCUMENT).into_iter().collect::<Vec<_>>(), ["ghost1999", "lee2021", "smith2020"]);
+}
+
+#[test]
+fn a_key_that_is_only_in_a_comment_is_not_cited_as_it_is_in_no_export() {
+    let text =
+        "Breaks help [@smith2020]. <!-- see also @hidden2001 -->\n\n<!--\nA paragraph set aside [@aside1999].\n\nAnd its second half, @smith2020.\n-->\n\nAs @lee2021 found.\n";
+    assert_eq!(cited_keys(text).into_iter().collect::<Vec<_>>(), ["lee2021", "smith2020"]);
+    // a comment that is never closed comments nothing out: pandoc exports that text too
+    assert_eq!(cited_keys("An open mark <!-- and @still2020 cited.\n").into_iter().collect::<Vec<_>>(), ["still2020"]);
 }
 
 #[test]

@@ -1,10 +1,14 @@
 import { EditorView } from '@codemirror/view'
-import { expect, test } from 'vitest'
+import { afterAll, expect, test } from 'vitest'
 import { createEditor, type Format } from './editor'
 
 // this test window lays nothing out: where the editor measures text, it gets "no boxes"
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()
+
+// An editor answers a change of focus a moment later, by a timer. Without this wait the last
+// test's timer can run when the test window is gone already, and the run fails on a slow computer.
+afterAll(() => new Promise(done => setTimeout(done, 50)))
 
 /** The real editor on a text, with `[` and `]` in it marking what is selected (`[]` is the cursor). */
 function editing(marked: string) {
@@ -17,8 +21,8 @@ function editing(marked: string) {
   const view = EditorView.findFromDOM(parent.querySelector<HTMLElement>('.cm-editor')!)!
   view.dispatch({ selection: { anchor: from, head: to } })
   /** The text after a button, with the selection marked the same way. */
-  const after = (kind: Format) => {
-    editor.format(kind)
+  const after = (kind: Format, picture?: string) => {
+    editor.format(kind, picture)
     const { from, to } = view.state.selection.main
     const text = editor.getText()
     return `${text.slice(0, from)}[${text.slice(from, to)}]${text.slice(to)}`
@@ -45,9 +49,16 @@ test('with nothing selected a button writes an example to type over', () => {
   expect(twice.after('bold')).toBe('Then: []')
   expect(editing('See []').after('link')).toBe('See [link text]([https://])')
   expect(editing('See [the report]').after('link')).toBe('See [the report]([https://])')
-  expect(editing('[]').after('image')).toBe('![description]([picture.png])')
+  expect(editing('[]').after('image')).toBe('![description]([picture.png]){width=60%}')
   expect(editing('As shown[].').after('citation')).toBe('As shown[@[]].')
   expect(editing('A claim[].').after('footnote')).toBe('A claim^[[note]].')
+})
+
+test('a picture the author chose is written with its path, and the description is what is left to type', () => {
+  expect(editing('See: []').after('image', 'figures/plot.png')).toBe('See: ![[description]](figures/plot.png){width=60%}')
+  // the size is written out after it, for the author to see and change
+  // what was selected is the description; the author goes on after the picture
+  expect(editing('[The plot] shows it.').after('image', '<images/my plot.png>')).toBe('![The plot](<images/my plot.png>){width=60%}[] shows it.')
 })
 
 test('a heading, list or quotation marks every selected line, replaces the mark that was there, and comes off again', () => {
@@ -58,6 +69,32 @@ test('a heading, list or quotation marks every selected line, replaces the mark 
   expect(editing('[1. one\n2. two]').after('bullets')).toBe('- one\n- two[]')
   expect(editing('- o[]ne').after('quote')).toBe('> one[]')
   expect(editing('[]').after('title')).toBe('# []')
+})
+
+test('a comment goes around what is selected or around the line, and comes off again', () => {
+  const selected = editing('Keep this. [Not sure about this.] And this.')
+  expect(selected.after('comment')).toBe('Keep this. <!-- [Not sure about this.] --> And this.')
+  expect(selected.after('comment')).toBe('Keep this. [Not sure about this.] And this.')
+  // nothing selected: the line the cursor is in, without the space it is indented by
+  const line = editing('One.\n  An old wor[]ding.\nThree.')
+  expect(line.after('comment')).toBe('One.\n  <!-- [An old wording.] -->\nThree.')
+  expect(line.after('comment')).toBe('One.\n  [An old wording.]\nThree.')
+  // the cursor anywhere in a comment takes its marks off, over several lines too
+  expect(editing('A <!-- note\nto my[]self --> here.').after('comment')).toBe('A [note\nto myself] here.')
+  expect(editing('[<!-- all of it -->]').after('comment')).toBe('[all of it]')
+  expect(editing('<!--tight-->[]').after('comment')).toBe('[tight]')
+  // an empty line gets an example to type over, which a second press takes away
+  const empty = editing('One.\n[]')
+  expect(empty.after('comment')).toBe('One.\n<!-- [comment] -->')
+  expect(empty.after('comment')).toBe('One.\n[]')
+})
+
+test('comments do not lie inside each other: a selection that holds one becomes one comment', () => {
+  expect(editing('[One. <!-- two --> Three.]').after('comment')).toBe('<!-- [One. two Three.] -->')
+  expect(editing('[One. <!-- two] --> Three.').after('comment')).toBe('<!-- [One. two] --> Three.')
+  // a comment that only touches the selection is left alone
+  expect(editing('<!-- one -->[ two ]<!-- three -->').after('comment')).toBe('<!-- one --><!-- [ two ] --><!-- three -->')
+  expect(editing('One. <!-- two --> Th[]ree.').after('comment')).toBe('<!-- [One. two Three.] -->')
 })
 
 test('a table is a block of its own, with a first cell to type over', () => {
@@ -94,4 +131,152 @@ test('the lines of a table are set in one width, and only those', () => {
   const { parent } = editing('Before.\n\n| Group | n |\n|---|---|\n| A | 24 |\n\nAfter.[]')
   const lines = [...parent.querySelectorAll('.cm-line')].map(line => [line.textContent, line.classList.contains('md-table')])
   expect(lines).toEqual([['Before.', false], ['', false], ['| Group | n |', true], ['|---|---|', true], ['| A | 24 |', true], ['', false], ['After.', false]])
+})
+
+/** The find bar of an editor, opened, and what a test does in it. */
+function finding(marked: string) {
+  const pasted: string[] = []
+  const parent = document.createElement('div')
+  document.body.append(parent)
+  const editor = createEditor(parent, { onChange: () => {}, onPaste: text => void pasted.push(text) })
+  const [from, to] = [marked.indexOf('['), marked.indexOf(']') - 1]
+  editor.setText(marked.replace('[', '').replace(']', ''))
+  const view = EditorView.findFromDOM(parent.querySelector<HTMLElement>('.cm-editor')!)!
+  view.dispatch({ selection: { anchor: from, head: to } })
+  editor.find()
+  const bar = parent.querySelector<HTMLElement>('.search')!
+  const field = (name: string) => bar.querySelector<HTMLInputElement>(`input[name="${name}"]`)!
+  const type = (name: string, text: string) => {
+    field(name).value = text
+    field(name).dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  const press = (label: RegExp) => [...bar.querySelectorAll('button')].find(button => label.test(button.getAttribute('aria-label') ?? ''))!.click()
+  const key = (name: string, key: string, shiftKey = false) => field(name).dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }))
+  const selected = () => {
+    const { from, to } = view.state.selection.main
+    const text = editor.getText()
+    return `${text.slice(0, from)}[${text.slice(from, to)}]${text.slice(to)}`
+  }
+  const count = () => bar.querySelector('.count')!.textContent
+  return { editor, view, parent, bar, field, type, press, key, selected, count, pasted }
+}
+
+test('finding goes from match to match, says how many there are, and takes a selected word as what is looked for', () => {
+  const { field, type, press, key, selected, count, parent, view } = finding('The [sample] was small. A Sample of 48. Resampled twice.')
+  expect(field('search').value).toBe('sample')
+  expect(document.activeElement).toBe(field('search'))
+  expect(count()).toBe('1 of 3')
+  key('search', 'Enter')
+  expect(selected()).toBe('The sample was small. A [Sample] of 48. Resampled twice.')
+  expect(count()).toBe('2 of 3')
+  key('search', 'Enter', true)
+  expect(selected()).toBe('The [sample] was small. A Sample of 48. Resampled twice.')
+
+  // the options narrow it: the case, whole words, a pattern
+  press(/upper and lower case/)
+  expect(count()).toBe('1 of 2')
+  press(/Whole words/)
+  expect(count()).toBe('1 of 1')
+  press(/upper and lower case/)
+  press(/Whole words/)
+  press(/Regular expression/)
+  type('search', '\\d+')
+  expect(selected()).toBe('The sample was small. A Sample of [48]. Resampled twice.')
+  type('search', '(')
+  expect([count(), field('search').getAttribute('aria-invalid')]).toEqual(['Not a valid expression', 'true'])
+  press(/Regular expression/)
+  type('search', 'nowhere')
+  expect(count()).toBe('No matches')
+
+  // Escape closes the bar and gives the text the cursor back
+  key('search', 'Escape')
+  expect(parent.querySelector('.search')).toBeNull()
+  expect(view.hasFocus).toBe(true)
+})
+
+test('replacing one match or all of them is the author\'s own edit: one step to undo, and never taken for a paste', async () => {
+  const { undo } = await import('@codemirror/commands')
+  const { editor, view, field, type, press, key, selected, count, pasted } = finding('[]Subjects were recruited. The subjects agreed. Each subject signed.')
+  type('search', 'subject')
+  type('replace', 'participant')
+  expect(selected()).toBe('[Subject]s were recruited. The subjects agreed. Each subject signed.')
+  key('replace', 'Enter')
+  expect(editor.getText()).toBe('participants were recruited. The subjects agreed. Each subject signed.')
+  expect(count()).toBe('1 of 2')
+  press(/^Replace all$/)
+  expect(editor.getText()).toBe('participants were recruited. The participants agreed. Each participant signed.')
+  expect(count()).toBe('No matches')
+  // the button is switched off now; the cursor is in its field, so Escape still closes the bar
+  expect(document.activeElement).toBe(field('replace'))
+  undo(view)
+  expect(editor.getText()).toBe('participants were recruited. The subjects agreed. Each subject signed.')
+  expect(pasted).toEqual([])
+})
+
+test('a picture that is pasted or dropped is handed on and not typed in, and text that brings a picture of itself stays text', () => {
+  const pictures: File[] = []
+  const pasted: string[] = []
+  const parent = document.createElement('div')
+  document.body.append(parent)
+  const editor = createEditor(parent, { onChange: () => {}, onPaste: text => void pasted.push(text), onPicture: file => void pictures.push(file) })
+  editor.setText('One line.\nAnother line.')
+  const view = EditorView.findFromDOM(parent.querySelector<HTMLElement>('.cm-editor')!)!
+  const picture = new File([new Uint8Array([137, 80, 78, 71])], 'shot.png', { type: 'image/png' })
+  /** An event as a browser sends it: what it carries is read from `clipboardData` or `dataTransfer`. */
+  const carrying = (kind: 'paste' | 'drop', files: File[], text: string) => {
+    const event = new Event(kind, { bubbles: true, cancelable: true })
+    const carried = { files, getData: (type: string) => (type === 'text/plain' ? text : ''), types: text === '' ? ['Files'] : ['text/plain', 'Files'] }
+    Object.defineProperty(event, kind === 'paste' ? 'clipboardData' : 'dataTransfer', { value: carried })
+    Object.defineProperties(event, { clientX: { value: 0 }, clientY: { value: 0 } })
+    view.contentDOM.dispatchEvent(event)
+    return event
+  }
+  expect(carrying('paste', [picture], '').defaultPrevented).toBe(true)
+  expect(carrying('drop', [picture], '').defaultPrevented).toBe(true)
+  expect(pictures).toEqual([picture, picture])
+  expect([editor.getText(), pasted]).toEqual(['One line.\nAnother line.', []])
+  // a table copied from a spreadsheet comes as text and as a picture of it: the text is meant
+  carrying('paste', [picture], 'a\tb')
+  // a file that is no picture is not the editor's to place
+  carrying('drop', [new File(['x'], 'notes.txt', { type: 'text/plain' })], '')
+  expect(pictures.length).toBe(2)
+})
+
+test('files held over the window show a mark where they would go, at the cursor when they are outside the text, and it goes when they leave', () => {
+  const { editor, parent } = editing('One line.\nAnother[] line.')
+  const view = EditorView.findFromDOM(parent.querySelector<HTMLElement>('.cm-editor')!)!
+  expect(parent.querySelector('.cm-drop-mark')).toBeNull()
+  // a point outside the text (this test window lays nothing out, so the answer is given here): the mark stands at the cursor
+  view.posAtCoords = (() => null) as unknown as typeof view.posAtCoords
+  editor.dropAt({ x: 5, y: 5 })
+  const mark = parent.querySelector('.cm-drop-mark')!
+  expect(view.posAtDOM(mark)).toBe(17)
+  // a point inside the text is where the mark goes
+  view.posAtCoords = (() => 3) as typeof view.posAtCoords
+  editor.dropAt({ x: 40, y: 12 })
+  expect(view.posAtDOM(parent.querySelector('.cm-drop-mark')!)).toBe(3)
+  // the mark is no text: nothing is written and nothing selected
+  expect(editor.getText()).toBe('One line.\nAnother line.')
+  expect(view.state.selection.main.head).toBe(17)
+  editor.dropAt(null)
+  expect(parent.querySelector('.cm-drop-mark')).toBeNull()
+})
+
+test('what the export will read differently is marked in the text and told whenever the text changes, and mending it is the author\'s own edit', () => {
+  const told: string[][] = []
+  const pasted: string[] = []
+  const parent = document.createElement('div')
+  document.body.append(parent)
+  const editor = createEditor(parent, { onChange: () => {}, onPaste: text => void pasted.push(text), onChecked: found => void told.push(found.map(finding => finding.rule)) })
+  expect(told).toEqual([[]])
+  editor.setText('Some text.\n- one\n- two\n')
+  expect(told[told.length - 1]).toEqual(['listNeedsEmptyLine'])
+  expect(parent.querySelector('.cm-export-differs')!.textContent).toBe('- one')
+  const view = EditorView.findFromDOM(parent.querySelector<HTMLElement>('.cm-editor')!)!
+  editor.mend({ rule: 'listNeedsEmptyLine', line: 2, from: 11, to: 16, fix: [11] })
+  expect(editor.getText()).toBe('Some text.\n\n- one\n- two\n')
+  expect(told[told.length - 1]).toEqual([])
+  expect(parent.querySelector('.cm-export-differs')).toBeNull()
+  expect(pasted).toEqual([])
+  expect(view.state.doc.lines).toBe(5)
 })

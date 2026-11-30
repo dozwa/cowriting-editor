@@ -7,7 +7,7 @@ use crate::log::AI_TEXT_MARKER;
 /// `language` is the manuscript's: 'en' or 'de'.
 pub fn contract_text(document: &str, language: &str) -> String {
     [
-        "# CoWriting: assist-only mode".to_string(),
+        "# QuesKat: assist-only mode".to_string(),
         format!("Active document: \"{document}\" (markdown, {}).", if language == "de" { "German" } else { "English" }),
         "The human is the sole author (DFG good scientific practice). You assist; you never ghostwrite.".to_string(),
         "- Never write or rewrite prose meant for the manuscript (no paragraphs, rephrasings, abstracts, introductions). You cannot change the document: only the author writes it, in the editor.".to_string(),

@@ -32,25 +32,27 @@ pub enum PointStatus {
     Missing,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlanSection {
     pub name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stage: Option<Stage>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanPoint {
     pub text: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section: Option<String>,
+    #[serde(default)]
     pub is_ticked: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct ScopePlan {
     pub goal: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -124,6 +126,99 @@ fn section_kind(heading: &str) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// Whether a plan is written with the German words (`## Ziel`, `- Wörter:`), so that what is written back keeps its language.
+pub fn is_german(text: &str) -> bool {
+    SECTION.captures_iter(text).any(|heading| {
+        let lower = heading[1].to_lowercase();
+        ["ziel", "umfang", "vorgabe", "kapitel", "abschnitt", "gliederung", "kernaussage", "aussage", "punkt"].iter().any(|word| lower.contains(word))
+    })
+}
+
+/// A plan as scope.md: what `parse_scope` reads back as the same plan. The window's fields are written with it, so
+/// the stored form stays the markdown an author could have typed.
+pub fn write_scope(plan: &ScopePlan, lang: Lang) -> String {
+    let de = lang == Lang::De;
+    let word = |en: &'static str, german: &'static str| if de { german } else { en };
+    let whole = |n: f64| format!("{}", n.round() as i64);
+    let one_line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut out = format!(
+        "## {}
+{}
+
+## {}
+",
+        word("Goal", "Ziel"),
+        plan.goal.trim(),
+        word("Targets", "Umfang")
+    );
+    let targets = [
+        (word("Words", "Wörter"), plan.words),
+        (word("Figures", "Abbildungen"), plan.figures),
+        (word("Tables", "Tabellen"), plan.tables),
+        (word("References", "Quellen"), plan.references),
+    ];
+    for (name, value) in targets {
+        out.push_str(&format!("- {name}: {}\n", value.filter(|n| *n > 0.0).map(whole).unwrap_or_default()));
+    }
+    out.push_str(&format!("- {}: {}\n\n## {}\n", word("Deadline", "Abgabe"), plan.deadline.as_deref().unwrap_or_default(), word("Sections", "Abschnitte")));
+    for section in plan.sections.iter().filter(|section| !section.name.trim().is_empty()) {
+        let stage = section.stage.map(|stage| match stage {
+            Stage::Outline => word("outline", "Gliederung"),
+            Stage::Draft => word("draft", "Entwurf"),
+            Stage::Revised => word("revised", "überarbeitet"),
+            Stage::Final => word("final", "fertig"),
+        });
+        let detail: Vec<String> = section.target.filter(|n| *n > 0.0).map(whole).into_iter().chain(stage.map(str::to_string)).collect();
+        // a colon would end the name where the plan is read
+        out.push_str(format!("- {}: {}", one_line(&section.name).replace(':', ""), detail.join(", ")).trim_end());
+        out.push('\n');
+    }
+    out.push_str(&format!("\n## {}\n", word("Points", "Kernaussagen")));
+    for point in plan.points.iter().filter(|point| !point.text.trim().is_empty()) {
+        let named = point.section.as_deref().filter(|name| plan.sections.iter().any(|section| section.name.trim().eq_ignore_ascii_case(name.trim())));
+        out.push_str(&format!("- {}{}{}", if point.is_ticked { "[x] " } else { "" }, one_line(&point.text), named.map(|name| format!(" ({})", name.trim())).unwrap_or_default()));
+        out.push('\n');
+    }
+    out
+}
+
+/// Whether the fields of the window hold everything a plan says: then it can be edited in them and written back with
+/// nothing lost. A plan with a comment, a heading of its own, loose lines outside the goal or a target the fields do
+/// not have (pages) is edited as text.
+pub fn fields_hold(text: &str) -> bool {
+    if COMMENT.is_match(text) {
+        return false;
+    }
+    let mut kind = None;
+    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        if let Some(heading) = SECTION.captures(line) {
+            kind = section_kind(&heading[1]);
+            if kind.is_none() {
+                return false;
+            }
+            continue;
+        }
+        let is_held = match kind {
+            Some("goal") => true,
+            Some("targets") => {
+                BULLET.is_match(line) && {
+                    let item = BULLET.replace(line, "");
+                    let (key, value) = item.split_once(':').unwrap_or((&item, ""));
+                    value.trim().is_empty()
+                        || ["words", "wörter", "woerter", "figures", "abbildungen", "tables", "tabellen", "references", "quellen", "literatur", "deadline", "abgabe", "frist"]
+                            .contains(&key.trim().to_lowercase().as_str())
+                }
+            }
+            Some(_) => BULLET.is_match(line),
+            None => false,
+        };
+        if !is_held {
+            return false;
+        }
+    }
+    true
 }
 
 /// scope.md as the author wrote it; comments and placeholders ignored.

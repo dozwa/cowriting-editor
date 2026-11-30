@@ -1,12 +1,12 @@
 //! A project is one markdown file: its settings live in the editor's own folder, its log beside it.
 //! Linked files and reworded experts are judged by what the model is sent and what is on disk.
 
-use cowriting_app::preferences::Preferences;
-use cowriting_app::Session;
-use cowriting_backends::fake::FakeBackend;
-use cowriting_core::host::DiskHost;
-use cowriting_core::project::Project;
-use cowriting_core::turn::Ask;
+use queskat_app::preferences::Preferences;
+use queskat_app::Session;
+use queskat_backends::fake::FakeBackend;
+use queskat_core::host::DiskHost;
+use queskat_core::project::Project;
+use queskat_core::turn::Ask;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -14,7 +14,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Folder {
-        let path = std::env::temp_dir().join(format!("cowriting-project-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("queskat-project-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(path.join("work")).unwrap();
         Folder(path)
@@ -76,7 +76,7 @@ async fn linked_files_reach_whom_they_are_for_and_a_reworded_expert_speaks_as_th
     assert!(reviewer.contains("# Your role in this conversation") && statistician.contains("Statistics Nerd"));
 
     // the log names the files that went along with each question
-    let log_folder = folder.path("work/.cowriting/thesis.md/ai-log");
+    let log_folder = folder.path("work/.queskat/thesis.md/ai-log");
     let log = std::fs::read_to_string(std::fs::read_dir(&log_folder).unwrap().next().unwrap().unwrap().path()).unwrap();
     let prompts: Vec<serde_json::Value> = log.lines().map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()).filter(|e| e["type"] == "prompt").collect();
     assert_eq!(prompts[0]["files"], serde_json::json!(["wording.md"]));
@@ -99,14 +99,14 @@ async fn a_projects_settings_are_in_the_editors_folder_come_along_when_it_moves_
     let folder = Folder::new("place");
     std::fs::write(folder.path("work/thesis.md"), TEXT).unwrap();
     // an earlier version kept the briefing beside the document
-    std::fs::create_dir_all(folder.path("work/.cowriting/thesis.md")).unwrap();
-    std::fs::write(folder.path("work/.cowriting/thesis.md/party.md"), "# What the experts should know about this document\n\n## everyone\nA pilot study.\n").unwrap();
+    std::fs::create_dir_all(folder.path("work/.queskat/thesis.md")).unwrap();
+    std::fs::write(folder.path("work/.queskat/thesis.md/party.md"), "# What the experts should know about this document\n\n## everyone\nA pilot study.\n").unwrap();
     let projects = folder.path("app/projects");
     let (session, _) = Session::open_in(Arc::new(DiskHost), &folder.path("work/thesis.md"), Some(&projects)).unwrap();
 
     // it was brought over, and what is set now goes to the same place
     assert_eq!(session.party_view().everyone, "A pilot study.");
-    assert!(!std::path::Path::new(&folder.path("work/.cowriting/thesis.md/party.md")).exists());
+    assert!(!std::path::Path::new(&folder.path("work/.queskat/thesis.md/party.md")).exists());
     session.set_brief("reviewer-2", "Be hard on the sampling.").unwrap();
     session.set_scope("# Plan\n\n- Show it.\n", TEXT).unwrap();
     session.add_expert("The Health Economist", "Costs", "Looks at who pays.").unwrap();
@@ -123,7 +123,7 @@ async fn a_projects_settings_are_in_the_editors_folder_come_along_when_it_moves_
     // the log is written beside the document, and nowhere else
     let backend = FakeBackend::from_json(r#"{"replies": [{"text": "Who are they?"}]}"#).unwrap();
     session.ask(&backend, ask("Is line 3 clear?", None), &mut |_| {}).await.unwrap();
-    assert!(std::path::Path::new(&folder.path("work/.cowriting/thesis.md/ai-log")).is_dir());
+    assert!(std::path::Path::new(&folder.path("work/.queskat/thesis.md/ai-log")).is_dir());
     assert!(!std::path::Path::new(&format!("{home}/ai-log")).exists());
 
     // this project's own languages and pace; the general ones hold for the rest
@@ -178,9 +178,9 @@ async fn a_linked_pdf_or_word_file_reaches_the_model_as_the_text_in_it() {
     let mut expected = vec!["guideline.pdf"];
 
     // a Word file needs pandoc, which the editor brings along; where a test machine has none, the PDF alone is tried
-    if cowriting_app::export::find_program("pandoc").is_some() {
+    if queskat_app::export::find_program("pandoc").is_some() {
         std::fs::write(folder.path("work/house.md"), "House style: write *participants*, never subjects.\n").unwrap();
-        let made = std::process::Command::new(cowriting_app::export::find_program("pandoc").unwrap())
+        let made = std::process::Command::new(queskat_app::export::find_program("pandoc").unwrap())
             .args([&folder.path("work/house.md"), "-o", &folder.path("work/house style.docx")])
             .status()
             .unwrap();
@@ -241,7 +241,7 @@ async fn project_settings_follow_a_document_that_was_moved_with_its_log_outside_
     // in the file manager: the folder gets another name, and the document too
     std::fs::rename(folder.path("work"), folder.path("archive")).unwrap();
     std::fs::rename(folder.path("archive/thesis.md"), folder.path("archive/dissertation.md")).unwrap();
-    std::fs::rename(folder.path("archive/.cowriting/thesis.md"), folder.path("archive/.cowriting/dissertation.md")).unwrap();
+    std::fs::rename(folder.path("archive/.queskat/thesis.md"), folder.path("archive/.queskat/dissertation.md")).unwrap();
 
     let (session, opened) = Session::open_in(Arc::new(DiskHost), &folder.path("archive/dissertation.md"), Some(&projects)).unwrap();
     assert!(opened.orphans.is_empty());
@@ -253,7 +253,7 @@ async fn project_settings_follow_a_document_that_was_moved_with_its_log_outside_
     drop(session);
 
     // a copy is not a move: the original is still there, so its settings stay with it
-    std::fs::create_dir_all(folder.path("copy/.cowriting")).unwrap();
+    std::fs::create_dir_all(folder.path("copy/.queskat")).unwrap();
     std::fs::copy(folder.path("archive/dissertation.md"), folder.path("copy/dissertation.md")).unwrap();
     let copy_all = |from: std::path::PathBuf, to: std::path::PathBuf| {
         fn walk(from: &std::path::Path, to: &std::path::Path) {
@@ -268,7 +268,7 @@ async fn project_settings_follow_a_document_that_was_moved_with_its_log_outside_
         }
         walk(&from, &to);
     };
-    copy_all(folder.0.join("archive/.cowriting/dissertation.md"), folder.0.join("copy/.cowriting/dissertation.md"));
+    copy_all(folder.0.join("archive/.queskat/dissertation.md"), folder.0.join("copy/.queskat/dissertation.md"));
     let (copy, _) = Session::open_in(Arc::new(DiskHost), &folder.path("copy/dissertation.md"), Some(&projects)).unwrap();
     assert!(copy.project_view().files.is_empty());
     let (original, _) = Session::open_in(Arc::new(DiskHost), &folder.path("archive/dissertation.md"), Some(&projects)).unwrap();
@@ -277,8 +277,8 @@ async fn project_settings_follow_a_document_that_was_moved_with_its_log_outside_
 
 #[test]
 fn a_project_can_be_written_with_an_ai_of_its_own_and_the_others_keep_the_general_one() {
-    use cowriting_app::BackendSettings;
-    use cowriting_core::project::ProjectAi;
+    use queskat_app::BackendSettings;
+    use queskat_core::project::ProjectAi;
     let folder = Folder::new("own-ai");
     let projects = folder.path("app/projects");
     std::fs::write(folder.path("work/thesis.md"), TEXT).unwrap();
@@ -304,4 +304,18 @@ fn a_project_can_be_written_with_an_ai_of_its_own_and_the_others_keep_the_genera
     // taken back: the general one again
     thesis.set_overrides(Project::default()).unwrap();
     assert_eq!(thesis.settings_here(general.clone()), general);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn the_ai_reads_the_document_as_it_is_with_what_is_commented_out() {
+    // decided for #29: a comment may be the very passage the author asks about, and the log records
+    // what the AI was given; the document is not thinned out on its way there
+    let folder = Folder::new("comments");
+    let text = format!("{TEXT}\n<!-- a passage set aside: the offices differ in size -->\n");
+    std::fs::write(folder.path("work/thesis.md"), &text).unwrap();
+    let (session, _) = Session::open(Arc::new(DiskHost), &folder.path("work/thesis.md")).unwrap();
+    let backend = FakeBackend::from_json(r#"{"replies": [{"tools": [{"name": "read_document"}]}, {"text": "Read."}]}"#).unwrap();
+    session.ask(&backend, Ask { document_text: text.clone(), ..ask("What about the passage I set aside?", None) }, &mut |_| {}).await.unwrap();
+    let given = format!("{:?}", backend.requests()[1].messages);
+    assert!(given.contains("a passage set aside: the offices differ in size"), "{given}");
 }

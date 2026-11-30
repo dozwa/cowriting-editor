@@ -4,6 +4,7 @@
 //! Nothing here is derived from who the author is: an installation is a random number made when
 //! they agreed, and deleted when they take both consents back. What is sent is built in this file
 //! and nowhere else, from counts the editor keeps in memory; the same text is shown in Settings.
+//! On its way it is sealed for the server (`crate::sealed`), so nothing in between can read it.
 //! Without a server's address, or while the privacy statement still has parts to fill in, the
 //! editor does not ask and does not send.
 
@@ -36,7 +37,7 @@ pub fn is_complete(statement: &str) -> bool {
 }
 
 /// The server the figures go to, if there is one and the statement is in force. `trial` is an
-/// address for tests and trials (`COWRITING_USAGE_SERVER`); only this computer is accepted there.
+/// address for tests and trials (`QUESKAT_USAGE_SERVER`); only this computer is accepted there.
 pub fn server(trial: Option<&str>) -> Option<String> {
     match trial.map(str::trim) {
         Some(address) if address.starts_with("http://127.0.0.1:") || address.starts_with("http://localhost:") => Some(address.to_string()),
@@ -47,14 +48,11 @@ pub fn server(trial: Option<&str>) -> Option<String> {
 }
 
 fn read(file: &Path) -> Value {
-    std::fs::read_to_string(file).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}))
+    crate::preferences::read_json(file, &queskat_core::stored::STATE)
 }
 
 fn write(file: &Path, json: &Value) {
-    if let Some(folder) = file.parent() {
-        let _ = std::fs::create_dir_all(folder);
-    }
-    let _ = std::fs::write(file, format!("{}\n", serde_json::to_string_pretty(json).expect("plain data")));
+    let _ = crate::preferences::write_json(file, &queskat_core::stored::STATE, json);
 }
 
 /// The author was asked once whether figures may be sent; they are not asked by a dialog again.
@@ -167,10 +165,17 @@ pub fn session_message(sender: &Sender, counted: &Counted, open_for: Duration) -
     })
 }
 
-/// Hands a message to the server; it waits a few seconds at most, since the editor is starting or closing.
+/// Hands a message to the server, sealed for the server's key (see `sealed`): what leaves the
+/// computer is the sealed message, never the plain one. It waits a few seconds at most, since the editor is starting or closing.
 pub async fn send(server: &str, message: &Value) -> Result<(), String> {
+    send_for(server, message, &crate::sealed::KEY.public_key()?).await
+}
+
+/// `send` for a given key; the built-in one everywhere but in tests.
+pub async fn send_for(server: &str, message: &Value, key: &crypto_box::PublicKey) -> Result<(), String> {
+    let sealed = crate::sealed::seal(message, key).map_err(|e| format!("The figures could not be sent: {e}"))?;
     let client = reqwest::Client::builder().timeout(Duration::from_secs(4)).build().map_err(|e| e.to_string())?;
-    let reply = client.post(server).json(message).send().await.map_err(|e| format!("The figures could not be sent: {}", e.without_url()))?;
+    let reply = client.post(server).json(&sealed).send().await.map_err(|e| format!("The figures could not be sent: {}", e.without_url()))?;
     if reply.status().is_success() {
         Ok(())
     } else {

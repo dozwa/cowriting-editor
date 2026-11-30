@@ -8,11 +8,14 @@ import sys
 import urllib.request
 
 args = sys.argv[1:]
+if args == ["--version"]:
+    print("1.0.123 (Claude Code)")
+    sys.exit(0)
 after = lambda flag: args[args.index(flag) + 1] if flag in args else None
 question = sys.stdin.read()
 system = open(after("--system-prompt-file"), encoding="utf-8").read()
 emit = lambda event: print(json.dumps(event), flush=True)
-config = json.loads(after("--mcp-config") or "{}").get("mcpServers", {}).get("cowriting")
+config = json.loads(after("--mcp-config") or "{}").get("mcpServers", {}).get("queskat")
 
 
 def mcp(method, params=None, call_id=1):
@@ -34,6 +37,10 @@ def say(text):
 if "NOT-SIGNED-IN" in question:
     emit({"type": "result", "subtype": "success", "is_error": True, "result": "Not logged in · Please run /login"})
     sys.exit(1)
+if "TOO-OLD" in question:
+    # a Claude Code from before the options the editor starts it with: its option parser stops it
+    print("error: unknown option '--tools'", file=sys.stderr)
+    sys.exit(1)
 if "CRASH" in question:
     print("something broke inside", file=sys.stderr)
     sys.exit(3)
@@ -42,7 +49,7 @@ tools = []
 if config:
     mcp("initialize", {"protocolVersion": "2025-11-25", "capabilities": {}})
     mcp("notifications/initialized", call_id=None)
-    tools = ["mcp__cowriting__" + tool["name"] for tool in mcp("tools/list")["result"]["tools"]]
+    tools = ["mcp__queskat__" + tool["name"] for tool in mcp("tools/list")["result"]["tools"]]
 emit({"type": "system", "subtype": "init", "tools": tools + (["Bash"] if "OWN-TOOL" in question else []), "model": "claude-stand-in-1"})
 
 call = lambda name, arguments: mcp("tools/call", {"name": name, "arguments": arguments})["result"]

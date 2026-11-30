@@ -1,0 +1,7 @@
+{
+  "productName": "QuesKat",
+  "identifier": "io.github.dozwa.queskat",
+  "app": {
+    "windows": [{ "label": "main", "title": "QuesKat", "width": 1320, "height": 860, "minWidth": 820, "minHeight": 520 }]
+  }
+}

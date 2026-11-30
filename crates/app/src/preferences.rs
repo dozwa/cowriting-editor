@@ -5,9 +5,11 @@
 //! nor anything else a later version may have written there.
 
 use crate::BackendSettings;
-use cowriting_core::disclosure::Lang;
-use cowriting_core::turn::Languages;
-use cowriting_core::watch::Pace;
+use queskat_core::disclosure::Lang;
+use queskat_core::host::DiskHost;
+use queskat_core::stored;
+use queskat_core::turn::Languages;
+use queskat_core::watch::Pace;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -34,8 +36,14 @@ pub struct Preferences {
     pub spellcheck: bool,
     /// Distraction-free: the explanations and hints around the controls are hidden.
     pub calm: bool,
+    /// Tabs of the side panel the author does not want in the row: 'experts', 'live', 'scope', 'sources', 'log'.
+    pub hidden_tabs: Vec<String>,
     /// Save by itself once the author has paused this long; 0 for never.
     pub autosave_seconds: u32,
+    /// Keep the document as it was at earlier saves, to go back to (`crate::states`).
+    pub keep_states: bool,
+    /// How many of them are kept for a document.
+    pub kept_states: u32,
     /// Where "Open" and "New" start; empty for wherever the system's dialog was last.
     pub documents_folder: String,
     /// Where exports to PDF and Word go; empty for beside the document.
@@ -64,6 +72,8 @@ pub struct Preferences {
     pub usage_ping: bool,
     /// The author agreed, separately: a session's figures go to the editor's maker when the editor closes.
     pub usage_figures: bool,
+    /// Ask the editor's server at each start whether a newer version exists. Nothing is fetched or installed by that.
+    pub update_check: bool,
 }
 
 impl Default for Preferences {
@@ -79,7 +89,11 @@ impl Default for Preferences {
             ui_size: "standard".into(),
             spellcheck: true,
             calm: false,
+            // the four a first document needs are in the row; the others the author adds in the settings
+            hidden_tabs: vec!["live".into(), "scope".into(), "project".into()],
             autosave_seconds: 0,
+            keep_states: false,
+            kept_states: 10,
             documents_folder: String::new(),
             export_folder: String::new(),
             reopen_last: false,
@@ -94,6 +108,7 @@ impl Default for Preferences {
             diagnostics: true,
             usage_ping: false,
             usage_figures: false,
+            update_check: true,
         }
     }
 }
@@ -119,7 +134,14 @@ impl Preferences {
         self.line_width = one_of(&self.line_width, &["narrow", "standard", "wide"], &standard.line_width);
         self.ui_font = one_of(&self.ui_font, &["hanken", "system"], &standard.ui_font);
         self.ui_size = one_of(&self.ui_size, &["small", "standard", "large", "larger"], &standard.ui_size);
+        // "ask" is not among them, so the panel is never empty
+        self.hidden_tabs = ["experts", "live", "scope", "project", "sources", "log"]
+            .iter()
+            .filter(|tab| self.hidden_tabs.iter().any(|hidden| hidden == *tab))
+            .map(|tab| tab.to_string())
+            .collect();
         self.autosave_seconds = if self.autosave_seconds == 0 { 0 } else { self.autosave_seconds.clamp(2, 600) };
+        self.kept_states = self.kept_states.clamp(1, 50);
         self.documents_folder = self.documents_folder.trim().to_string();
         self.export_folder = self.export_folder.trim().to_string();
         self.interface_language = one_of(&self.interface_language, &["system", "en", "de"], &standard.interface_language);
@@ -143,6 +165,15 @@ impl Preferences {
         Languages { manuscript: chosen(&self.writing_language), answers: chosen(&self.ai_language) }
     }
 
+    /// How many saved states a document keeps: none where the author did not switch that on.
+    pub fn states_to_keep(&self) -> u32 {
+        if self.keep_states {
+            self.kept_states
+        } else {
+            0
+        }
+    }
+
     /// How often live review asks, as set here.
     pub fn pace(&self) -> Pace {
         Pace { pause_ms: u64::from(self.live_pause_seconds) * 1000, gap_ms: u64::from(self.live_gap_seconds) * 1000, per_hour: self.live_per_hour as usize }
@@ -156,66 +187,74 @@ pub struct SettingsFile {
     pub preferences: Preferences,
 }
 
-fn read_json(file: &Path) -> Value {
-    std::fs::read_to_string(file).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}))
+/// One of the editor's own files (`settings.json`, `state.json`) as JSON; empty when there is none.
+pub(crate) fn read_json(file: &Path, kind: &stored::Kind) -> Value {
+    Value::Object(stored::read(&DiskHost, &file.to_string_lossy(), kind).unwrap_or_default())
 }
 
-fn write_json(file: &Path, value: &Value) -> Result<(), String> {
-    let save = || -> std::io::Result<()> {
-        if let Some(folder) = file.parent() {
-            std::fs::create_dir_all(folder)?;
-        }
-        std::fs::write(file, format!("{}\n", serde_json::to_string_pretty(value).expect("plain data")))
-    };
-    save().map_err(|e| format!("The settings could not be saved: {e}"))
+/// Writes one of the editor's own files. One that a newer editor wrote is left as it is, and one
+/// that cannot be read is set aside first (see `queskat_core::stored`).
+pub(crate) fn write_json(file: &Path, kind: &stored::Kind, value: &Value) -> Result<(), String> {
+    stored::write(&DiskHost, &file.to_string_lossy(), kind, value).map_err(|e| format!("The settings could not be saved: {e}"))
+}
+
+/// Looks at the editor's own files before they are used: one that cannot be read is set aside,
+/// one from a newer editor is named. Neither is written over.
+pub fn look_over(settings: &Path, state: &Path) -> Vec<stored::Notice> {
+    type Any = serde_json::Map<String, Value>;
+    let look = |file: &Path, kind| stored::look_at::<Any>(&DiskHost, &file.to_string_lossy(), kind);
+    [look(settings, &stored::SETTINGS), look(state, &stored::STATE)].into_iter().flatten().collect()
 }
 
 impl SettingsFile {
     /// A file that is missing or unreadable gives the standard.
     pub fn read(file: &Path) -> SettingsFile {
-        let json = read_json(file);
+        let json = read_json(file, &stored::SETTINGS);
         let preferences = serde_json::from_value::<Preferences>(json["preferences"].clone()).unwrap_or_default().within_limits();
         SettingsFile { backend: serde_json::from_value(json).ok(), preferences }
     }
 
     pub fn save_backend(file: &Path, backend: &BackendSettings) -> Result<(), String> {
-        let mut json = read_json(file);
+        let mut json = read_json(file, &stored::SETTINGS);
         for (key, value) in json!(backend).as_object().expect("a struct") {
             json[key] = value.clone();
         }
-        write_json(file, &json)
+        write_json(file, &stored::SETTINGS, &json)
     }
 
     /// Saves the preferences, within their limits, and returns them as saved.
     pub fn save_preferences(file: &Path, preferences: Preferences) -> Result<Preferences, String> {
         let preferences = preferences.within_limits();
-        let mut json = read_json(file);
-        json["preferences"] = json!(preferences);
-        write_json(file, &json)?;
+        let mut json = read_json(file, &stored::SETTINGS);
+        // what a newer version keeps among the preferences and this one does not know stays
+        let mut kept = json["preferences"].as_object().cloned().unwrap_or_default();
+        kept.extend(json!(preferences).as_object().expect("a struct").clone());
+        json["preferences"] = Value::Object(kept);
+        write_json(file, &stored::SETTINGS, &json)?;
         Ok(preferences)
     }
 }
 
 /// The document that was open last, kept beside the settings (`state.json`): nothing the author set.
 pub fn last_document(file: &Path) -> Option<String> {
-    read_json(file)["lastDocument"].as_str().filter(|path| Path::new(path).is_file()).map(String::from)
+    read_json(file, &stored::STATE)["lastDocument"].as_str().filter(|path| Path::new(path).is_file()).map(String::from)
 }
 
 pub fn remember_document(file: &Path, document: &str) {
-    let mut json = read_json(file);
+    let mut json = read_json(file, &stored::STATE);
     json["lastDocument"] = json!(document);
-    let _ = write_json(file, &json);
+    let _ = write_json(file, &stored::STATE, &json);
 }
 
 /// The tour of the editor is shown by itself until the author went through it or closed it once.
 pub fn is_tour_due(file: &Path) -> bool {
-    read_json(file)["tourSeen"] != json!(true)
+    read_json(file, &stored::STATE)["tourSeen"] != json!(true)
 }
 
 pub fn tour_seen(file: &Path) {
-    let mut json = read_json(file);
+    let mut json = read_json(file, &stored::STATE);
     json["tourSeen"] = json!(true);
-    let _ = write_json(file, &json);
+    let _ = write_json(file, &stored::STATE, &json);
 }
 
 /// Where an export goes when the author chose a folder for exports: the same file name, there.

@@ -1,6 +1,7 @@
 // Everything the window asks of the app. The window itself has no file or network access:
 // the document, the log and the API key are only touched on the Rust side.
 import { Channel, invoke } from '@tauri-apps/api/core'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { confirm, open, save } from '@tauri-apps/plugin-dialog'
 import { m } from './i18n'
 import type { Seen } from './diagnostics'
@@ -8,7 +9,9 @@ import type { Preferences } from './preferences'
 
 /** An AI log in the document's folder whose document is gone. */
 export type Orphan = { name: string; isSameText: boolean; questions: number }
-export type Opened = { path: string; name: string; text: string; language: string; orphans: Orphan[] }
+/** A stored file that could not be read and was set aside, or that a newer version of the editor wrote and this one leaves alone. */
+export type StoredNotice = { what: 'setAside'; file: string; keptAs: string } | { what: 'newer'; file: string }
+export type Opened = { path: string; name: string; text: string; language: string; orphans: Orphan[]; notices: StoredNotice[] }
 
 export type BibFile = { path: string; name: string; format: string; entries: number; isFromDocument: boolean; error?: string }
 export type RefRecord = { doi: string; title: string; year: string }
@@ -19,10 +22,48 @@ export type Style = { path: string; name: string; title: string; isFromDocument:
 export type RefHit = { citekey: string | null; title: string; authors: string; year: string; doi: string; file?: string }
 export type SourceHits = { from: 'zotero' | 'bibliography'; hits: RefHit[] }
 
+/** A picture as the open document would name it: `path` goes between the brackets, `isInside` when it lies in the document's folder or below. */
+/** The words and characters of a part of the text. */
+export type Counted = { words: number; chars: { withSpaces: number; withoutSpaces: number } }
+export type Picture = { path: string; name: string; isInside: boolean }
+/** The pictures a move would leave behind, by the way the text names them: in the document's folder, and elsewhere. */
+export type PicturesToMove = { inside: string[]; outside: string[] }
+
 export type FileFormat = 'pdf' | 'docx'
-export type ExportTools = { hasPandoc: boolean; pdfEngines: string[]; isOwn: boolean; hasZotero: boolean }
-export type PdfChoice = { engine: string | null; paper: 'a4' | 'letter' }
-export type DocumentExport = { path: string; cited: number; fromZotero: number; missing: string[]; warnings: string[] }
+export type ExportTools = { hasPandoc: boolean; pdfEngines: string[]; isOwn: boolean; hasZotero: boolean; /** The typefaces on this computer a PDF can be set in. */ fonts: string[] }
+/** How the text of a PDF is set; whatever is empty, null or false is left to the standard. */
+/** Where the page's number stands; on two-sided pages "outer" is the side away from the binding, else the right. */
+export type PageNumbers = 'off' | 'bottom-centre' | 'bottom-outer' | 'top-outer'
+/** How the text of an export is set. An empty name, null or false is the standard, which pandoc's template decides. */
+export type PdfLayout = {
+  font: string
+  /** The typeface of the headings; empty for that of the text. */
+  headingFont: string
+  codeFont: string
+  fontSize: number | null
+  /** All four margins, in centimetres; a side's own value comes first. */
+  marginCm: number | null
+  marginTopCm: number | null
+  marginBottomCm: number | null
+  /** The inner margin when the pages are two-sided. */
+  marginLeftCm: number | null
+  marginRightCm: number | null
+  twoSided: boolean
+  lineSpacing: number | null
+  twoColumns: boolean
+  pageNumbers: PageNumbers | null
+  noNumberOnFirstPage: boolean
+  indent: boolean
+  ragged: boolean
+  numbered: boolean
+}
+/** A layout kept under a name on this computer, to use in any project and to pass on as a file. */
+export type KeptLayout = { name: string; paper: PdfChoice['paper']; layout: PdfLayout }
+/** What is chosen for an export; the paper and the layout hold for a Word file too. `wordTemplate` is a Word file of the author's whose styles a Word export takes in place of the layout, or empty. */
+export type PdfChoice = { engine: string | null; paper: 'a4' | 'letter'; layout: PdfLayout; wordTemplate: string; /** For a file of a project: all its files as one. Chosen for one export, not kept. */ wholeProject?: boolean }
+/** For a file of a project: its name, the number of its files, and where an export of the whole would go. */
+export type WholeExport = { name: string; files: number; pdf: string; docx: string }
+export type DocumentExport = { path: string; cited: number; fromZotero: number; missing: string[]; warnings: string[]; /** Typefaces the layout names that this computer does not have: the PDF has another one in their place. */ missingFonts: string[] }
 
 export type Use = 'adopted' | 'adapted' | 'rejected' | 'info'
 
@@ -111,7 +152,13 @@ export type ScopeProgress = {
   overall: number
 }
 
-export type ScopeView = { text: string; template: string; templateDe: string; progress: ScopeProgress | null }
+/** What a document holds besides its count of words and characters (the core's `Figures`). */
+export type Figures = { sections: { title: string; level: number; words: number }[]; pictures: number; tables: number; cited: number; footnotes: number }
+/** The plan as its fields hold it (the core's `ScopePlan`). */
+export type Stage = 'outline' | 'draft' | 'revised' | 'final'
+export type ScopePlan = { goal: string; words?: number; figures?: number; tables?: number; references?: number; deadline?: string; sections: { name: string; target?: number; stage?: Stage }[]; points: { text: string; section?: string; isTicked: boolean }[] }
+/** `holdsAll`: the fields hold all the plan says; if not, it is edited as text, so that nothing is lost. */
+export type ScopeView = { text: string; template: string; templateDe: string; progress: ScopeProgress | null; plan: ScopePlan; holdsAll: boolean }
 export type CheckSummary = { covered: number; partial: number; missing: number }
 
 /** A passage of the document that matches a logged answer. */
@@ -127,15 +174,30 @@ export type AiTextRow = {
   line: number
   /** the turn whose answer it matches, and what the author had asked */
   turn: string
+  /** The tool, when the passage is from a chat the author kept with a statement of outside use; else empty. */
+  outside: string
   asked: string
   note: string
   stillInText: boolean
 }
 
 /** AI use outside the editor, as the author states it. `id` is empty for a new statement. */
-export type ExternalUse = { id: string; tool: string; model: string; date: string; purpose: string; material: string; result: string; checked: string }
+export type ExternalUse = {
+  id: string; tool: string; model: string; date: string; purpose: string; material: string; result: string; checked: string
+  /** What is kept with the statement. In a correction: the ones that stay. */
+  attachments: Attached[]
+  /** What the author adds with this statement. */
+  add: NewAttachment[]
+}
+/** A chat or file kept with a statement, as the log names it and as it is now on disk. */
+export type Attached = { file: string; kind: 'chat' | 'text' | 'file'; bytes: number; sha256: string; turns: number; title: string; from: string; state: 'intact' | 'changed' | 'missing'; /** What the author did with a kept chat or text; '' while not said. */ use: Use | ''; note: string }
+export type NewAttachment = { kind: 'file'; path: string } | { kind: 'chats'; path: string; conversations: number[] } | { kind: 'text'; text: string }
+/** What a file of another AI tool holds. `form` is empty when the editor cannot read it as a chat. */
+export type Conversations = { form: string; name: string; list: { index: number; title: string; tool: string; date: string; turns: number }[]; canKeepAsFile: boolean }
 
 export type LogView = {
+  /** the document's characters, counted as the words are: a run of spaces is one, marks and addresses are left out */
+  chars: { withSpaces: number; withoutSpaces: number }
   /** what the author stated about other AI tools, the first statement first */
   external: ExternalUse[]
   stats: { turns: number; today: number; unannotated: number; aiText: number; annotations: number; rejected: number; guardEvents: number }
@@ -144,7 +206,15 @@ export type LogView = {
   /** AI text the editor saw enter the document, newest first. */
   aiText: AiTextRow[]
   words: number
+  /** how many saved states there are to go back to */
+  savedStates: number
 }
+
+/** The document as it was at an earlier save. */
+export type SavedState = { id: string; ts: string; words: number }
+
+/** What going back to a saved state did: the text now, and the questions to the AI that no longer count. */
+export type Restored = { text: string; setAside: number }
 
 export type ThreadMessage = { id: string; role: 'ai' | 'author'; who: string; persona: string; ts: string; text: string }
 
@@ -160,13 +230,42 @@ export type AskResult = { id: string; answer: string; isAiText: boolean; refused
 export type Settings = { backend: string; model: string; baseUrl: string; maxTokens: number }
 /** Whether a model kept to the assist-only rules in the behaviour suite. */
 export type ModelStatus = 'tested' | 'failed' | 'untested'
-export type SettingsView = Settings & { /** The general AI settings; the fields above are what holds for the open document, which can have its own. */ general: Settings; isAiOwn: boolean; hasKey: boolean; isReady: boolean; modelStatus: ModelStatus; isFirstRun: boolean; openAtStart: string | null; preferences: Preferences; version: string; settingsFolder: string; system: string; feedbackByMail: boolean; contact: string; repository: string; asking: { isDue: boolean; withStar: boolean }; showTour: boolean; usage: { isAvailable: boolean; isAsked: boolean; installation: string | null } }
+export type SettingsView = Settings & { /** The general AI settings; the fields above are what holds for the open document, which can have its own. */ general: Settings; isAiOwn: boolean; hasKey: boolean; isReady: boolean; modelStatus: ModelStatus; isFirstRun: boolean; openAtStart: string | null; preferences: Preferences; version: string; settingsFolder: string; system: string; feedbackByMail: boolean; contact: string; repository: string; asking: { isDue: boolean; withStar: boolean }; showTour: boolean; usage: { isAvailable: boolean; isAsked: boolean; installation: string | null }; /** The terms of use: whether the author has to agree before anything else, and whether they agreed to an earlier version. */ terms: { isDue: boolean; isChange: boolean; version: string }; /** This version can ask whether a newer one exists. */ canCheckForUpdate: boolean; notices: StoredNotice[] }
 export type ModelChoice = { id: string; name: string; status: ModelStatus }
 
-export type ExportOptions = { language: 'en' | 'de'; format: 'md' | 'tex'; withPrompts: boolean; withAnswers: boolean }
+export type ExportOptions = { language: 'en' | 'de'; format: 'md' | 'tex'; withPrompts: boolean; withAnswers: boolean; withOutside: boolean; /** For a file of a project: the disclosure of the whole project. */ wholeProject?: boolean }
 export type Exported = { paths: string[]; register: string }
 
 /** Read when a file dialog opens, so the name is in the language shown now. */
+/** One file of a project of several files, as the overview shows it. */
+export interface ProjectFileRow {
+  path: string
+  /** Its way from the project's folder. */
+  name: string
+  words: number
+  /** The words its own plan sets. */
+  target?: number
+  points: number
+  pointsMade: number
+  /** 0–1; missing without a plan. */
+  progress?: number
+  isMissing: boolean
+  isOpen: boolean
+}
+
+/** A project of several markdown files with all its files. */
+export interface ProjectOverview {
+  path: string
+  name: string
+  goal: string
+  wordsTarget?: number
+  /** Whether the AI may read the other files when it is asked in one. */
+  aiReadsFiles: boolean
+  words: number
+  chars: number
+  files: ProjectFileRow[]
+}
+
 const markdown = () => [{ name: m.dialogs.fileMarkdown, extensions: ['md', 'markdown'] }]
 
 /** The pages the editor can show in the browser; the addresses here are for reading, the app has its own. */
@@ -191,8 +290,28 @@ export const GUIDES = {
   },
 }
 export type Guide = keyof typeof GUIDES
+/** The pages of the user guide (the repository's wiki) an explanation can lead to; the app has the same list and the address. */
+export const GUIDE_PAGES = ['Setting-up-the-AI', 'First-steps', 'Writing-markdown', 'Plan-and-progress', 'Sources-and-citations', 'Exporting-to-PDF-and-Word', 'Asking-the-AI', 'Classifying-answers', 'Experts', 'Live-review', 'The-AI-log', 'AI-text-in-your-document', 'Disclosure', 'Briefing-the-experts', 'Your-own-experts', 'Background-files', 'Settings', 'Keyboard-shortcuts', 'Languages', 'Files-and-folders', 'Privacy-and-what-is-sent-where', 'Limits-and-known-issues', 'Troubleshooting-and-bug-reports', 'FAQ'] as const
+export type GuidePage = (typeof GUIDE_PAGES)[number]
 /** A page the app opens in the browser: a guide, the project's page, or the page for a coffee. */
-export type Page = Guide | 'repository' | 'coffee'
+export type Page = Guide | 'repository' | 'coffee' | 'releases' | `guide:${GuidePage}`
+
+/** What a check for a newer version found: one, with what changed, or that this is the newest. */
+export type UpdateFound =
+  | { state: 'newer'; version: string; /** what changed, in markdown */ notes: string; /** the day of the release, or '' */ date: string; /** the author was not told about it before */ isNews: boolean; /** this copy can fetch and install it by itself */ canInstall: boolean }
+  | { state: 'newest' }
+
+export type Point = { x: number; y: number }
+
+/**
+ * Where the system says dragged files are, in the page's own measure. macOS and Linux report the
+ * point in the page's measure already, though Tauri calls it the screen's pixels; only Windows
+ * reports those, which a display that is scaled counts more of.
+ */
+export function pagePoint(reported: Point, system: string = navigator.userAgent, ratio: number = window.devicePixelRatio): Point {
+  const scale = /Windows/.test(system) && ratio > 0 ? ratio : 1
+  return { x: reported.x / scale, y: reported.y / scale }
+}
 
 export const api = {
   getSettings: () => invoke<SettingsView>('get_settings'),
@@ -212,9 +331,28 @@ export const api = {
   },
   /** Asks the author for a file, starting in `folder` if one is given; null when they cancel. */
   pickDocument: async (folder = ''): Promise<string | null> => {
-    const path = await open({ multiple: false, directory: false, filters: markdown(), ...(folder === '' ? {} : { defaultPath: folder }) })
+    const path = await open({ multiple: false, directory: false, filters: [...markdown(), { name: m.app.projectFile, extensions: ['json'] }], ...(folder === '' ? {} : { defaultPath: folder }) })
     return typeof path === 'string' ? path : null
   },
+  /** Asks for a markdown file to add to the project, starting in `folder`. */
+  pickProjectFile: async (folder: string): Promise<string | null> => {
+    const path = await open({ multiple: false, directory: false, filters: markdown(), defaultPath: folder })
+    return typeof path === 'string' ? path : null
+  },
+  /** Asks where the file of a new project goes: beside the document, under its name. */
+  pickProject: (document: string) => save({ filters: [{ name: m.app.projectFile, extensions: ['json'] }], defaultPath: `${document.replace(/\.(md|markdown)$/i, '')}.queskat.json` }),
+  /** The project of several files the open document is one of; null for a document on its own. */
+  projectFiles: (documentText: string) => invoke<ProjectOverview | null>('project_files', { documentText }),
+  /** Makes a project with the open document as its first file; returns the project's file. The document is to be opened again. */
+  makeProject: (path: string) => invoke<string>('make_project', { path }),
+  addProjectFile: (path: string) => invoke<void>('add_project_file', { path }),
+  removeProjectFile: (path: string) => invoke<void>('remove_project_file', { path }),
+  orderProjectFiles: (paths: string[]) => invoke<void>('order_project_files', { paths }),
+  /** Renames a file of the project that is not open; returns its new path. */
+  renameProjectFile: (path: string, name: string) => invoke<string>('rename_project_file', { path, name }),
+  setProjectGoal: (goal: string, words: number | null) => invoke<void>('set_project_goal', { goal, words }),
+  /** Whether the AI may read the project's other files when it is asked in one of them. */
+  setProjectAiReadsFiles: (may: boolean) => invoke<void>('set_project_ai_reads_files', { may }),
   pickNewDocument: (folder = '') => save({ filters: markdown(), defaultPath: folder === '' ? 'untitled.md' : `${folder}${folder.includes('\\') ? '\\' : '/'}untitled.md` }),
   /** Asks before unsaved changes are left behind. */
   confirmLeave: () => confirm(m.dialogs.leaveQuestion, { title: m.dialogs.leaveTitle, kind: 'warning' }),
@@ -229,9 +367,21 @@ export const api = {
   recentDiagnostics: (minutes: number) => invoke<string>('recent_diagnostics', { minutes }),
   clearDiagnostics: () => invoke<void>('clear_diagnostics'),
   /** Asks the author where a file to attach to a report goes; null when they cancel. */
-  pickReportFile: () => save({ filters: [{ name: 'Text', extensions: ['txt'] }], defaultPath: 'cowriting-report.txt' }),
+  pickReportFile: () => save({ filters: [{ name: 'Text', extensions: ['txt'] }], defaultPath: 'queskat-report.txt' }),
   /** Writes that file: the log's last minutes and, only if the author agreed, the text given here. */
   writeReportFile: (target: string, minutes: number, documentText: string | null) => invoke<void>('write_report_file', { target, minutes, documentText }),
+  /** The terms of use, in the language shown. */
+  termsText: (language: string) => invoke<string>('terms_text', { language }),
+  /** The author agreed to the terms as they are now. */
+  termsAgreed: () => invoke<void>('terms_agreed'),
+  /** Closes the editor: the author did not agree. */
+  quit: () => invoke<void>('quit'),
+  /** The check at start: null when it is switched off, when this version does not check, or when the server could not be asked. */
+  updateAtStart: () => invoke<UpdateFound | null>('update_at_start'),
+  /** The check the author asks for; it fails with the reason when the server cannot be asked. */
+  checkForUpdate: () => invoke<UpdateFound>('check_for_update'),
+  /** Fetches and installs the newer version the last check found, then starts the editor again. */
+  installUpdate: () => invoke<void>('install_update'),
   /** The author's answer about usage figures: a sign of use at start, and a session's figures at closing, each a yes or a no. Returns the preferences as kept. */
   usageAnswered: (ping: boolean, figures: boolean) => invoke<Preferences>('usage_answered', { ping, figures }),
   /** The two messages as they would be sent now: the sign of use, and this session's figures so far. */
@@ -241,10 +391,46 @@ export const api = {
   openGuide: (which: Page) => invoke<void>('open_guide', { which }),
   /** States AI use outside the editor, or corrects a statement (its `id` given). The log only grows. */
   stateExternal: (stated: ExternalUse) => invoke<void>('state_external', { stated }),
+  /** Asks the author for an export, a transcript or another file to keep with a statement; null when they cancel. */
+  pickChat: async (): Promise<string | null> => {
+    const path = await open({ multiple: false, directory: false })
+    return typeof path === 'string' ? path : null
+  },
+  readChats: (path: string) => invoke<Conversations>('read_chats', { path }),
   /** Takes a statement back: it stays in the log and leaves the disclosure. */
   withdrawExternal: (id: string) => invoke<void>('withdraw_external', { id }),
   /** What belongs to the open project besides text and log: linked files, and its own settings. */
   project: () => invoke<ProjectView>('project'),
+  /** Asks the author for a picture, starting in the document's folder; null when they cancel. */
+  pickPicture: async (folder = ''): Promise<string | null> => {
+    const path = await open({ multiple: false, directory: false, filters: [{ name: m.dialogs.filePicture, extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'pdf'] }], ...(folder === '' ? {} : { defaultPath: folder }) })
+    return typeof path === 'string' ? path : null
+  },
+  /** How the open document would name that picture. */
+  picture: (path: string) => invoke<Picture>('picture', { path }),
+  /** Copies the picture into `images/` beside the document; the picture itself stays as it is. */
+  copyPicture: (path: string, into?: string) => invoke<Picture>('copy_picture', { path, into: into ?? null }),
+  /** Saves a picture that came without a file (from the clipboard) into the project's pictures folder. `kind` is its file ending. */
+  pastePicture: (kind: string, content: number[]) => invoke<Picture>('paste_picture', { kind, content }),
+  /** The folder beside the document that this project's pictures are copied into. */
+  picturesFolder: () => invoke<string>('pictures_folder'),
+  /**
+   * Tells `dropped` when files are dropped on the window: their paths, and where, in the page's own
+   * measure. The app's window gets drops from the system, not from the page. `dragged` hears where the
+   * files are while they are held over the window, and null once they leave it or are let go.
+   * Returns what ends the listening.
+   */
+  onFilesDropped: (dropped: (paths: string[], x: number, y: number) => void, dragged?: (at: Point | null) => void): (() => void) => {
+    const listening = getCurrentWebview().onDragDropEvent(event => {
+      const { payload } = event
+      if (payload.type === 'leave') return dragged?.(null)
+      const at = pagePoint(payload.position)
+      if (payload.type !== 'drop') return dragged?.(at)
+      dragged?.(null)
+      dropped(payload.paths, at.x, at.y)
+    })
+    return () => void listening.then(stop => stop())
+  },
   /** Asks the author for a file to link; null when they cancel. */
   pickLinkedFile: async (): Promise<string | null> => {
     const path = await open({ multiple: false, directory: false })
@@ -264,7 +450,12 @@ export const api = {
   /** Asks the author where the document should go; null when they cancel. */
   pickMove: (current: string) => save({ filters: markdown(), defaultPath: current }),
   /** Moves or renames the open document, with its log. */
-  moveDocument: (target: string, text: string) => invoke<Opened>('move_document', { target, text }),
+  /** The words and characters of the text from `from` to `to` (the editor's positions), counted as the document's are. */
+  countSelection: (text: string, from: number, to: number) => invoke<Counted>('count_selection', { text, from, to }),
+  /** The detail behind the count of words: the sections with their words, and how many pictures, tables, cited sources and footnotes. */
+  figures: (text: string) => invoke<Figures>('figures', { text }),
+  picturesToMove: (target: string, text: string) => invoke<PicturesToMove>('pictures_to_move', { target, text }),
+  moveDocument: (target: string, text: string, pictures?: 'copy' | 'leave') => invoke<Opened>('move_document', { target, text, pictures: pictures ?? null }),
   /** Saves; returns the AI text found in what changed since the last save, now logged. */
   saveDocument: (text: string) => invoke<AiTextRow[]>('save_document', { text }),
   /** Text that was just pasted or dropped: compared with the logged answers; returns what was found, now logged. */
@@ -277,12 +468,35 @@ export const api = {
   liveReview: (documentText: string) => invoke<LiveOutcome>('live_review', { documentText }),
   scope: (documentText: string) => invoke<ScopeView>('scope', { documentText }),
   setScope: (text: string, documentText: string) => invoke<void>('set_scope', { text, documentText }),
+  /** Saves the plan from its fields; it is written as the markdown an author could have typed. */
+  setScopePlan: (plan: ScopePlan, isGerman: boolean, documentText: string) => invoke<void>('set_scope_plan', { plan, isGerman, documentText }),
   /** Sends the plan's points and the document to the model; logged. */
   checkPoints: (documentText: string) => invoke<CheckSummary>('check_points', { documentText }),
-  /** What there is to export with, and where a PDF and a Word file would go. */
-  exportSetup: () => invoke<[ExportTools, string, string]>('export_setup'),
+  /** What there is to export with, where a PDF and a Word file would go, and how this project's exports were last set (null: never). */
+  exportSetup: () => invoke<[ExportTools, string, string, PdfChoice | null, WholeExport | null]>('export_setup'),
+  /** Keeps how this project's exports are set, with the project's settings. */
+  keepExportChoice: (pdf: PdfChoice) => invoke<void>('keep_export_choice', { pdf }),
+  /** The layouts kept under a name on this computer. */
+  layouts: () => invoke<KeptLayout[]>('layouts'),
+  /** Keeps the paper and the layout of a choice under a name; gives back all that are kept. */
+  keepLayout: (name: string, pdf: PdfChoice) => invoke<KeptLayout[]>('keep_layout', { name, pdf }),
+  removeLayout: (name: string) => invoke<KeptLayout[]>('remove_layout', { name }),
+  /** Asks for a layout's file that somebody passed on and takes it in: the name it is kept under and all that are kept; null when the author cancels. */
+  importLayout: async (): Promise<[string, KeptLayout[]] | null> => {
+    const picked = await open({ multiple: false, filters: [{ name: 'Layout', extensions: ['json'] }] })
+    return typeof picked === 'string' ? invoke<[string, KeptLayout[]]>('import_layout', { path: picked }) : null
+  },
+  /** Asks where a kept layout goes as a file, and writes it there; the file's path, or null when the author cancels. */
+  exportLayout: async (name: string): Promise<string | null> => {
+    const target = await save({ filters: [{ name: 'Layout', extensions: ['json'] }], defaultPath: `${name}.json` })
+    if (target === null) return null
+    await invoke<void>('export_layout', { name, target })
+    return target
+  },
   /** Asks the author where the export goes; null when they cancel. */
   pickExport: (format: FileFormat, suggested: string) => save({ filters: [{ name: format === 'pdf' ? 'PDF' : 'Word', extensions: [format] }], defaultPath: suggested }),
+  /** Makes the export in a temporary file, to look at; nothing is written beside the document. */
+  previewDocument: (format: FileFormat, documentText: string, pdf: PdfChoice) => invoke<DocumentExport>('preview_document', { format, documentText, pdf }),
   exportDocument: (format: FileFormat, target: string, documentText: string, pdf: PdfChoice) => invoke<DocumentExport>('export_document', { format, target, documentText, pdf }),
   sources: (documentText: string) => invoke<SourcesView>('sources', { documentText }),
   /** Asks the author for a bibliography file; null when they cancel. */
@@ -293,6 +507,11 @@ export const api = {
   addBibliography: (path: string, documentText: string) => invoke<void>('add_bibliography', { path, documentText }),
   removeBibliography: (path: string) => invoke<void>('remove_bibliography', { path }),
   /** Asks the author for a reference style file; null when they cancel. */
+  /** Asks for a Word file whose styles a Word export takes; null when the author cancels. */
+  pickWordTemplate: async (): Promise<string | null> => {
+    const picked = await open({ multiple: false, filters: [{ name: 'Word', extensions: ['docx', 'dotx'] }] })
+    return typeof picked === 'string' ? picked : null
+  },
   pickStyle: async (): Promise<string | null> => {
     const path = await open({ multiple: false, directory: false, filters: [{ name: m.dialogs.fileStyle, extensions: ['csl'] }] })
     return typeof path === 'string' ? path : null
@@ -300,7 +519,8 @@ export const api = {
   setStyle: (path: string, documentText: string) => invoke<void>('set_style', { path, documentText }),
   removeStyle: () => invoke<void>('remove_style'),
   searchSources: (query: string, documentText: string) => invoke<SourceHits>('search_sources', { query, documentText }),
-  checkReferences: (documentText: string) => invoke<SourcesView['checked']>('check_references', { documentText }),
+  /** One step of the reference check, from the reference with this number on: the result so far, and how many the whole check has. */
+  checkReferencesPart: (documentText: string, from: number, citedOnly: boolean) => invoke<{ checked: NonNullable<SourcesView['checked']>; total: number }>('check_references_part', { documentText, from, citedOnly }),
   /** Ends the answer under way; `ask` then comes back with what was read so far. */
   stopAnswer: () => invoke<void>('stop_answer'),
   ask: (input: { text: string; replyTo: string | null; persona: string | null; command?: string | null; documentText: string }, onEvent: (event: AskEvent) => void) => {
@@ -311,6 +531,12 @@ export const api = {
   logView: (documentText: string) => invoke<LogView>('log_view', { documentText }),
   thread: (id: string) => invoke<ThreadMessage[]>('thread', { id }),
   annotate: (reference: string, use: Use, note: string) => invoke<void>('annotate', { reference, use, note }),
+  /** The hints marked as done, by answer: each by its place among the answer's list items and table rows, from 0. */
+  savedStates: () => invoke<SavedState[]>('saved_states'),
+  savedState: (id: string) => invoke<string>('saved_state', { id }),
+  restoreState: (id: string, text: string) => invoke<Restored>('restore_state', { id, text }),
+  hintMarks: () => invoke<Record<string, number[]>>('hint_marks'),
+  setHintMarks: (turn: string, done: number[]) => invoke<void>('set_hint_marks', { turn, done }),
   /** Shows a file the editor has just written: marked in its folder, or opened with the system's program. */
   showWritten: (path: string, how: 'folder' | 'open') => invoke<void>('show_written', { path, how }),
   exportDisclosure: (options: ExportOptions) => invoke<Exported>('export_disclosure', { options }),

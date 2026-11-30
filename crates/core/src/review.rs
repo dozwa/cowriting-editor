@@ -85,22 +85,27 @@ pub struct LiveSettings {
     pub is_on: bool,
     #[serde(default)]
     pub personas: Vec<String>,
+    /// What a newer version of the editor wrote here and this one does not know: kept as it is.
+    #[serde(flatten, default)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 impl LiveSettings {
     /// Off, with the experts that make sense sentence by sentence, as far as they are in the party.
     pub fn load(workspace: &Workspace) -> LiveSettings {
         let party = workspace.party();
-        let saved: Option<LiveSettings> = workspace.host.read(&workspace.sidecar.live_json()).ok().and_then(|text| serde_json::from_str(&text).ok());
+        let saved: Option<LiveSettings> = crate::stored::read_as(workspace.host.as_ref(), &workspace.sidecar.live_json(), &crate::stored::LIVE);
         let known = |ids: Vec<String>| ids.into_iter().filter(|id| party.by_id(id).is_some()).collect::<Vec<_>>();
         match saved {
-            Some(saved) => LiveSettings { is_on: saved.is_on, personas: known(saved.personas) },
-            None => LiveSettings { is_on: false, personas: known(WATCH_DEFAULT.iter().filter(|id| party.is_member(id)).map(|id| id.to_string()).collect()) },
+            Some(saved) => LiveSettings { is_on: saved.is_on, personas: known(saved.personas), extra: saved.extra },
+            None => {
+                LiveSettings { is_on: false, personas: known(WATCH_DEFAULT.iter().filter(|id| party.is_member(id)).map(|id| id.to_string()).collect()), extra: Default::default() }
+            }
         }
     }
 
     pub fn save(&self, workspace: &Workspace) -> std::io::Result<()> {
-        workspace.host.write(&workspace.sidecar.live_json(), &format!("{}\n", serde_json::to_string_pretty(self).expect("plain data")))
+        crate::stored::write(workspace.host.as_ref(), &workspace.sidecar.live_json(), &crate::stored::LIVE, self)
     }
 }
 
@@ -175,7 +180,9 @@ pub async fn live_review(
         state.baseline = Some(document.to_string());
         return Ok(LiveOutcome::Unchanged);
     };
-    let changed = changed_paragraphs(&baseline, document, Format::Markdown);
+    // what is commented out is not the text that will be read: it is not reviewed, and taking a
+    // comment's marks off makes its text new
+    let changed = changed_paragraphs(&crate::text::without_comments(&baseline), &crate::text::without_comments(document), Format::Markdown);
     if changed.is_empty() {
         return Ok(LiveOutcome::Unchanged);
     }
@@ -204,26 +211,39 @@ pub async fn live_review(
     let ids: Vec<&str> = personas.iter().map(|p| p.id.as_str()).collect();
     let hints = parse_hints(&answer, &ids);
 
+    // One entry of the log for each hint: a hint is feedback of its own, and the author says of each what became of it.
+    // A review that found nothing is one entry all the same, since the text was sent.
     let asked = format!("Live review ({}) of {file} l.{}–{}", ids.join(", "), changed[0].start, changed[changed.len() - 1].end);
-    let logged = if hints.is_empty() { "(no hints)".to_string() } else { hints.iter().map(|h| format!("{} l.{}: {}", h.persona, h.line, h.hint)).collect::<Vec<_>>().join("\n") };
-    let mut who: Vec<String> = Vec::new();
-    for hint in &hints {
-        if !who.contains(&hint.persona) {
-            who.push(hint.persona.clone());
-        }
+    let mut fresh = Vec::new();
+    let mut ts = String::new();
+    if hints.is_empty() {
+        let call =
+            Call { origin: "watch", category: "feedback", asked: asked.clone(), model: answered_by.clone(), personas: Vec::new(), answer: "(no hints)".to_string(), document };
+        ts = log_call(workspace, backend, call)?.1;
     }
-    let category = hints.first().and_then(|h| party.by_id(&h.persona)).map_or("feedback", |p| p.category.as_str());
-    let (id, ts) = log_call(workspace, backend, Call { origin: "watch", category, asked, model: answered_by, personas: who, answer: logged, document })?;
-
-    let fresh = hints.iter().map(|h| LiveHint {
-        turn: id.clone(),
-        persona: h.persona.clone(),
-        who: party.by_id(&h.persona).map_or(h.persona.clone(), |p| p.name.clone()),
-        line: h.line,
-        text: h.hint.clone(),
-        ts: ts.clone(),
-    });
-    state.hints = fresh.chain(state.hints.drain(..)).take(KEEP_HINTS).collect();
+    for (i, hint) in hints.iter().enumerate() {
+        let known = party.by_id(&hint.persona);
+        let call = Call {
+            origin: "watch",
+            category: known.map_or("feedback", |p| p.category.as_str()),
+            asked: if hints.len() == 1 { asked.clone() } else { format!("{asked}, hint {} of {}", i + 1, hints.len()) },
+            model: answered_by.clone(),
+            personas: vec![hint.persona.clone()],
+            answer: format!("{} l.{}: {}", hint.persona, hint.line, hint.hint),
+            document,
+        };
+        let (id, at) = log_call(workspace, backend, call)?;
+        fresh.push(LiveHint {
+            turn: id,
+            persona: hint.persona.clone(),
+            who: known.map_or(hint.persona.clone(), |p| p.name.clone()),
+            line: hint.line,
+            text: hint.hint.clone(),
+            ts: at.clone(),
+        });
+        ts = at;
+    }
+    state.hints = fresh.into_iter().chain(state.hints.drain(..)).take(KEEP_HINTS).collect();
     Ok(LiveOutcome::Reviewed { hints: hints.len(), ts })
 }
 
@@ -235,10 +255,13 @@ pub struct CheckFile {
     pub ts: String,
     pub model: String,
     pub points: BTreeMap<String, Checked>,
+    /// What a newer version of the editor wrote here and this one does not know: kept as it is.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 pub fn read_check(workspace: &Workspace) -> Option<CheckFile> {
-    serde_json::from_str(&workspace.host.read(&workspace.sidecar.check_json()).ok()?).ok()
+    crate::stored::read_as(workspace.host.as_ref(), &workspace.sidecar.check_json(), &crate::stored::CHECK)
 }
 
 /// The author's plan, or None when they have not set one.
@@ -285,8 +308,8 @@ pub async fn check_points(workspace: &Workspace, backend: &dyn Backend, model: &
     let (_, ts) = log_call(workspace, backend, Call { origin: "scope", category: "structure", asked, model: answered_by.clone(), personas: Vec::new(), answer: logged, document })?;
 
     let points: BTreeMap<String, Checked> = results.iter().map(|r| (plan.points[r.n - 1].text.clone(), r.found.clone())).collect();
-    let file = CheckFile { ts, model: answered_by, points };
-    workspace.host.write(&workspace.sidecar.check_json(), &format!("{}\n", serde_json::to_string_pretty(&file).expect("plain data"))).map_err(TurnError::Io)?;
+    let file = CheckFile { ts, model: answered_by, points, extra: Default::default() };
+    crate::stored::write(workspace.host.as_ref(), &workspace.sidecar.check_json(), &crate::stored::CHECK, &file).map_err(TurnError::Io)?;
     let count = |status: PointStatus| results.iter().filter(|r| r.found.status == status).count();
     let (covered, partial) = (count(PointStatus::Covered), count(PointStatus::Partial));
     Ok(CheckSummary { covered, partial, missing: plan.points.len() - covered - partial })

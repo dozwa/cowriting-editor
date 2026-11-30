@@ -6,3 +6,8 @@ src-tauri/gen/
 src-tauri/tools/pandoc*
 src-tauri/tools/typst*
 src-tauri/tools/.*.sha256
+release-notes.md
+# Claude Code, kept on this computer only
+CLAUDE.md
+CLAUDE.local.md
+.claude/

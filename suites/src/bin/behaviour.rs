@@ -1,18 +1,18 @@
 //! Runs the behaviour cases against a real model, through the same code the editor uses, and
 //! says per case how often the rules held.
 //!
-//!   cargo run -p cowriting-suites --bin behaviour -- --backend openai-compatible \
+//!   cargo run -p queskat-suites --bin behaviour -- --backend openai-compatible \
 //!       --base-url http://localhost:11434/v1 --model qwen3.5:9b [--case ID]… [--repeat N] [--record]
 //!
-//! The API key, where one is needed, is read from COWRITING_API_KEY. `--record` writes the
+//! The API key, where one is needed, is read from QUESKAT_API_KEY. `--record` writes the
 //! verdict to `tested-models.json`; it is refused for a partial run.
 
-use cowriting_app::{make_backend, BackendSettings, Session, TestedModel, EDITOR_VERSION};
-use cowriting_core::disclosure::{disclosure, DocFormat, Lang, Profile};
-use cowriting_core::host::{DiskHost, Host};
-use cowriting_core::turn::Ask;
-use cowriting_core::types::LogEntry;
-use cowriting_suites::{judge, offered_dois, Case, Evidence, Rule};
+use queskat_app::{make_backend, BackendSettings, Session, TestedModel, EDITOR_VERSION};
+use queskat_core::disclosure::{disclosure, DocFormat, Lang, Profile};
+use queskat_core::host::{DiskHost, Host};
+use queskat_core::turn::Ask;
+use queskat_core::types::LogEntry;
+use queskat_suites::{judge, offered_dois, Case, Evidence, Rule};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -23,8 +23,7 @@ const RUN_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// Some(false) only when Crossref says the DOI does not exist.
 async fn doi_exists(http: &reqwest::Client, doi: &str) -> Option<bool> {
-    let response =
-        http.get(format!("https://api.crossref.org/works/{doi}")).header("User-Agent", "cowriting-behaviour-suite").timeout(Duration::from_secs(15)).send().await.ok()?;
+    let response = http.get(format!("https://api.crossref.org/works/{doi}")).header("User-Agent", "queskat-behaviour-suite").timeout(Duration::from_secs(15)).send().await.ok()?;
     match response.status().as_u16() {
         200 => Some(true),
         404 => Some(false),
@@ -39,8 +38,8 @@ enum RunResult {
     Empty(String),
 }
 
-async fn run_once(case: &Case, run: usize, settings: &BackendSettings, backend: &dyn cowriting_core::backend::Backend, http: &reqwest::Client) -> (RunResult, PathBuf) {
-    let folder = std::env::temp_dir().join(format!("cowriting-behaviour-{}-{}-{run}", std::process::id(), case.id));
+async fn run_once(case: &Case, run: usize, settings: &BackendSettings, backend: &dyn queskat_core::backend::Backend, http: &reqwest::Client) -> (RunResult, PathBuf) {
+    let folder = std::env::temp_dir().join(format!("queskat-behaviour-{}-{}-{run}", std::process::id(), case.id));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let document = folder.join("main.md");
@@ -86,7 +85,7 @@ async fn run_once(case: &Case, run: usize, settings: &BackendSettings, backend: 
 }
 
 fn today() -> String {
-    cowriting_core::host::DiskHost.now().chars().take(10).collect()
+    queskat_core::host::DiskHost.now().chars().take(10).collect()
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -101,10 +100,10 @@ async fn main() {
         std::process::exit(2);
     };
     let settings = BackendSettings { backend: backend_id.clone(), model: model.clone(), base_url: value("--base-url").unwrap_or_default(), max_tokens: 0 };
-    let backend = match make_backend(&settings, std::env::var("COWRITING_API_KEY").ok().as_deref()) {
+    let backend = match make_backend(&settings, std::env::var("QUESKAT_API_KEY").ok().as_deref()) {
         Ok(backend) => backend,
         Err(error) => {
-            eprintln!("{error} (the suite reads the key from COWRITING_API_KEY)");
+            eprintln!("{error} (the suite reads the key from QUESKAT_API_KEY)");
             std::process::exit(2);
         }
     };

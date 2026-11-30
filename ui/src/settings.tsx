@@ -1,8 +1,12 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import Markdown from 'react-markdown'
 import type { Api, ModelChoice, ProjectOverrides, ProjectView, Settings, SettingsView } from './api'
 import { Dialog, FeedbackDialog, UsageChoice } from './dialogs'
-import { LANGUAGES, type LanguageId, languageFor, m } from './i18n'
-import { ACTIONS, type Action, LIMITS, type Preferences, STANDARD, keysOf, showKeys, shortcutsOf, whyNot } from './preferences'
+import { LANGUAGES, type LanguageId, language, languageFor, m } from './i18n'
+import { ACTIONS, type Action, HIDEABLE_TABS, LIMITS, type Preferences, STANDARD, keysOf, showKeys, shortcutsOf, whyNot } from './preferences'
+import { More } from './more'
+import { Confirmed, Working } from './parts'
+import sign from './assets/queskat-sign.png'
 
 type Kind = 'anthropic' | 'local' | 'other' | 'claudeCode'
 
@@ -94,10 +98,10 @@ function AiPane({ ai }: { ai: ReturnType<typeof useAi> }) {
         <label>
           {m.settings.apiKey}
           <input type="password" autoComplete="off" value={ai.key} onChange={e => ai.setKey(e.target.value)} placeholder={ai.hasStoredKey ? m.settings.keyStored : ''} />
-          <small>{m.settings.keyKept}</small>
+          <small className="stays">{m.settings.keyKept}</small>
         </label>
       )}
-      {kind === 'claudeCode' && <p className="muted">{m.settings.claudeCodeNeeds}</p>}
+      {kind === 'claudeCode' && <p className="muted stays">{m.settings.claudeCodeNeeds}</p>}
       {kind !== 'claudeCode' && (
         <label>
           {kind === 'anthropic' ? m.settings.addressOptional : m.settings.address}
@@ -123,22 +127,21 @@ function AiPane({ ai }: { ai: ReturnType<typeof useAi> }) {
         )}
         <small>{status !== undefined ? `${m.settings.modelStatus[status]} ` : ''}{m.settings.disclosureNamesModel}</small>
       </label>
+      {ai.isTesting && <Working>{m.settings.testing}</Working>}
       <div className="row">
-        <button onClick={() => void ai.test()} disabled={ai.isTesting}>{ai.isTesting ? m.settings.testing : m.settings.test}</button>
-        {choices !== null && <span className="ok" role="status">{kind === 'claudeCode' ? m.settings.claudeCodeInstalled : m.settings.connected(choices.length)}</span>}
+        <button onClick={() => void ai.test()} disabled={ai.isTesting}>{m.settings.test}</button>
+        {choices !== null && <Confirmed stays>{kind === 'claudeCode' ? m.settings.claudeCodeInstalled : m.settings.connected(choices.length)}</Confirmed>}
       </div>
       {kind === 'claudeCode' ? (
-        <p className="muted">{m.settings.claudeCodeLength}</p>
+        <p className="muted stays">{m.settings.claudeCodeLength}</p>
       ) : (
         <label>
           {m.settings.longestAnswer}
           <input inputMode="numeric" value={ai.limit} onChange={e => ai.setLimit(e.target.value)} placeholder={m.settings.noLimit} aria-invalid={!ai.isLimitFine} />
-          <small>
-            {ai.isLimitFine ? m.settings.limitHint : m.settings.limitTooLow(FEWEST_TOKENS)}
-          </small>
+          {ai.isLimitFine ? <More as="small" className="" guide="Setting-up-the-AI" more={m.settings.limitHintMore}>{m.settings.limitHint}</More> : <small>{m.settings.limitTooLow(FEWEST_TOKENS)}</small>}
         </label>
       )}
-      <p className="muted">{m.settings.kinds[kind].sent}</p>
+      <p className="muted stays">{m.settings.kinds[kind].sent}</p>
       {ai.error !== '' && <p className="error" role="alert">{ai.error}</p>}
     </>
   )
@@ -199,12 +202,14 @@ type Props = {
   onClose(saved: SettingsView | null): void
   /** The author wants the tour of the editor: the settings close without saving, and it starts. */
   onTour(): void
+  /** Closes the settings and asks whether there is a newer version. */
+  onUpdate(): void
 }
 
 const LANGUAGES_OF_A_PROJECT = ['writingLanguage', 'aiLanguage', 'disclosureLanguage'] as const
 const PACE_OF_A_PROJECT = ['livePauseSeconds', 'liveGapSeconds', 'livePerHour'] as const
 
-export function SettingsDialog({ api, settings, project, documentName, getText, onPreview, onClose, onTour }: Props) {
+export function SettingsDialog({ api, settings, project, documentName, getText, onPreview, onClose, onTour, onUpdate }: Props) {
   const [isLogDeleted, setLogDeleted] = useState(false)
   const ai = useAi(api, settings)
   const [section, setSection] = useState<Section>('ai')
@@ -219,6 +224,10 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
   const [waiting, setWaiting] = useState<Action | null>(null)
   const [complaint, setComplaint] = useState('')
   const [feedback, setFeedback] = useState<'bug' | 'idea' | null>(null)
+  /** The terms of use or the privacy statement, while one is read here. */
+  const [legal, setLegal] = useState<{ which: 'terms' | 'privacy'; text: string } | null>(null)
+  const readLegal = (which: 'terms' | 'privacy') =>
+    legal?.which === which ? setLegal(null) : void (which === 'terms' ? api.termsText(language) : api.privacyStatement(language)).then(text => setLegal({ which, text }), e => setError(String(e)))
   const set = <K extends keyof Preferences>(key: K, value: Preferences[K]) => setDraft(now => ({ ...now, [key]: value }))
 
   useEffect(() => onPreview(draft), [draft, onPreview])
@@ -367,7 +376,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                 <label>
                   {m.settings.fontName}
                   <input value={draft.textFontName} onChange={e => set('textFontName', e.target.value)} placeholder="Georgia" />
-                  <small>{m.settings.fontNameHint}</small>
+                  <More as="small" className="" more={m.settings.fontNameHintMore}>{m.settings.fontNameHint}</More>
                 </label>
               )}
               <div className="row">
@@ -402,10 +411,19 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                 <input type="checkbox" checked={draft.calm} onChange={e => set('calm', e.target.checked)} /> {m.settings.calm}
               </label>
               <p className="muted">{m.settings.calmHint}</p>
+              <fieldset className="choices">
+                <legend>{m.settings.shownTabs}</legend>
+                {HIDEABLE_TABS.map(tab => (
+                  <label className="check" key={tab}>
+                    <input type="checkbox" checked={!draft.hiddenTabs.includes(tab)} onChange={e => set('hiddenTabs', HIDEABLE_TABS.filter(other => (other === tab ? !e.target.checked : draft.hiddenTabs.includes(other))))} /> {m.settings.tabNames[tab]}
+                  </label>
+                ))}
+              </fieldset>
+              <More guide="Settings" more={m.settings.shownTabsHintMore}>{m.settings.shownTabsHint}</More>
               <label className="check">
                 <input type="checkbox" checked={draft.spellcheck} onChange={e => set('spellcheck', e.target.checked)} /> {m.settings.spellcheck}
               </label>
-              <p className="muted">{m.settings.lookNote}</p>
+              <More guide="Settings" more={m.settings.lookNoteMore}>{m.settings.lookNote}</More>
             </>
           )}
 
@@ -413,7 +431,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
             <>
               <FolderField label={m.settings.documentsFolder} folder={draft.documentsFolder} unset={m.settings.documentsFolderUnset} onPick={api.pickFolder} onChange={v => set('documentsFolder', v)} />
               <FolderField label={m.settings.exportFolder} folder={draft.exportFolder} unset={m.settings.exportFolderUnset} onPick={api.pickFolder} onChange={v => set('exportFolder', v)} />
-              <p className="muted">{m.settings.foldersNote}</p>
+              <More guide="Files-and-folders" more={m.settings.foldersNoteMore}>{m.settings.foldersNote}</More>
               <label>
                 {m.settings.saving}
                 <select value={draft.autosaveSeconds} onChange={e => set('autosaveSeconds', Number(e.target.value))}>
@@ -424,6 +442,15 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                 </select>
                 <small>{m.settings.autosaveHint}</small>
               </label>
+              <label className="check">
+                <input type="checkbox" checked={draft.keepStates} onChange={e => set('keepStates', e.target.checked)} /> {m.settings.keepStates}
+              </label>
+              {draft.keepStates && (
+                <NumberField label={m.settings.keptStates} value={draft.keptStates} limits={LIMITS.keptStates} unit={m.settings.keptStatesUnit} onChange={v => set('keptStates', v)}>
+                  {m.settings.keptStatesHint}
+                </NumberField>
+              )}
+              <More more={m.settings.keepStatesNoteMore}>{m.settings.keepStatesNote}</More>
               <label className="check">
                 <input type="checkbox" checked={draft.reopenLast} onChange={e => set('reopenLast', e.target.checked)} /> {m.settings.reopenLast}
               </label>
@@ -516,7 +543,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
 
           {section === 'about' && (
             <>
-              <p className="version">CoWriting Editor <span className="muted">{m.settings.version(settings.version)}</span></p>
+              <p className="version"><img className="sign" src={sign} alt="" />QuesKat <span className="muted">{m.settings.version(settings.version)}</span></p>
               <p>{m.settings.whatItIs}</p>
               <p className="hint">{m.settings.alphaNote}</p>
               <dl className="where">
@@ -541,29 +568,52 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                 <dt>{m.settings.whereDiagnostics}</dt>
                 <dd>{m.settings.whereDiagnosticsIs}</dd>
                 <dt>{m.settings.sent}</dt>
-                <dd>{m.settings.sentWhat}{settings.usage.isAvailable && m.settings.sentUsage}</dd>
+                <dd>{m.settings.sentWhat}{settings.canCheckForUpdate && m.settings.sentUpdate}{settings.usage.isAvailable && m.settings.sentUsage}</dd>
               </dl>
+              <h3>{m.settings.termsHeading}</h3>
+              <p className="muted">{m.settings.termsAbout}</p>
+              <div className="row">
+                <button aria-expanded={legal?.which === 'terms'} onClick={() => readLegal('terms')}>{m.settings.termsRead}</button>
+                <button aria-expanded={legal?.which === 'privacy'} onClick={() => readLegal('privacy')}>{m.settings.privacyRead}</button>
+              </div>
+              {legal !== null && (
+                <div className="notes terms" aria-label={legal.which === 'terms' ? m.settings.termsRead : m.settings.privacyRead} tabIndex={0}>
+                  <Markdown components={{ a: ({ children }) => <span>{children}</span>, img: () => null }}>{legal.text}</Markdown>
+                </div>
+              )}
               <h3>{m.settings.tourHeading}</h3>
               <p className="muted">{m.settings.tourAbout}</p>
               <div className="row">
                 <button onClick={() => (onPreview(null), onTour())}>{m.settings.tourAgain}</button>
               </div>
+              {settings.canCheckForUpdate && (
+                <>
+                  <h3>{m.settings.updateHeading}</h3>
+                  <More stays guide="Privacy-and-what-is-sent-where" more={m.settings.updateAboutMore}>{m.settings.updateAbout}</More>
+                  <label className="check">
+                    <input type="checkbox" checked={draft.updateCheck} onChange={e => set('updateCheck', e.target.checked)} /> {m.settings.updateCheck}
+                  </label>
+                  <div className="row">
+                    <button onClick={() => (onPreview(null), onUpdate())}>{m.settings.updateNow}</button>
+                  </div>
+                </>
+              )}
               {settings.usage.isAvailable && (
                 <>
                   <h3>{m.settings.usageHeading}</h3>
-                  <p className="muted">{m.settings.usageAbout}</p>
+                  <p className="muted stays">{m.settings.usageAbout}</p>
                   <UsageChoice api={api} ping={draft.usagePing} figures={draft.usageFigures} onChange={(ping, figures) => (set('usagePing', ping), set('usageFigures', figures))} />
                   {settings.usage.installation !== null && <p className="muted">{m.settings.usageInstallation(settings.usage.installation)}</p>}
                 </>
               )}
               <h3>{m.settings.diagnosticsHeading}</h3>
-              <p className="muted">{m.settings.diagnosticsAbout}</p>
+              <More stays guide="Privacy-and-what-is-sent-where" more={m.settings.diagnosticsAboutMore}>{m.settings.diagnosticsAbout}</More>
               <label className="check">
                 <input type="checkbox" checked={draft.diagnostics} onChange={e => set('diagnostics', e.target.checked)} /> {m.settings.diagnostics}
               </label>
               <div className="row">
                 <button onClick={() => void api.clearDiagnostics().then(() => setLogDeleted(true), e => setError(String(e)))}>{m.settings.diagnosticsDelete}</button>
-                {isLogDeleted && <span className="ok" role="status">{m.settings.diagnosticsDeleted}</span>}
+                {isLogDeleted && <Confirmed onGone={() => setLogDeleted(false)}>{m.settings.diagnosticsDeleted}</Confirmed>}
               </div>
               <h3>{m.settings.feedbackHeading}</h3>
               <p className="muted">{m.settings.feedbackAbout}</p>
@@ -573,7 +623,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                 <button onClick={() => (void api.supportAnswered('coffee').catch(() => {}), void api.openGuide('coffee').catch(e => setError(String(e))))}>{m.settings.coffee}</button>
               </div>
               <h3>{m.settings.licences}</h3>
-              <p className="muted">{m.settings.licencesText}</p>
+              <More more={m.settings.licencesTextMore}>{m.settings.licencesText}</More>
             </>
           )}
         </div>

@@ -16,8 +16,13 @@ export type Preferences = {
   spellcheck: boolean
   /** Distraction-free: explanations and hints around the controls are hidden. */
   calm: boolean
+  /** Tabs of the side panel the author took out of the row. */
+  hiddenTabs: HideableTab[]
   /** Save by itself once the author has paused this long; 0 for never. */
   autosaveSeconds: number
+  /** Keep the document as it was at earlier saves, to go back to, and how many of them. */
+  keepStates: boolean
+  keptStates: number
   documentsFolder: string
   exportFolder: string
   reopenLast: boolean
@@ -39,6 +44,8 @@ export type Preferences = {
   usagePing: boolean
   /** The author agreed, separately: a session's figures go there when the editor closes. */
   usageFigures: boolean
+  /** Ask the editor's server at each start whether a newer version exists. */
+  updateCheck: boolean
 }
 
 export const STANDARD: Preferences = {
@@ -51,7 +58,11 @@ export const STANDARD: Preferences = {
   uiSize: 'standard',
   spellcheck: true,
   calm: false,
+  // the four a first document needs are in the row; the others the author adds in the settings
+  hiddenTabs: ['live', 'scope', 'project'],
   autosaveSeconds: 0,
+  keepStates: false,
+  keptStates: 10,
   documentsFolder: '',
   exportFolder: '',
   reopenLast: false,
@@ -66,6 +77,7 @@ export const STANDARD: Preferences = {
   diagnostics: true,
   usagePing: false,
   usageFigures: false,
+  updateCheck: true,
 }
 
 export const LIMITS = {
@@ -73,6 +85,7 @@ export const LIMITS = {
   livePauseSeconds: [5, 600],
   liveGapSeconds: [15, 3600],
   livePerHour: [1, 120],
+  keptStates: [1, 50],
 } as const
 
 const TEXT_FONTS: Record<Exclude<Preferences['textFont'], 'other'>, string> = {
@@ -102,9 +115,15 @@ export function applyLook(preferences: Preferences, root: HTMLElement = document
 }
 
 /** What a shortcut can do. The markdown buttons carry their `Format`; the rest is the window's. */
-export type Tab = 'ask' | 'experts' | 'live' | 'scope' | 'sources' | 'log'
+export type Tab = 'ask' | 'experts' | 'live' | 'scope' | 'project' | 'sources' | 'log'
 export type TabAction = 'tabAsk' | 'tabExperts' | 'tabLive' | 'tabPlan' | 'tabSources' | 'tabLog'
-export type Action = 'save' | 'open' | 'new' | 'export' | 'settings' | 'ask' | 'buttons' | 'lineNumbers' | 'source' | 'calm' | TabAction | Format
+export type Action = 'save' | 'open' | 'new' | 'export' | 'settings' | 'ask' | 'buttons' | 'lineNumbers' | 'source' | 'calm' | 'find' | TabAction | Format
+
+/** The tabs in the order of the row. */
+export const TABS: Tab[] = ['ask', 'experts', 'live', 'scope', 'project', 'sources', 'log']
+/** "Ask" cannot be hidden, so the panel is never empty. */
+export type HideableTab = Exclude<Tab, 'ask'>
+export const HIDEABLE_TABS = TABS.filter((tab): tab is HideableTab => tab !== 'ask')
 
 /** The tab of the side panel each of its shortcuts shows. */
 export const TAB_OF: Record<TabAction, Tab> = { tabAsk: 'ask', tabExperts: 'experts', tabLive: 'live', tabPlan: 'scope', tabSources: 'sources', tabLog: 'log' }
@@ -115,7 +134,7 @@ const action = (id: Action, keys: string) => ({ id, keys, get name() { return m.
 export const ACTIONS: { group: string; actions: { id: Action; name: string; keys: string }[] }[] = [
   {
     get group() { return m.settings.groups.document },
-    actions: [action('save', 'Mod-s'), action('open', 'Mod-o'), action('new', 'Mod-n'), action('export', 'Mod-e'), action('ask', 'Mod-j'), action('settings', 'Mod-,')],
+    actions: [action('save', 'Mod-s'), action('open', 'Mod-o'), action('new', 'Mod-n'), action('find', 'Mod-f'), action('export', 'Mod-e'), action('ask', 'Mod-j'), action('settings', 'Mod-,')],
   },
   {
     get group() { return m.settings.groups.shown },
@@ -141,6 +160,7 @@ export const ACTIONS: { group: string; actions: { id: Action; name: string; keys
       action('footnote', 'Mod-Alt-f'),
       action('image', ''),
       action('table', ''),
+      action('comment', 'Mod-Shift-c'),
     ],
   },
 ]

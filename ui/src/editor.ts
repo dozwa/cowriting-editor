@@ -5,9 +5,11 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { yamlFrontmatter } from '@codemirror/lang-yaml'
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language'
-import { Compartment, EditorSelection, EditorState, type Range } from '@codemirror/state'
-import { Decoration, type DecorationSet, EditorView, keymap, lineNumbers, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { Compartment, EditorSelection, EditorState, type Range, StateEffect, StateField } from '@codemirror/state'
+import { Decoration, type DecorationSet, EditorView, keymap, lineNumbers, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
+import { exportCheck, type Finding, mended } from './exportcheck'
+import { openSearch, searching } from './search'
 
 const styles = HighlightStyle.define([
   { tag: tags.heading1, class: 'md-h1' },
@@ -82,7 +84,7 @@ const livePreview = ViewPlugin.fromClass(
 )
 
 /** What a format button writes into the text. */
-export type Format = 'title' | 'heading' | 'subheading' | 'bold' | 'italic' | 'bullets' | 'numbers' | 'quote' | 'link' | 'image' | 'table' | 'citation' | 'footnote'
+export type Format = 'title' | 'heading' | 'subheading' | 'bold' | 'italic' | 'bullets' | 'numbers' | 'quote' | 'link' | 'image' | 'table' | 'citation' | 'footnote' | 'comment'
 
 /** How the text is shown: with line numbers or without; styled in place, or as the markdown source it is. */
 /** `language` is the one the text is written in ('en', 'de'): the spelling check goes by it. */
@@ -92,6 +94,8 @@ const INLINE: Partial<Record<Format, [mark: string, placeholder: string]>> = { b
 const BLOCK: Partial<Record<Format, (n: number) => string>> = { title: () => '# ', heading: () => '## ', subheading: () => '### ', bullets: () => '- ', numbers: n => `${n}. `, quote: () => '> ' }
 /** What a line can start with as a block: heading hashes, a list mark, a quote mark. */
 const BLOCK_MARK = /^(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s?)/
+/** The size a picture is put in with, written out so that the author sees what to change: a share of the text's width, which every export reads alike. */
+export const PICTURE_SIZE = '{width=60%}'
 const TABLE = '| Column | Column |\n|--------|--------|\n| cell   | cell   |\n| cell   | cell   |'
 
 /** Marks around what is selected, or around a placeholder that is then selected; a second time takes them off. */
@@ -135,7 +139,52 @@ function put(view: EditorView, text: string, select: string) {
   view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: at, head: at + select.length }, userEvent: 'input.format', scrollIntoView: true })
 }
 
-function format(view: EditorView, kind: Format) {
+/** The marks of a comment, which is in the file and in no export. */
+const [COMMENT_OPEN, COMMENT_CLOSE, COMMENT_EXAMPLE] = ['<!--', '-->', 'comment']
+
+/**
+ * A comment around what is selected, or around the line the cursor is in; a second time takes the marks off.
+ * Comments cannot lie inside each other (the first `-->` ends them all), so marks inside the selection go: it becomes one comment.
+ */
+function comment(view: EditorView) {
+  const { state } = view
+  const text = state.doc.toString()
+  let { from, to } = state.selection.main
+  /** The comment these two places both lie in, marks included. */
+  const around = (from: number, to: number): [number, number] | null => {
+    const open = text.lastIndexOf(COMMENT_OPEN, from)
+    const close = open === -1 ? -1 : text.indexOf(COMMENT_CLOSE, open + COMMENT_OPEN.length)
+    return close !== -1 && to <= close + COMMENT_CLOSE.length ? [open, close + COMMENT_CLOSE.length] : null
+  }
+  let found = around(from, to)
+  if (found === null && from === to) {
+    // nothing selected: the line, without the space around it
+    const line = state.doc.lineAt(from)
+    from = line.from + (line.text.length - line.text.trimStart().length)
+    to = Math.max(from, line.from + line.text.trimEnd().length)
+    found = from === to ? null : around(from, to)
+  }
+  const dispatch = (at: number, until: number, insert: string, selectFrom: number, selectTo: number) =>
+    view.dispatch({ changes: { from: at, to: until, insert }, selection: { anchor: selectFrom, head: selectTo }, userEvent: 'input.format', scrollIntoView: true })
+  if (found !== null) {
+    const inner = text.slice(found[0] + COMMENT_OPEN.length, found[1] - COMMENT_CLOSE.length).replace(/^ /, '').replace(/ $/, '')
+    // the example a first press wrote goes with its marks
+    if (inner === COMMENT_EXAMPLE) dispatch(found[0], found[1], '', found[0], found[0])
+    else dispatch(found[0], found[1], inner, found[0], found[0] + inner.length)
+    return
+  }
+  // a comment the selection cuts through is taken whole, or half of its marks would be left behind
+  if (from !== to) {
+    const [first, last] = [around(from, from), around(to, to)]
+    if (first !== null && from < first[1]) from = first[0]
+    if (last !== null && to > last[0]) to = last[1]
+  }
+  const inner = from === to ? COMMENT_EXAMPLE : text.slice(from, to).replace(/<!-- ?| ?-->/g, '')
+  dispatch(from, to, `${COMMENT_OPEN} ${inner} ${COMMENT_CLOSE}`, from + COMMENT_OPEN.length + 1, from + COMMENT_OPEN.length + 1 + inner.length)
+}
+
+/** `picture` is the path of a picture the author chose, as the document names it. */
+function format(view: EditorView, kind: Format, picture?: string) {
   const { state } = view
   const { from, to, empty } = state.selection.main
   const chosen = state.sliceDoc(from, to)
@@ -143,8 +192,14 @@ function format(view: EditorView, kind: Format) {
   if (inline !== undefined) wrap(view, inline[0], inline[1])
   else if (block !== undefined) prefix(view, block)
   else if (kind === 'link') put(view, `[${empty ? 'link text' : chosen}](https://)`, 'https://')
-  else if (kind === 'image') put(view, `![${empty ? 'description' : chosen}](picture.png)`, 'picture.png')
+  else if (kind === 'image' && picture === undefined) put(view, `![${empty ? 'description' : chosen}](picture.png)${PICTURE_SIZE}`, 'picture.png')
+  else if (kind === 'image') {
+    // the path is there already: what is left to write is the description, and with one selected the author goes on after the picture
+    const text = `![${empty ? 'description' : chosen}](${picture})${PICTURE_SIZE}`
+    view.dispatch({ changes: { from, to, insert: text }, selection: empty ? { anchor: from + 2, head: from + 2 + 'description'.length } : { anchor: from + text.length }, userEvent: 'input.format', scrollIntoView: true })
+  }
   else if (kind === 'footnote') put(view, `^[${empty ? 'note' : chosen}]`, empty ? 'note' : chosen)
+  else if (kind === 'comment') comment(view)
   else if (kind === 'citation') {
     view.dispatch({ changes: { from, to, insert: '[@]' }, selection: { anchor: from + 2 }, userEvent: 'input.format', scrollIntoView: true })
   } else if (kind === 'table') {
@@ -157,6 +212,42 @@ function format(view: EditorView, kind: Format) {
   view.focus()
 }
 
+/** The line that shows where files held over the window would be put. */
+class DropMark extends WidgetType {
+  toDOM(): HTMLElement {
+    const mark = document.createElement('span')
+    mark.className = 'cm-drop-mark'
+    mark.setAttribute('aria-hidden', 'true')
+    return mark
+  }
+}
+const dropMark = Decoration.widget({ widget: new DropMark(), side: 1 })
+const setDrop = StateEffect.define<number | null>()
+/** Where a drop would go while files are held over the window; null when none are. */
+const dropPlace = StateField.define<number | null>({
+  create: () => null,
+  update(place, transaction) {
+    for (const effect of transaction.effects) if (effect.is(setDrop)) return effect.value
+    return place === null ? null : transaction.changes.mapPos(place)
+  },
+  provide: field => EditorView.decorations.from(field, place => (place === null ? Decoration.none : Decoration.set([dropMark.range(place)]))),
+})
+
+/** A place the export will read differently from what this view shows: marked, and said in the status bar. */
+const differs = Decoration.mark({ class: 'cm-export-differs' })
+const exportDifferences = StateField.define<Finding[]>({
+  create: state => exportCheck(state.doc.toString()),
+  update: (found, transaction) => (transaction.docChanged ? exportCheck(transaction.newDoc.toString()) : found),
+  provide: field => EditorView.decorations.from(field, found => Decoration.set(found.filter(finding => finding.to > finding.from).map(finding => differs.range(finding.from, finding.to)), true)),
+})
+
+/** The picture in what was pasted or dropped, when that is a picture and not text that happens to come with one. */
+function pictureIn(carried: DataTransfer | null): File | null {
+  const picture = [...(carried?.files ?? [])].find(file => file.type.startsWith('image/') || file.type === 'application/pdf')
+  // text copied from a word processor comes with a picture of itself: there the text is what is meant
+  return picture === undefined || (carried?.getData('text/plain') ?? '') !== '' ? null : picture
+}
+
 export type Editor = {
   getText(): string
   setText(text: string): void
@@ -164,9 +255,17 @@ export type Editor = {
   insert(text: string): void
   /** Puts the cursor on a 1-based line and scrolls it into view. */
   jumpToLine(line: number): void
-  /** Writes a markdown element at the cursor or around what is selected. */
-  format(kind: Format): void
+  /** Writes a markdown element at the cursor or around what is selected. `picture` is the path of a chosen picture, for 'image'. */
+  format(kind: Format, picture?: string): void
+  /** Opens the bar for finding and replacing, with the cursor in it. */
+  find(): void
   setView(view: View): void
+  /** Puts the cursor at a point of the window, for what is dropped there. Outside the text it stays where it is. */
+  cursorAt(x: number, y: number): void
+  /** Shows where files held over that point of the window would be put: there, or at the cursor when the point is outside the text. Null takes the mark away. */
+  dropAt(point: { x: number; y: number } | null): void
+  /** Mends a place the export reads differently, where one click can: writes the empty lines it lacks. The author's own edit. */
+  mend(finding: Finding): void
   focus(): void
   destroy(): void
 }
@@ -175,6 +274,12 @@ export type EditorHandlers = {
   onChange(): void
   /** Text was pasted or dropped into the document; `line` is where it starts now, 1-based. */
   onPaste(pasted: string, line: number): void
+  /** The places the export will read differently from the view, whenever the text changed. */
+  onChecked?(found: Finding[]): void
+  /** A picture was pasted from the clipboard, or dropped where a browser hands the page the file itself. The cursor is where it belongs. */
+  onPicture?(file: File): void
+  /** What is selected changed: from where to where, in the editor's positions; the same twice for a bare cursor. */
+  onSelect?(from: number, to: number): void
 }
 
 export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Editor {
@@ -186,6 +291,7 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
       doc: '',
       extensions: [
         history(),
+        searching(),
         keymap.of([
           indentWithTab,
           ...defaultKeymap,
@@ -197,10 +303,33 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
         numbering.of([]),
         styling.of(livePreview),
         EditorView.lineWrapping,
+        dropPlace,
+        exportDifferences,
+        // a picture from the clipboard or dropped as a file is no text: it is handed on, and nothing is typed here
+        EditorView.domEventHandlers({
+          paste(event) {
+            const picture = pictureIn(event.clipboardData)
+            if (picture === null || handlers.onPicture === undefined) return false
+            event.preventDefault()
+            handlers.onPicture(picture)
+            return true
+          },
+          drop(event, view) {
+            const picture = pictureIn(event.dataTransfer)
+            if (picture === null || handlers.onPicture === undefined) return false
+            event.preventDefault()
+            const at = view.posAtCoords({ x: event.clientX, y: event.clientY })
+            if (at !== null) view.dispatch({ selection: { anchor: at } })
+            handlers.onPicture(picture)
+            return true
+          },
+        }),
         spelling.of(attributes(true, 'en')),
         EditorView.updateListener.of(update => {
+          if (update.selectionSet || update.docChanged) handlers.onSelect?.(update.state.selection.main.from, update.state.selection.main.to)
           if (!update.docChanged) return
           handlers.onChange()
+          handlers.onChecked?.(update.state.field(exportDifferences))
           for (const transaction of update.transactions) {
             if (!transaction.isUserEvent('input.paste') && !transaction.isUserEvent('input.drop')) continue
             transaction.changes.iterChanges((_fromA, _toA, fromB, _toB, inserted) => {
@@ -211,6 +340,8 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
       ],
     }),
   })
+  // a new text starts with what is found in it, which may be nothing
+  handlers.onChecked?.(view.state.field(exportDifferences))
   return {
     getText: () => view.state.doc.toString(),
     setText: text => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: 0 } }),
@@ -223,11 +354,24 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
       view.dispatch({ selection: { anchor: target.from }, effects: EditorView.scrollIntoView(target.from, { y: 'center' }) })
       view.focus()
     },
-    format: kind => format(view, kind),
+    format: (kind, picture) => format(view, kind, picture),
+    find: () => openSearch(view),
     setView: ({ lineNumbers: isNumbered, source, spellcheck, language }) =>
       view.dispatch({
         effects: [numbering.reconfigure(isNumbered ? lineNumbers() : []), styling.reconfigure(source ? EditorView.editorAttributes.of({ class: 'cm-source' }) : livePreview), spelling.reconfigure(attributes(spellcheck, language))],
       }),
+    cursorAt: (x, y) => {
+      const at = view.posAtCoords({ x, y })
+      if (at !== null) view.dispatch({ selection: { anchor: at } })
+    },
+    dropAt: point => {
+      const place = point === null ? null : (view.posAtCoords(point) ?? view.state.selection.main.head)
+      if (place !== view.state.field(dropPlace)) view.dispatch({ effects: setDrop.of(place) })
+    },
+    mend: finding => {
+      view.dispatch({ changes: mended(finding), userEvent: 'input.format' })
+      view.focus()
+    },
     focus: () => view.focus(),
     destroy: () => view.destroy(),
   }

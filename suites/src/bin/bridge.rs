@@ -2,29 +2,41 @@
 //! run in an ordinary browser (`npm run dev` in `ui/`) against the real Rust code and be driven
 //! by browser automation. It serves one document, named on the command line, and is never shipped.
 //!
-//!   cargo run -p cowriting-suites --bin bridge -- --document /path/to/file.md \
+//!   cargo run -p queskat-suites --bin bridge -- --document /path/to/file.md \
 //!       --backend openai-compatible --base-url http://localhost:11434/v1 --model gemma3:4b
 //!
-//! The settings live in memory; an API key is read from COWRITING_API_KEY or set in the dialog
+//! The settings live in memory; an API key is read from QUESKAT_API_KEY or set in the dialog
 //! for this run only. The Tauri commands in `src-tauri/src/main.rs` are the real thing; this
 //! mirrors their names and shapes.
 
-use cowriting_app::preferences::Preferences;
-use cowriting_app::{list_models, make_backend, model_status, tested_models, BackendSettings, ExportOptions, Session};
-use cowriting_core::host::DiskHost;
-use cowriting_core::turn::{Ask, TurnEvent};
+use queskat_app::preferences::Preferences;
+use queskat_app::{list_models, make_backend, model_status, tested_models, BackendSettings, ExportOptions, Session};
+use queskat_core::host::DiskHost;
+use queskat_core::turn::{Ask, TurnEvent};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 
 struct Bridge {
-    document: String,
+    document: Mutex<String>,
+    /// Where "Move…" takes the document, in place of a file dialog (`--move-to`).
+    move_to: Option<String>,
     session: Mutex<Option<Arc<Session>>>,
     settings: Mutex<BackendSettings>,
     preferences: Mutex<Preferences>,
     key: Mutex<Option<String>>,
     is_first_run: Mutex<bool>,
+    /// What opening found about stored files, kept for the run: the page opens the document more than once while it is developed.
+    notices: Mutex<Vec<queskat_core::stored::Notice>>,
+    /// The newer version the page was told about in this run.
+    told: Mutex<Option<String>>,
+    terms_agreed: Mutex<bool>,
+}
+
+/// Where the bridge asks for a newer version: a server on this computer, named by `QUESKAT_UPDATE_SERVER`, or nowhere.
+fn update_server() -> Option<String> {
+    queskat_app::update_check::server(std::env::var("QUESKAT_UPDATE_SERVER").ok().as_deref(), env!("CARGO_PKG_VERSION"))
 }
 
 impl Bridge {
@@ -33,8 +45,14 @@ impl Bridge {
     }
 
     fn open(&self) -> Result<Value, String> {
-        let (session, opened) = Session::open(Arc::new(DiskHost), &self.document)?;
+        // with QUESKAT_SETTINGS the projects' settings and the kept layouts are in that folder, as in the app
+        let projects = std::env::var("QUESKAT_SETTINGS").ok().filter(|folder| !folder.trim().is_empty()).map(|folder| format!("{folder}/projects"));
+        let (session, mut opened) = Session::open_in(Arc::new(DiskHost), &self.document.lock().unwrap().clone(), projects.as_deref())?;
+        session.set_kept_states(self.preferences.lock().unwrap().states_to_keep());
         *self.session.lock().unwrap() = Some(Arc::new(session));
+        let mut notices = self.notices.lock().unwrap();
+        notices.append(&mut opened.notices);
+        opened.notices = notices.clone();
         Ok(json!(opened))
     }
 
@@ -46,19 +64,24 @@ impl Bridge {
         view["isReady"] = json!(make_backend(&settings, key.as_deref()).is_ok());
         view["modelStatus"] = json!(model_status(&tested_models(), &settings.backend, &settings.model));
         view["isFirstRun"] = json!(*self.is_first_run.lock().unwrap());
-        view["openAtStart"] = json!(self.document);
+        view["openAtStart"] = json!(*self.document.lock().unwrap());
         view["preferences"] = json!(*self.preferences.lock().unwrap());
         view["version"] = json!(env!("CARGO_PKG_VERSION"));
         view["system"] = json!(format!("{} {}", std::env::consts::OS, std::env::consts::ARCH));
-        view["contact"] = json!(cowriting_app::feedback::MAIL);
-        view["repository"] = json!(cowriting_app::feedback::REPOSITORY);
+        view["contact"] = json!(queskat_app::feedback::MAIL);
+        view["repository"] = json!(queskat_app::feedback::REPOSITORY);
         view["showTour"] = json!(false);
+        view["notices"] = json!([]);
         // the bridge keeps general settings only, and sends no usage figures
         view["general"] = json!(settings);
         view["isAiOwn"] = json!(false);
         view["usage"] = json!({ "isAvailable": false, "isAsked": false, "installation": null });
-        view["asking"] = json!(cowriting_app::support::Asking::default());
-        view["feedbackByMail"] = json!(cowriting_app::feedback::has_mail());
+        view["asking"] = json!(queskat_app::support::Asking::default());
+        view["feedbackByMail"] = json!(queskat_app::feedback::has_mail());
+        // the bridge asks for agreement to the terms only for a trial (QUESKAT_TERMS_TRIAL=1), and keeps the answer for the run
+        let is_due = std::env::var("QUESKAT_TERMS_TRIAL").is_ok_and(|trial| trial == "1") && !*self.terms_agreed.lock().unwrap();
+        view["terms"] = json!({ "isDue": is_due, "isChange": false, "version": queskat_app::terms::VERSION });
+        view["canCheckForUpdate"] = json!(update_server().is_some());
         view["settingsFolder"] = json!("(the bridge keeps its settings in memory)");
         view
     }
@@ -68,6 +91,28 @@ impl Bridge {
         let text = |key: &str| args[key].as_str().unwrap_or_default().to_string();
         match name {
             "get_settings" => Ok(self.settings_view()),
+            "terms_text" => Ok(json!(queskat_app::terms::text(&text("language")))),
+            "privacy_statement" => Ok(json!(queskat_app::usage::statement(&text("language")))),
+            "terms_agreed" => {
+                *self.terms_agreed.lock().unwrap() = true;
+                Ok(Value::Null)
+            }
+            // the check for a newer version, against a server on this computer (QUESKAT_UPDATE_SERVER); the bridge installs nothing
+            "update_at_start" | "check_for_update" => {
+                let at_start = name == "update_at_start";
+                let Some(server) = update_server().filter(|_| !at_start || self.preferences.lock().unwrap().update_check) else {
+                    return if at_start { Ok(Value::Null) } else { Err("This version does not check for updates.".into()) };
+                };
+                match runtime.block_on(queskat_app::update_check::check(&server, env!("CARGO_PKG_VERSION"))) {
+                    Ok(Some(release)) => {
+                        let is_news = self.told.lock().unwrap().replace(release.version.clone()).as_ref() != Some(&release.version);
+                        Ok(json!({ "state": "newer", "version": release.version, "notes": release.notes, "date": release.date, "isNews": is_news, "canInstall": false }))
+                    }
+                    Ok(None) => Ok(json!({ "state": "newest" })),
+                    Err(_) if at_start => Ok(Value::Null),
+                    Err(e) => Err(e),
+                }
+            }
             "set_settings" => {
                 *self.settings.lock().unwrap() = serde_json::from_value(args["settings"].clone()).map_err(|e| e.to_string())?;
                 if let Some(key) = args["apiKey"].as_str().filter(|k| !k.trim().is_empty()) {
@@ -81,6 +126,7 @@ impl Bridge {
                 if let Ok(session) = self.session() {
                     session.set_pace(saved.pace());
                     session.set_languages(saved.languages());
+                    session.set_kept_states(saved.states_to_keep());
                 }
                 *self.preferences.lock().unwrap() = saved.clone();
                 Ok(json!(saved))
@@ -92,17 +138,60 @@ impl Bridge {
                 let models = runtime.block_on(list_models(&settings, key.as_deref()))?;
                 Ok(models.into_iter().map(|(id, name)| json!({ "status": model_status(&tested, &settings.backend, &id), "id": id, "name": name })).collect())
             }
-            "pick_document" => Ok(json!(self.document)),
-            "open_document" | "new_document" => self.open(),
+            "pick_document" => Ok(json!(*self.document.lock().unwrap())),
+            // a path that is given is opened: another file of the project, or a new one
+            "open_document" | "new_document" => {
+                let path = text("path");
+                if !path.is_empty() {
+                    if name == "new_document" && !std::path::Path::new(&path).exists() {
+                        std::fs::write(&path, "").map_err(|e| format!("{path} could not be created: {e}"))?;
+                    }
+                    *self.document.lock().unwrap() = path;
+                }
+                self.open()
+            }
+            // no dialogs here: the project is named after the document, a new file gets the first free name beside it
+            "pick_project" => Ok(json!(std::path::Path::new(&*self.document.lock().unwrap()).with_extension("queskat.json").to_string_lossy())),
+            "pick_new_document" => {
+                let document = self.document.lock().unwrap().clone();
+                let free = (1..100).map(|n| std::path::Path::new(&document).with_file_name(format!("chapter-{n}.md"))).find(|file| !file.exists());
+                Ok(free.map_or(Value::Null, |file| json!(file.to_string_lossy())))
+            }
+            "project_files" => self.session()?.project_overview(&text("documentText")).map(|overview| json!(overview)),
+            "make_project" => self.session()?.make_project(&text("path")).map(|path| json!(path)),
+            "add_project_file" => self.session()?.add_project_file(&text("path")).map(|_| Value::Null),
+            "remove_project_file" => self.session()?.remove_project_file(&text("path")).map(|_| Value::Null),
+            "order_project_files" => serde_json::from_value::<Vec<String>>(args["paths"].clone())
+                .map_err(|e| e.to_string())
+                .and_then(|paths| self.session()?.order_project_files(&paths))
+                .map(|_| Value::Null),
+            "rename_project_file" => self.session()?.rename_project_file(&text("path"), &text("name")).map(|path| json!(path)),
+            "set_project_ai_reads_files" => self.session()?.set_project_ai_reads_files(args["may"].as_bool().unwrap_or(false)).map(|_| Value::Null),
+            "set_project_goal" => self.session()?.set_project_goal(&text("goal"), args["words"].as_u64().map(|words| words as u32)).map(|_| Value::Null),
             "save_document" => self.session()?.save(&text("text")).map(|found| json!(found)),
             "report_paste" => self.session()?.report_paste(&text("pasted"), args["line"].as_u64().unwrap_or(0) as usize, &text("documentText")).map(|found| json!(found)),
             "state_external" => {
                 serde_json::from_value(args["stated"].clone()).map_err(|e| e.to_string()).and_then(|stated| self.session()?.state_external(&stated)).map(|_| Value::Null)
             }
+            "read_chats" => queskat_app::outside::conversations(&text("path")).map(|found| json!(found)),
+            // no dialog here: an export beside the document, if there is one
+            "pick_chat" => {
+                let document = self.document.lock().unwrap().clone();
+                let beside = ["conversations.json", "chat.jsonl", "chat.pdf"].iter().map(|name| std::path::Path::new(&document).with_file_name(name)).find(|file| file.exists());
+                Ok(beside.map_or(Value::Null, |file| json!(file.to_string_lossy())))
+            }
             "withdraw_external" => self.session()?.withdraw_external(&text("id")).map(|_| Value::Null),
             "comment_ai_text" => self.session()?.comment_ai_text(&text("id"), &text("note")).map(|_| Value::Null),
             "log_view" => self.session()?.log_view(&text("documentText")).map(|view| json!(view)),
             "thread" => self.session()?.thread(&text("id")).map(|thread| json!(thread)),
+            "saved_states" => Ok(json!(self.session()?.saved_states())),
+            "saved_state" => self.session()?.saved_state(&text("id")).map(|state| json!(state)),
+            "restore_state" => self.session()?.restore_state(&text("id"), &text("text")).map(|restored| json!(restored)),
+            "hint_marks" => Ok(json!(self.session()?.hint_marks())),
+            "set_hint_marks" => {
+                let done: Vec<usize> = serde_json::from_value(args["done"].clone()).map_err(|e| e.to_string())?;
+                self.session()?.set_hint_marks(&text("turn"), &done).map(|_| Value::Null)
+            }
             "annotate" => self.session()?.annotate(&text("reference"), &text("use"), &text("note")).map(|_| Value::Null),
             "party" => Ok(json!(self.session()?.party_view())),
             "project" => Ok(json!(self.session()?.project_view())),
@@ -110,6 +199,23 @@ impl Bridge {
                 let personas: Vec<String> = serde_json::from_value(args["personas"].clone()).unwrap_or_default();
                 self.session()?.link_file(&text("path"), &personas).map(|_| json!(self.session().unwrap().project_view()))
             }
+            "figures" => Ok(json!(queskat_core::words::figures(&text("text")))),
+            "count_selection" => {
+                Ok(json!(queskat_core::words::count_selection(&text("text"), args["from"].as_u64().unwrap_or(0) as usize, args["to"].as_u64().unwrap_or(0) as usize)))
+            }
+            "picture" => self.session()?.picture(&text("path")).map(|picture| json!(picture)),
+            "copy_picture" => {
+                let session = self.session()?;
+                if let Some(into) = args["into"].as_str().filter(|into| *into != session.pictures_folder()) {
+                    session.set_pictures_folder(into)?;
+                }
+                session.copy_picture(&text("path")).map(|picture| json!(picture))
+            }
+            "paste_picture" => {
+                let content: Vec<u8> = serde_json::from_value(args["content"].clone()).map_err(|e| e.to_string())?;
+                self.session()?.paste_picture(&text("kind"), &content).map(|picture| json!(picture))
+            }
+            "pictures_folder" => Ok(json!(self.session()?.pictures_folder())),
             "unlink_file" => self.session()?.unlink_file(&text("path")).map(|_| json!(self.session().unwrap().project_view())),
             "set_prompt" => self.session()?.set_prompt(&text("id"), &text("prompt")).map(|_| Value::Null),
             "set_brief" => self.session()?.set_brief(&text("key"), &text("body")).map(|_| Value::Null),
@@ -131,17 +237,32 @@ impl Bridge {
                 }
             }
             "scope" => Ok(json!(self.session()?.scope_view(&text("documentText")))),
+            "set_scope_plan" => {
+                let plan = serde_json::from_value(args["plan"].clone()).map_err(|e| e.to_string())?;
+                self.session()?.set_scope_plan(&plan, args["isGerman"].as_bool().unwrap_or(false), &text("documentText")).map(|_| Value::Null)
+            }
             "set_scope" => self.session()?.set_scope(&text("text"), &text("documentText")).map(|_| Value::Null),
             "adopt_log" => {
                 self.session()?.adopt(&text("name"))?;
                 self.open()
             }
-            // the bridge serves one document at one place
-            "pick_move" => Ok(Value::Null),
+            // no dialog here: the place named when the bridge was started, if one was
+            "pick_move" => Ok(json!(self.move_to)),
+            "pictures_to_move" => Ok(json!(self.session()?.pictures_to_move(&text("target"), &text("text")))),
+            "move_document" => {
+                let session = self.session()?;
+                match args["pictures"].as_str() {
+                    Some("copy") => session.move_with_pictures(&text("target"), &text("text"), queskat_app::picture::Along::Copy).map(|_| ())?,
+                    Some("leave") => session.move_with_pictures(&text("target"), &text("text"), queskat_app::picture::Along::Leave).map(|_| ())?,
+                    _ => session.move_document(&text("target"), &text("text"))?,
+                }
+                *self.document.lock().unwrap() = text("target");
+                self.open()
+            }
             "sources" => Ok(json!(self.session()?.sources_view(&text("documentText")))),
             // no dialog here: the file beside the document, if there is one
             "pick_bibliography" => {
-                let beside = std::path::Path::new(&self.document).with_file_name("refs.bib");
+                let beside = std::path::Path::new(&*self.document.lock().unwrap()).with_file_name("refs.bib");
                 Ok(if beside.exists() { json!(beside.to_string_lossy()) } else { Value::Null })
             }
             "add_bibliography" => self.session()?.add_bibliography(&text("path"), &text("documentText")).map(|_| Value::Null),
@@ -149,20 +270,47 @@ impl Bridge {
             "remove_style" => self.session()?.remove_style().map(|_| Value::Null),
             "remove_bibliography" => self.session()?.remove_bibliography(&text("path")).map(|_| Value::Null),
             "search_sources" => Ok(json!(runtime.block_on(self.session()?.search_sources(&text("query"), &text("documentText"))))),
-            "check_references" => runtime.block_on(self.session()?.check_references_online(&text("documentText"))).map(|found| json!(found)),
+            "check_references_part" => runtime
+                .block_on(self.session()?.check_references_part_online(
+                    &text("documentText"),
+                    args["from"].as_u64().unwrap_or(0) as usize,
+                    args["citedOnly"].as_bool().unwrap_or(false),
+                ))
+                .map(|found| json!(found)),
             "export_setup" => {
                 let session = self.session()?;
                 Ok(json!([
-                    runtime.block_on(cowriting_app::export_tools()),
-                    session.export_target(cowriting_app::FileFormat::Pdf),
-                    session.export_target(cowriting_app::FileFormat::Docx)
+                    runtime.block_on(queskat_app::export_tools()),
+                    session.export_target(queskat_app::FileFormat::Pdf),
+                    session.export_target(queskat_app::FileFormat::Docx),
+                    session.export_choice(),
+                    session.whole_export()
                 ]))
+            }
+            "layouts" => Ok(json!(self.session()?.layouts())),
+            "keep_layout" => {
+                let pdf = serde_json::from_value(args["pdf"].clone()).map_err(|e| e.to_string())?;
+                let session = self.session()?;
+                session.keep_layout(&text("name"), &pdf).map(|_| json!(session.layouts()))
+            }
+            "remove_layout" => {
+                let session = self.session()?;
+                session.remove_layout(&text("name")).map(|_| json!(session.layouts()))
+            }
+            "keep_export_choice" => {
+                let pdf = serde_json::from_value(args["pdf"].clone()).map_err(|e| e.to_string())?;
+                self.session()?.keep_export_choice(&pdf).map(|_| Value::Null)
             }
             "pick_export" => Ok(args["suggested"].clone()),
             "export_document" => {
                 let format = serde_json::from_value(args["format"].clone()).map_err(|e| e.to_string())?;
                 let pdf = serde_json::from_value(args["pdf"].clone()).unwrap_or_default();
                 runtime.block_on(self.session()?.export_document_online(format, &text("target"), &text("documentText"), &pdf)).map(|made| json!(made))
+            }
+            "preview_document" => {
+                let format = serde_json::from_value(args["format"].clone()).map_err(|e| e.to_string())?;
+                let pdf = serde_json::from_value(args["pdf"].clone()).unwrap_or_default();
+                runtime.block_on(self.session()?.preview_document_online(format, &text("documentText"), &pdf)).map(|made| json!(made))
             }
             "export_disclosure" => {
                 let options: ExportOptions = serde_json::from_value(args["options"].clone()).map_err(|e| e.to_string())?;
@@ -261,12 +409,16 @@ fn main() {
         max_tokens: 0,
     };
     let bridge = Arc::new(Bridge {
-        document,
+        document: Mutex::new(document),
+        move_to: value("--move-to"),
         session: Mutex::default(),
         settings: Mutex::new(settings),
         preferences: Mutex::default(),
-        key: Mutex::new(std::env::var("COWRITING_API_KEY").ok().filter(|k| !k.trim().is_empty())),
+        told: Mutex::default(),
+        terms_agreed: Mutex::default(),
+        key: Mutex::new(std::env::var("QUESKAT_API_KEY").ok().filter(|k| !k.trim().is_empty())),
         is_first_run: Mutex::new(args.iter().any(|a| a == "--first-run")),
+        notices: Mutex::default(),
     });
     // this computer only
     let listener = TcpListener::bind(("127.0.0.1", value("--port").and_then(|p| p.parse().ok()).unwrap_or(1421))).expect("the bridge's port is taken");

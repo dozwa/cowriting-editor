@@ -7,7 +7,7 @@
 //! anything that looks like a key. A document is described by its measures (`shape`), never by its
 //! words. The AI log beside a document is something else: that one holds prompts, this one does not.
 
-use cowriting_core::host::iso_utc;
+use queskat_core::host::iso_utc;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -176,7 +176,7 @@ impl Diagnostics {
     /// only if the author said so, the text of their document.
     pub fn report(&self, about: &str, minutes: u64, text: Option<&str>) -> String {
         let log = self.recent(minutes);
-        let mut out = format!("CoWriting Editor: file for a bug report\n{about}\n\n--- The editor's technical log, last {minutes} minutes ---\n");
+        let mut out = format!("QuesKat: file for a bug report\n{about}\n\n--- The editor's technical log, last {minutes} minutes ---\n");
         out.push_str(if log.is_empty() { "(nothing was recorded)" } else { &log });
         out.push('\n');
         match text {

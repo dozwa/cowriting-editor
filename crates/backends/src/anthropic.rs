@@ -2,7 +2,7 @@
 //! A different base URL reaches a gateway that speaks the same API.
 
 use async_trait::async_trait;
-use cowriting_core::backend::{Backend, BackendError, Block, Message, ModelReply, ModelRequest, Role, Stop};
+use queskat_core::backend::{Backend, BackendError, Block, Message, ModelReply, ModelRequest, Role, Stop};
 use serde_json::{json, Value};
 
 pub const DEFAULT_BASE_URL: &str = "https://api.anthropic.com";

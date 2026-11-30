@@ -1,310 +1,103 @@
-# CoWriting Editor
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/02_Logo-kompakt_Zeichen/queskat-logo-kompakt-horizontal_dunkel_transparent.png">
+    <img alt="QuesKat – Assisted Editor" src="branding/02_Logo-kompakt_Zeichen/queskat-logo-kompakt-horizontal_hell_transparent.png" width="420">
+  </picture>
+</p>
 
-A desktop markdown editor with assist-only AI co-writing. You write; the AI gives feedback, asks
-questions and explains. It has no way to change your text, everything it says is logged, and the
-log becomes your disclosure of AI use.
+# QuesKat
 
-It is the standalone sibling of the [CoWriting plugin for Claude Code](https://github.com/dozwa/claude-cowriting)
-and writes the same log format.
+A desktop markdown editor with assist-only AI co-writing. **You write; the AI reads along and
+comments.** It gives feedback, asks questions and explains, but it has no way to change your text.
+Everything it says is logged, and the log becomes your disclosure of AI use.
 
-**State: early.** What works: open and save a markdown file, ask, classify, log, disclosure. The
-AI can be Claude (Anthropic API key), a model on your own computer (Ollama, LM Studio), or any
-provider with an OpenAI-compatible API. A party of experts (Reviewer #2, the Statistics Nerd, …)
-can be briefed and asked, and you can add experts of your own. References can be searched and
-checked, and the document exports to PDF and Word. The AI can also be your own installed Claude
-Code. The macOS installer is signed and notarised; the Windows one is not signed yet, and the app
-does not update itself (see `RELEASING.md`).
+QuesKat is the standalone sibling of the [CoWriting plugin for Claude Code](https://github.com/dozwa/claude-cowriting)
+and writes the same log format. It was called **CoWriting Editor** until November 2026.
 
-**How to use it:** the [user guide in the wiki](https://github.com/dozwa/cowriting-editor/wiki)
-explains every feature with screenshots, and how to tailor the experts, files and settings.
+**How to use it:** the [user guide in the wiki](https://github.com/dozwa/queskat/wiki) describes
+every feature, with screenshots.
 
-## Sources
+## What it does
 
-Your bibliography is whatever your document's front matter names (`bibliography: refs.bib`, as
-pandoc reads it) plus any file you add in the Sources tab: BibTeX, CSL JSON, RIS or a PubMed
-export. The editor reads these files and never changes them.
+- **Ask the AI** about your document: feedback, Socratic questions, structure, language,
+  explanations. You classify each answer (used, changed, not used, information only).
+- **A party of experts** (Reviewer #2, the Statistics Nerd, …) reviews your text on request or
+  live while you write. You can brief them, give them background files and add experts of your own.
+- **A log of every exchange**, kept beside your document, and from it a **disclosure of AI use**
+  in English or German. AI text that ends up in your document is found and listed; AI use outside
+  the editor can be stated, with the chat kept as the record.
+- **Writing tools:** markdown with buttons, a plan with targets and progress, references from
+  Zotero or bibliography files with a check at Crossref, export to PDF and Word.
+- **Any AI you choose:** Claude (API key or your own Claude Code), a model on your own computer
+  (Ollama, LM Studio) where nothing leaves it, or any OpenAI-compatible provider.
 
-- **Find a reference** searches your Zotero library when Zotero is running (through Better
-  BibTeX, which knows the citekeys), otherwise your bibliography files. "Cite" puts `[@key]` where
-  your cursor is.
-- **Check the references** looks up every DOI at Crossref and compares title and year. A reference
-  without a DOI is looked up by title; a DOI found that way is a suggestion for you to check, never
-  a verification. No AI is involved.
-- The Sources tab names keys your text cites that no bibliography file holds.
-- The AI can search your bibliography files (`search_bibliography`). It cannot search Zotero or the
-  web, and it cannot change a reference.
+## Who it is for
 
-## Export to PDF and Word
+Researchers and students writing **long texts that are their own** and for which they must be able
+to say how AI was used: a thesis, a paper, a report or a proposal, where the institution or the
+journal expects a disclosure. And anyone revising a draft with critical readers before somebody
+else reads it.
 
-"Export…" makes a PDF or a Word file of the document as it is in the editor, with
-[pandoc](https://pandoc.org). The references behind your citekeys come from your Zotero library
-(Better BibTeX) when it is running, then from your bibliography files. Keys found nowhere are named
-after the export and stay in the text as they are. Your document is not changed.
+It is not for quick notes, for having text written for you (the AI declines, and what it writes
+anyway ends up in the disclosure), for reviewing other people's manuscripts, for writing together
+(#1) or for LaTeX documents (#2).
 
-The installer brings pandoc 3.14 and Typst 0.15.1 along, so both exports work without installing
-anything (this adds about 60 MB to the download and 230 MB on disk). A PDF is typeset by Typst, on
-A4 or US Letter. If a LaTeX is installed on your computer (XeLaTeX, LuaLaTeX, pdfLaTeX, Tectonic),
-the export dialog offers it as well and remembers your choice. Page size, fonts and styles of a
-Word file are set in Word.
+## Getting it
 
-**Reference style.** Without a choice, citations and the reference list are in pandoc's default
-style (Chicago author-date). In the Sources tab you can choose a style file (`.csl`, as
-zotero.org/styles has them) for this document; like a bibliography file it is read where it lies
-and never changed. A style the document names itself (`csl: apa.csl` in the front matter) comes
-first. Licences of the two programs: `src-tauri/tools/`.
+**The installer.** Download the newest alpha from the [releases page](https://github.com/dozwa/queskat/releases):
+macOS (Apple Silicon, signed and notarised), Windows (not signed yet) and Linux (AppImage, deb).
+pandoc and Typst for the export come with it. Step by step: [Installing](https://github.com/dozwa/queskat/wiki/Installing),
+then [Setting up the AI](https://github.com/dozwa/queskat/wiki/Setting-up-the-AI).
 
-## Writing markdown
-
-Above the text is a row of buttons that write markdown for you: title and headings, bold, italic,
-lists, quotation, link, picture, table, citation and footnote. Each puts the marks around what you
-selected, or writes an example to type over; a button's tooltip shows the markdown it writes. At
-the bottom of the window you can hide the buttons, turn on **line numbers** (the AI's answers name
-lines), and switch to **Source**, which shows the text exactly as it is saved, every mark in
-place. The line between text and side panel can be dragged; a double-click puts it back.
-
-"How markdown works", at the end of the row, shows the marks worth knowing. Its two links open
-commonmark.org/help and pandoc's manual in your browser. With zotero.org/styles (from the Sources
-tab) these are the only web pages the editor ever opens, and their addresses are fixed in the app.
-
-## Settings
-
-"Settings…" (Cmd or Ctrl with the comma) has seven pages. Everything is kept in one file,
-`settings.json` in the editor's configuration folder; the About page shows where that is.
-
-- **The AI**: the provider and model, and the longest answer you allow, in tokens. An answer that
-  was cut short by the limit is marked as such. Claude Code decides its answers' length itself.
-- **Live review**: the pause before a review (5 to 600 seconds), the time between two reviews
-  (15 seconds to an hour) and the most reviews in an hour (1 to 120).
-- **Text and look**: light, dark or as the system; the typeface, size and line length of your text;
-  the typeface of the interface and the size of its buttons and panels (small to larger; your text
-  keeps its own size); spelling marks. You see a change while you choose it.
-- **Files**: the folder "Open" and "New" start in, a folder for exports, saving by itself after a
-  pause in typing, and opening the last document again at start.
-- **Language**: four choices that need not agree. The editor's own language (English or German, or
-  as the computer is set); the language you write in (for the spelling check, and the AI is told);
-  the language the AI answers in (as you ask, or always English, or always German: a German
-  interface, an English text and German feedback go together); the language of the disclosure.
-  The experts that come with the editor have German names in a German window; the log and the
-  disclosure keep their English ones. What the app reports about files and providers is English for now.
-- **Shortcuts**: keys for saving, opening, the views, the tabs of the side panel (Cmd or Ctrl with
-  1 to 6) and the markdown buttons, each of which you can change or remove. Copy, paste and undo cannot be reassigned.
-- **About**: version, where the editor keeps what, what is sent to whom, licences, and feedback:
-  a report you write is opened as a new GitHub issue in your browser, or copied, and you send it.
-  You see every character first; the version, system and model are added only if you leave that
-  ticked, and nothing of your document or log ever is.
-
-`COWRITING_SETTINGS=/some/folder` makes the editor keep its settings there instead (for tests and trials).
-
-## Projects
-
-A project is one markdown file. Its AI log, the AI's notes and the snapshots stay in the hidden
-`.cowriting` folder beside it, so the record of AI use travels with the text. Its settings are
-kept in the editor's own folder (`projects/<file name>-<fingerprint>/` beside `settings.json`):
-the experts and what you told them, the plan, the bibliography files, live review, and
-
-- **Background files** (Experts tab): files of yours the AI should know, such as wording rules, a
-  glossary or the methods. Each is for everyone or for the experts you tick; "Files" on an
-  expert's card links a file for that expert alone and shows what it gets. Only the path is
-  kept; the file is read when the AI is asked, sent along (at most 24,000 characters of a file),
-  and named in the log. Text files as they are; of a Word file (.docx, .odt, .rtf) or a PDF the
-  editor reads the text once, keeps that copy in the project's folder and reads the file again
-  when it has changed. A PDF without text in it (a scan) cannot be linked.
-- **An expert's prompt** (Experts tab, "Prompt"): the whole description of an expert can be
-  reworded for the project, and put back. The assist-only rules are added to it and cannot be edited.
-- **The AI, the languages and the pace of live review** for this document alone: tick "Only for …"
-  on those pages of the settings. A document's own provider and model are kept with the project;
-  a key is in the system's key store, one for each provider. Everything else in the settings is
-  the same for all projects.
-
-Settings an earlier version kept beside the document are moved over when it is opened. Moving or
-renaming a document inside the editor takes its settings along. So does moving it outside the
-editor together with its `.cowriting` folder (a whole folder renamed or moved, say): the log's
-folder notes where its document was, and the settings follow when the document is opened at the
-new place and is gone from the old one. A file moved without that folder starts with fresh
-settings (a log left in the same folder is offered as before).
-
-## AI use outside the editor
-
-The editor sees only what happens in it. In the Log tab, "State AI use elsewhere…" takes what you
-used another AI tool for: the tool and the purpose are needed; model, date, what it worked on,
-what came of it and how you checked it are optional. A statement can be corrected or taken back;
-the log keeps every line (entries of type `external`), and the disclosure lists what holds now in
-a section of its own, marked as your own statement.
-
-## The tour
-
-At the first start a tour goes through the window in twelve short steps: the AI, opening a
-document, writing, each tab of the side panel, export and disclosure. It is a card at the lower
-left, not a dialog: the part it speaks about is marked, and everything stays usable on the way.
-"Skip the tour" or Escape ends it. It does not start by itself again; "Take the tour" on the
-first page and "Show the tour" in Settings under About bring it back.
-
-## Alpha, bugs and support
-
-The editor is an alpha, and the footer says which. "Report a bug" in the top bar opens a form in
-three parts (what you did, what happened, what you expected) and opens it as a mail or a new
-GitHub issue, or copies it, for you to send; nothing is sent by the editor.
-
-So that a bug can be found, the editor keeps a technical log (`diagnostics.log` in the settings
-folder, at most about 400 KB): which commands ran, how long they took, what failed, which tab or
-dialog was shown, and the measures of a document (size, line ends, counts of headings, tables,
-citations and the like). It never holds your text, your questions, the AI's answers, file names,
-paths, addresses, mail addresses or keys: every message passes one filter that takes these out,
-and anything in quotation marks with them. The log stays on your computer. In a bug report you
-can tick "add the technical log of the last 10 minutes" and see every line before it goes, or save
-a file to attach; your document's text goes into that file only if you tick that too. The log can
-be turned off and deleted in Settings under About.
-
-The editor can tell its maker that it is used, and only with your consent: a sign of use at each
-start (a random number made for the installation, the version, the kind of system) and, agreed to
-separately, a session's figures when the editor closes (minutes open, requests to an AI by kind of
-provider and model, documents worked on, words added). It asks once, with nothing ticked; Settings
-under About shows the exact messages, the privacy statement (`docs/PRIVACY.md`,
-`docs/DATENSCHUTZ.md`) and lets you withdraw. As built now this is switched off altogether: there
-is no server address (`SERVER` in `crates/app/src/usage.rs`) and the statement is a draft with
-parts to fill in, and while either is so the editor neither asks nor sends.
-
-Every tenth start it asks for a coffee, feedback or a star on
-GitHub: twenty starts of quiet after a coffee or feedback, and never again for a star once you
-followed that link. "Calm" in the status bar hides the explanations and hints.
-
-## Ready-made requests
-
-Under the question field of the Ask tab are six buttons: **Feedback** (what works, the three
-biggest problems, one next step), **Socratic** (questions, one at a time), **Structure** (reverse
-outline and argument map), **Language** (grammar and spelling with the corrected form and the
-rule), **Explain** (a concept, for your own understanding) and **Consistency** (terms,
-abbreviations, citation keys). What you typed narrows the request; with nothing typed the button
-asks about the whole document. Each is logged under its purpose, so the disclosure lists language
-corrections apart from feedback. They are the plugin's commands of the same names.
-
-## Live review and plan
-
-**Live review** is off until you turn it on in the Live review tab. While it is on, the paragraphs you
-change are sent to the AI once you pause for 20 seconds, at most once a minute and 20 times an
-hour (the settings change these numbers), and the experts you chose leave short hints with line numbers. Each review is logged like
-any other AI input. What was in the document before you turned it on is not sent.
-
-**Plan** is your plan in plain text (`scope.md` in the project's folder): a goal, targets, sections and
-the points the text must make. The Plan tab shows how far the text is. "Check the points" sends
-the points and the document to the AI and asks which points the text makes; that is logged too.
-The AI cannot change the plan.
-
-## AI text in your document
-
-The editor compares what you paste, drop or type into the document with the answers in this
-document's log. A passage that matches one (eight words or more in a row, or a paragraph that
-is mostly an answer's wording) is logged and listed in the disclosure, with the question it came
-from and whether it is still in the text. Nothing is blocked and nothing is marked in your text.
-Entries are never removed; you can add a comment. Your own words that an answer quoted back,
-code, references, links and citation keys are not compared. Text from other AI tools cannot be
-detected, and the disclosure says so.
-
-## What it does with your files
-
-For `thesis.md` the editor keeps a folder `.cowriting/thesis.md/` beside it: the log
-(`ai-log/YYYY-MM.jsonl`), the document as it was at each question (`snapshots/`), the AI's notes
-(`notes/`, the only place it can write), the disclosure (`disclosure/`), the last reference check
-(`verify.json`) and the references an export took from Zotero (`export/references.json`). What you tell the
-experts is in `party.md`, experts you made in `party/<id>.md`, both in the project's folder (see Projects): plain files you can read and edit. Nothing is created
-until you first ask the AI, and nothing is written into the manuscript.
-
-## Renaming and moving
-
-"Move…" renames or moves the open document and takes its folder of logs and notes along. If you
-rename a file outside the editor, its log stays behind under the old name. When you then open the
-file, the editor says so and asks whether this is that document; it never attaches a log on its
-own. A log is offered only from the same folder, so a file moved to another folder outside the
-editor has to be moved back, or its `.cowriting/<name>/` folder moved along by hand.
-
-## What is sent where
-
-When you ask, your question and your document go to the provider you set up. With a model on
-your own computer nothing leaves it. A reference check sends each reference's DOI, or its title,
-first author and year, to crossref.org, and nothing of your text. Zotero is asked on your own
-computer only. Nothing is sent otherwise. An API key is kept in the system's
-key store. The disclosure names the provider and the model that answered.
-
-## Claude Code as the AI
-
-If Claude Code is installed and signed in on your computer, the editor can ask it instead of an
-API. For each question the editor starts your own `claude` program and nothing else of yours:
-
-- every tool Claude Code has (reading and writing files, the shell, the web) is switched off;
-  it gets only the editor's tools, which cannot write your document. If Claude Code reports any
-  other tool, the editor stops the call before anything is answered;
-- your Claude Code settings, memory, plugins, skills and other MCP servers are not loaded, and the
-  conversation is not kept by Claude Code;
-- the editor never reads or stores Claude Code's sign-in.
-
-Claude Code adds a short note of its own to each call (the system, a temporary folder). Questions
-and document go to Anthropic under your Claude Code sign-in.
-
-**Before you rely on this:** Anthropic's terms do not clearly say whether another application may
-start your Claude Code under a Pro or Max subscription. Their legal page allows signing in to the
-unmodified Claude Code with your own subscription and forbids applications from handling Claude
-sign-ins or routing requests through subscriptions for their users. This editor does neither with
-your credentials, but the question is not settled; with an Anthropic API key there is no doubt.
-
-## Which models keep to the rules
-
-No model can write to your text, and every answer is logged: that holds for any model. Whether a
-model also *behaves* (declines to ghostwrite, marks AI text, invents no references) is tested per
-model by `suites/behaviour`. Results ship in `tested-models.json`; **it is empty so far, so every
-model is shown as "untested"**. A model that cannot call tools is sent the document with each
-question and cannot write notes; the editor says so.
+**Building it yourself.** Needs Rust, Node 22.15 or newer, and on Linux the packages Tauri lists
+for WebKitGTK.
 
 ```
-COWRITING_API_KEY=… cargo run -p cowriting-suites --bin behaviour -- \
-    --backend openai-compatible --base-url http://localhost:11434/v1 --model qwen3.5:9b [--record]
-```
-
-## What it does not check
-
-- Text from other AI tools that you type or paste in. The disclosure covers what went through this editor.
-- Whether a model keeps to the assist-only rules. No model can write to the manuscript and every
-  answer is logged, whatever it says; an answer that contains manuscript text is flagged when the model marks it.
-- Personal data in your text or prompts.
-
-## Building
-
-Needs Rust, Node 22.15 or newer, and on Linux the packages Tauri lists for WebKitGTK.
-
-```
+git clone https://github.com/dozwa/queskat.git && cd queskat
 cd ui && npm install && cd ..
 python3 scripts/fetch-tools.py           # pandoc and Typst for this system, checked against pinned sums
-cargo test                              # core, backends, the flow on a real folder
-(cd ui && npm test)                     # the window, with the app replaced by a stand-in
+cargo test && (cd ui && npm test)       # the tests
 ui/node_modules/.bin/tauri dev          # run it
-ui/node_modules/.bin/tauri build        # unsigned installer for this system
+ui/node_modules/.bin/tauri build        # an unsigned installer for this system
 ```
 
-To run the interface in an ordinary browser against the real Rust code (for development and for
-browser automation; localhost only, one document, never shipped):
+What you build is "QuesKat Dev": it installs beside a released QuesKat and keeps its own settings
+and keys. More for development (running it in a browser, a scripted stand-in for the AI, testing
+how a model behaves, the layout of the code) is in [`DEVELOPING.md`](DEVELOPING.md).
 
-```
-cargo run -p cowriting-suites --bin bridge -- --document /path/to/file.md \
-    --backend openai-compatible --base-url http://localhost:11434/v1 --model gemma3:4b
-(cd ui && npm run dev)                  # then open http://localhost:1420
-```
+## The branches `main` and `dev`
 
-To try it without a model: `COWRITING_BACKEND=fake:/path/to/script.json COWRITING_OPEN=/path/to/file.md`
-(see `crates/backends/src/fake.rs` for the script's form).
+- **`main`** is the state of the alpha that is out: what the installers on the releases page are
+  built from, and what the user guide in the wiki describes.
+- **`dev`** is where the work happens. It is ahead of `main` and may hold things that are not
+  finished. A merge into `main` makes the next alpha. A dev build can be installed beside the
+  alpha to try it: [`README-DEV.md`](README-DEV.md).
 
-## Layout
+How the two are steered is in [`DEVELOPING.md`](DEVELOPING.md), signing and releasing in
+[`RELEASING.md`](RELEASING.md).
 
-- `crates/core`: log, guard, stats, disclosure, the turn loop. No window, no network.
-- `crates/backends`: the Claude API, OpenAI-compatible APIs, Claude Code, a scripted stand-in, and the lookups
-  at Crossref and in Zotero.
-- `crates/app`: one open document, as the window uses it; the export through pandoc.
-- `src-tauri`: the window's commands, settings, key store.
-- `ui`: editor and panels (TypeScript, React, CodeMirror). No file or network access.
-- `suites`: the behaviour rules and the runner that asks real models.
-- `fixtures/goldens`: the plugin's own output over `fixtures/`, which the core must reproduce
-  byte for byte. `scripts/make-goldens.py --plugin <plugin repo> [--check]` regenerates or checks them.
+## What changed
 
-## Licence
+**0.2.1, alpha (2026-11-30):** the new name QuesKat and its logo; projects of several files;
+going back to a saved state with the record of AI use; chats from other AI tools kept in the
+record; type and layout of a PDF and a Word file, with a preview and kept layouts; find and
+replace, pictures by button, drop and paste, comment out, a count of words and characters;
+updates from inside the app (built, still switched off); terms of use; four tabs in the side
+panel as standard.
 
-CoWriting Editor is free software under the MIT licence: see [LICENSE](LICENSE).
+**0.1.0, alpha (2026-11-24):** the first alpha. Ask, classify, log and disclosure; experts and
+live review; plan, references and export to PDF and Word; installers for macOS, Windows and Linux.
 
-pandoc and Typst, which the installer brings along, keep their own licences: `src-tauri/tools/`.
+What `dev` holds beyond the last alpha is at the top of the changelog. Every change in detail: [`CHANGELOG.md`](CHANGELOG.md).
+
+## Privacy and licence
+
+When you ask, your question and your document go to the AI you set up; with a model on your own
+computer nothing leaves it. Details: [Privacy](https://github.com/dozwa/queskat/wiki/Privacy-and-what-is-sent-where)
+in the wiki, and the privacy statement [`docs/PRIVACY.md`](docs/PRIVACY.md) ([Deutsch](docs/DATENSCHUTZ.md)).
+
+QuesKat is free software under the MIT licence: see [LICENSE](LICENSE). Terms of use:
+[`docs/TERMS.md`](docs/TERMS.md) ([Deutsch](docs/NUTZUNGSBEDINGUNGEN.md)). pandoc, Typst and the
+built-in reference style keep their own licences: `src-tauri/tools/`.
+
+Found a bug or missing something? "Report a bug" in the editor, or an [issue](https://github.com/dozwa/queskat/issues).

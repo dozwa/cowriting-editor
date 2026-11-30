@@ -1,0 +1,8 @@
+The reference style built into QuesKat
+
+"Cite Them Right 12th edition (author-date/Harvard)" by Patrick O'Brien,
+from the Citation Style Language project's repository of styles:
+https://github.com/citation-style-language/styles (harvard-cite-them-right.csl)
+
+Unchanged. Licensed under the Creative Commons Attribution-ShareAlike 3.0
+licence: http://creativecommons.org/licenses/by-sa/3.0/

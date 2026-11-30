@@ -1,5 +1,6 @@
 //! What belongs to one project besides its text and its log: files the author linked as background
-//! knowledge, and the settings that differ from the general ones. A project is one markdown file.
+//! knowledge, and the settings that differ from the general ones. A project is one markdown file,
+//! or several that a project's file lists (`project_file`): then they share what is kept here.
 //!
 //! It is kept in `project.json` in the project's settings folder (see `Sidecar::settings_dir`).
 
@@ -61,7 +62,8 @@ pub struct ProjectAi {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Project {
-    /// The document this is the project of, as it was last opened: for a person who looks into the folder.
+    /// The document this is the project of, as it was last opened, or the project's file when it
+    /// has several: for a person who looks into the folder.
     pub document: String,
     pub files: Vec<LinkedFile>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -79,16 +81,27 @@ pub struct Project {
     /// This project's own provider and model. A key is never kept here: it is in the system's key store, by provider.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ai: Option<ProjectAi>,
+    /// The folder beside the document that copies of pictures go into, when it is not `images`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pictures_folder: Option<String>,
+    /// How this project's PDF and Word files are set: paper, typesetter, layout. The export keeps it
+    /// here in its own form (`PdfChoice` in the app), which this crate does not need to know.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub export: Option<serde_json::Value>,
+    /// What a newer version of the editor wrote here and this one does not know: kept as it is.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Project {
     pub fn load(host: &dyn Host, sidecar: &Sidecar) -> Project {
-        host.read(&sidecar.project_json()).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+        crate::stored::read_as(host, &sidecar.project_json(), &crate::stored::PROJECT).unwrap_or_default()
     }
 
     pub fn save(&self, host: &dyn Host, sidecar: &Sidecar) -> std::io::Result<()> {
-        let project = Project { document: sidecar.document.clone(), ..self.clone() };
-        host.write(&sidecar.project_json(), &format!("{}\n", serde_json::to_string_pretty(&project).expect("plain data")))
+        let document = sidecar.shared.as_ref().map_or_else(|| sidecar.document.clone(), |shared| shared.file.clone());
+        let project = Project { document, ..self.clone() };
+        crate::stored::write(host, &sidecar.project_json(), &crate::stored::PROJECT, &project)
     }
 }
 

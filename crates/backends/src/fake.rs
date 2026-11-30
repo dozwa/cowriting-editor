@@ -3,7 +3,7 @@
 //! Each model call takes the next reply; a script that runs out says so in its answer.
 
 use async_trait::async_trait;
-use cowriting_core::backend::{Backend, BackendError, Block, ModelReply, ModelRequest, Stop};
+use queskat_core::backend::{Backend, BackendError, Block, ModelReply, ModelRequest, Stop};
 use serde::Deserialize;
 use serde_json::Value;
 use std::sync::Mutex;

@@ -1,17 +1,22 @@
 [package]
-name = "cowriting-app"
-description = "What the CoWriting Editor does with one open document, without a window"
+name = "queskat-app"
+description = "What QuesKat does with one open document, without a window"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-cowriting-core = { path = "../core" }
-cowriting-backends = { path = "../backends" }
+queskat-core = { path = "../core" }
+queskat-backends = { path = "../backends" }
 serde.workspace = true
 serde_json.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 pdf-extract = "0.12.1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+sha2 = "0.10"
+semver = "1"
+crypto_box = { version = "0.9", features = ["seal"] }
+base64 = "0.23.1"
 
 [dev-dependencies]
 async-trait = "0.1"

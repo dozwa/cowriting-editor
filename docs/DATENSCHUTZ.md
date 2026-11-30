@@ -1,4 +1,4 @@
-# Datenschutzerklärung: Nutzungszahlen des CoWriting Editors
+# Datenschutzerklärung von QuesKat
 
 Entwurf vom 24.11.2026. Noch nicht in Kraft: Die Stellen in doppelten eckigen Klammern sind noch auszufüllen, und
 solange eine offen ist, fragt der Editor nichts und sendet nichts.
@@ -39,8 +39,39 @@ Ihr Text, Ihre Fragen, die Antworten der KI, Dateinamen, Pfade, die Adresse Ihre
 API-Schlüssel, Ihr Benutzername, der Name Ihres Computers. Auch das technische Protokoll des Editors
 (diagnostics.log) wird nicht gesendet; es verlässt Ihren Computer nur, wenn Sie es selbst einem Fehlerbericht hinzufügen.
 
-Kommt eine Meldung an, sieht der Server die Internetadresse, von der sie kam, wie jeder Server.
-[[ob und wie lange der Server Internetadressen speichert]]
+Chats und Dateien aus anderen KI-Werkzeugen, die Sie zu einer Angabe über die Nutzung außerhalb
+ablegen, werden ebenfalls nirgendwohin gesendet, und die KI, die Sie im Editor fragen, bekommt sie
+nicht. Sie liegen im `.queskat`-Ordner des Dokuments auf Ihrem Computer. Wer diesen Ordner von
+Ihnen bekommt, in einem geteilten oder synchronisierten Ordner oder mit einer Abgabe, bekommt
+auch sie: Legen Sie nur die Unterhaltungen ab, die zur Arbeit gehören, und achten Sie darauf,
+was darin über andere Personen steht.
+
+Bevor eine Meldung Ihren Computer verlässt, verschlüsselt der Editor sie für den Server des
+Herstellers, mit einem Schlüssel, der im Editor eingebaut ist. Unterwegs und für einen Dienst, der
+die Meldung an den Server weiterreicht, ist sie dann nicht lesbar; geöffnet wird sie auf dem
+Server des Herstellers, dort geprüft und gespeichert. Die Verschlüsselung verbirgt nicht, dass
+eine Meldung gesendet wurde, wann und von welcher Internetadresse, und die Zahlen bleiben
+personenbezogene Daten: Sie tragen die Nummer der Installation.
+
+Der Dienst des Herstellers unterscheidet Installationen allein an der Nummer der Installation.
+Kommt eine Meldung an, erreicht den Dienst die Internetadresse, von der sie kam, wie bei jeder
+Anfrage; der Dienst speichert sie nicht und schreibt sie in kein Protokoll. Auch an einer
+zufälligen Nummer lässt sich eine Installation wiedererkennen: Die Zahlen sind deshalb
+pseudonym, nicht anonym.
+[[was der Hosting-Anbieter und der Dienst vor dem Server über eine Anfrage protokollieren, und wie lange]]
+
+## Die Prüfung auf eine neuere Version
+
+Unabhängig von den Zahlen oben und ohne die Nummer der Installation: Eine veröffentlichte Version
+des Editors liest bei jedem Start eine Datei, in der steht, welche Version die neueste ist,
+solange Sie das in den Einstellungen unter „Über“ nicht abgeschaltet haben. Die Datei liegt im
+Repository des Projekts bei GitHub (GitHub, Inc., USA); ein Server des Herstellers wird nicht
+gefragt, und der Hersteller erfährt von der Anfrage nichts. Die Anfrage nennt nichts: keine
+Version, keine Nummer, nichts über Ihr System oder Ihre Dokumente. Wie bei jeder Anfrage sieht
+GitHub die Internetadresse, von der sie kommt; was GitHub dazu aufbewahrt, steht in GitHubs
+eigener Datenschutzerklärung. Wenn Sie selbst ein Update starten, wird die neue Version von den
+Releases des Projekts geholt, ebenfalls bei GitHub.
+[[Rechtsgrundlage für die Prüfung auf eine neuere Version]]
 
 ## Rechtsgrundlage, Speicherung, Empfänger
 

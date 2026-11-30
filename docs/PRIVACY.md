@@ -1,4 +1,4 @@
-# Privacy statement: usage figures of the CoWriting Editor
+# Privacy statement of QuesKat
 
 Draft of 2026-11-24. Not yet in force: the parts in double square brackets are still to be filled in, and
 as long as one is open the editor asks for nothing and sends nothing.
@@ -39,8 +39,35 @@ Your text, your questions, the AI's answers, file names, paths, the address of y
 keys, your user name, your computer's name. The editor's technical log (diagnostics.log) is not
 sent either; it only leaves your computer if you add it to a bug report yourself.
 
-When a message arrives, the server sees the internet address it came from, as every server does.
-[[whether and how long the server keeps internet addresses]]
+Chats and files from other AI tools that you keep with a statement of outside use are not sent
+anywhere either, and the AI you ask in the editor is not given them. They lie in the document's
+`.queskat` folder on your computer. Whoever gets that folder from you, in a shared or synced
+folder or with a submission, gets them too: keep only the conversations that belong to the work,
+and mind what they say about other people.
+
+Before a message leaves your computer, the editor encrypts it for the maker's server, with a key
+built into the editor. On the way, and for a service that passes the message on to the server,
+it is then unreadable; it is opened on the maker's server, checked and stored there. Encryption
+does not hide that a message was sent, when, and from which internet address, and the figures
+remain personal data: they carry the installation's number.
+
+The maker's service tells installations apart by the installation's number alone. When a message
+arrives, the internet address it came from reaches the service, as with every request; the
+service does not store it and writes it into no log. A random number is still a way to
+recognise an installation again, so these figures are pseudonymous, not anonymous.
+[[what the hosting provider and the service in front of the server log about a request, and for how long]]
+
+## The check for a newer version
+
+Apart from the figures above, and without the installation's number: a released version of the
+editor reads a file at each start that says which version is the newest, unless you switched
+that off in Settings under About. The file is in the project's repository on GitHub (GitHub,
+Inc., USA); no server of the maker's is asked, and the maker learns nothing of the request. The
+request names nothing: no version, no number, nothing about your system or your documents. As
+with every request, GitHub sees the internet address it comes from; what GitHub keeps about it
+is in GitHub's own privacy statement. When you start an update yourself, the new version is
+fetched from the project's releases, on GitHub too.
+[[legal basis for the check for a newer version]]
 
 ## Legal basis, storage, recipients
 

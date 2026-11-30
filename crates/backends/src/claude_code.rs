@@ -8,7 +8,7 @@
 //! the call is stopped before the question is answered.
 
 use async_trait::async_trait;
-use cowriting_core::backend::{Backend, BackendError, Block, Message, ModelReply, ModelRequest, Role, RunTool, Stop, ToolDef};
+use queskat_core::backend::{Backend, BackendError, Block, Message, ModelReply, ModelRequest, Role, RunTool, Stop, ToolDef};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -17,13 +17,15 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::process::Command;
 
-/// The name the editor's tools are served under; Claude Code calls them `mcp__cowriting__<tool>`.
-const SERVER: &str = "cowriting";
+/// The name the editor's tools are served under; Claude Code calls them `mcp__queskat__<tool>`.
+const SERVER: &str = "queskat";
 /// How many tool calls one answer may make.
 const MAX_CALLS: usize = 40;
 
 pub const NOT_INSTALLED: &str =
     "Claude Code was not found on this computer. Install it from claude.com/claude-code and sign in once in a terminal, or choose another AI in the settings.";
+/// What an option parser says about an option it does not know: a Claude Code from before the options the editor starts it with.
+const UNKNOWN_OPTION: &str = "unknown option";
 const NOT_SIGNED_IN: &str = "Claude Code is not signed in. Open a terminal, run “claude”, sign in, and ask again.";
 
 /// The models Claude Code can be asked for, by the names it understands: (id, display name).
@@ -32,7 +34,7 @@ pub const MODELS: [(&str, &str); 3] = [("sonnet", "Claude Sonnet (the current on
 /// Where the author's `claude` is. An app started from the Dock or the Start menu does not get the shell's PATH.
 pub fn find_claude() -> Option<PathBuf> {
     // a path given outright is the only place looked at
-    if let Some(given) = std::env::var_os("COWRITING_CLAUDE").map(PathBuf::from) {
+    if let Some(given) = std::env::var_os("QUESKAT_CLAUDE").map(PathBuf::from) {
         return given.is_file().then_some(given);
     }
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|path| std::env::split_paths(&path).collect()).unwrap_or_default();
@@ -116,7 +118,7 @@ pub fn mcp_reply(request: &Value, tools: &[ToolDef], run_tool: &mut RunTool<'_>)
         "initialize" => Ok(json!({
             "protocolVersion": request["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
             "capabilities": { "tools": {} },
-            "serverInfo": { "name": "cowriting-editor", "version": env!("CARGO_PKG_VERSION") }
+            "serverInfo": { "name": "queskat", "version": env!("CARGO_PKG_VERSION") }
         })),
         "ping" => Ok(json!({})),
         "tools/list" => {
@@ -258,7 +260,7 @@ impl ClaudeCodeBackend {
         let fail = |message: String| BackendError { message };
         let token = token();
         // an empty folder of its own: nothing of a project is found, and nothing is left behind
-        let folder = std::env::temp_dir().join(format!("cowriting-claude-{token}"));
+        let folder = std::env::temp_dir().join(format!("queskat-claude-{token}"));
         std::fs::create_dir_all(&folder).map_err(|e| fail(format!("A working folder for Claude Code could not be made: {e}")))?;
         let outcome = self.run_in(&folder, &token, request, on_text, run_tool).await;
         let _ = std::fs::remove_dir_all(&folder);
@@ -341,6 +343,8 @@ impl ClaudeCodeBackend {
                 let said = said.trim();
                 return Err(if said.contains("/login") {
                     NOT_SIGNED_IN.to_string()
+                } else if said.contains(UNKNOWN_OPTION) {
+                    too_old(self.version().await.as_deref(), said.lines().last().unwrap_or(""))
                 } else {
                     format!("Claude Code stopped without an answer{}", if said.is_empty() { ".".to_string() } else { format!(": {}", said.lines().last().unwrap_or("")) })
                 });
@@ -348,6 +352,28 @@ impl ClaudeCodeBackend {
         }
         Ok(ModelReply { blocks: vec![Block::Text { text: heard.texts.join("\n\n") }], stop: Stop::End, model: heard.model })
     }
+}
+
+impl ClaudeCodeBackend {
+    /// The installed program's version, as `claude --version` gives it ("1.0.123 (Claude Code)"): its first word.
+    async fn version(&self) -> Option<String> {
+        let mut command = Command::new(&self.program);
+        command.arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
+        #[cfg(windows)]
+        command.creation_flags(0x0800_0000); // no console window
+        let output = tokio::time::timeout(Duration::from_secs(5), command.output()).await.ok()?.ok()?;
+        String::from_utf8_lossy(&output.stdout).split_whitespace().next().map(String::from)
+    }
+}
+
+/// What the author is told when the installed Claude Code does not know an option the editor starts it with.
+/// `complaint` is the program's own last line, e.g. "error: unknown option '--tools'".
+pub fn too_old(version: Option<&str>, complaint: &str) -> String {
+    let version = version.map(|version| format!(" (version {version})")).unwrap_or_default();
+    format!(
+        "Claude Code on this computer is too old for the editor{version}. Update it: run “claude update” in a terminal, \
+         or “npm install -g @anthropic-ai/claude-code@latest”, and ask again. (Claude Code said: {complaint})"
+    )
 }
 
 #[async_trait]

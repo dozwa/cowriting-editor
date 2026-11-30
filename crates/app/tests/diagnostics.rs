@@ -1,7 +1,7 @@
 //! The editor's technical log on a real folder: it records what was used and what failed, and
 //! nothing that says who wrote, what they wrote, where it is kept or how to get into it.
 
-use cowriting_app::diagnostics::{scrubbed, shape, Diagnostics, Seen};
+use queskat_app::diagnostics::{scrubbed, shape, Diagnostics, Seen};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
@@ -9,7 +9,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Folder {
-        let path = std::env::temp_dir().join(format!("cowriting-diagnostics-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("queskat-diagnostics-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         Folder(path)
     }
@@ -130,7 +130,7 @@ fn a_report_gets_the_last_minutes_and_the_text_only_when_the_author_says_so() {
     assert_eq!(log.recent_at(now, 60).lines().count(), 3);
 
     let text = "Ein Satz, den niemand sehen soll.";
-    let without = log.report("CoWriting Editor 0.9.0, macos aarch64", 10, None);
+    let without = log.report("QuesKat 0.9.0, macos aarch64", 10, None);
     assert!(without.contains("ask failed 800ms") && without.contains("0.9.0") && !without.contains("niemand"));
     assert!(without.contains("The document's text is not in this file."));
     assert!(log.report("x", 10, Some(text)).contains(text));
