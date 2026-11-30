@@ -2,7 +2,7 @@
   "name": "queskat-ui",
   "private": true,
   "license": "MIT",
-  "version": "0.2.1-alpha",
+  "version": "0.2.2-dev",
   "type": "module",
   "scripts": {
     "dev": "vite",
