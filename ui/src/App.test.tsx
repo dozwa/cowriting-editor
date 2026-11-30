@@ -862,7 +862,7 @@ test('AI text pasted into the document is logged, said once, and can be commente
 
 test('with live review on, a pause in writing sends the text for hints; off, nothing is sent', async () => {
   const user = userEvent.setup()
-  const { api, calls } = standIn()
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB } })
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
   const field = (await screen.findByLabelText('Document')) as HTMLTextAreaElement
@@ -915,7 +915,7 @@ test('with live review on, a pause in writing sends the text for hints; off, not
 
 test('a review that comes too soon is asked for again later, and a failed one is said plainly', async () => {
   const user = userEvent.setup()
-  const { api, calls } = standIn({ review: { kind: 'wait', ms: 40 } })
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB }, review: { kind: 'wait', ms: 40 } })
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
   await user.click(screen.getByRole('tab', { name: /^Live/ }))
@@ -928,7 +928,7 @@ test('a review that comes too soon is asked for again later, and a failed one is
 
 test('a plan is edited as text when the author wants that, and always when it says more than the fields hold', async () => {
   const user = userEvent.setup()
-  const { api, calls } = standIn()
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB } })
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Plan' }))
@@ -960,7 +960,7 @@ test('a plan is edited as text when the author wants that, and always when it sa
 
 test('the author makes a plan, sees how far the text is, and has the points checked', async () => {
   const user = userEvent.setup()
-  const { api, calls } = standIn({ headings: ['Methods', 'Results'] })
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB }, headings: ['Methods', 'Results'] })
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Plan' }))
@@ -1142,6 +1142,9 @@ function windowStorage() {
   const kept = new Map<string, string>()
   vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) })
 }
+
+/** The preferences of an author who added the tabs that are out of the row as standard. */
+const EVERY_TAB: Preferences = { ...STANDARD, hiddenTabs: [] }
 
 const STANDARD_LAYOUT: PdfChoice['layout'] = { font: '', headingFont: '', codeFont: '', fontSize: null, marginCm: null, marginTopCm: null, marginBottomCm: null, marginLeftCm: null, marginRightCm: null, twoSided: false, lineSpacing: null, twoColumns: false, pageNumbers: null, noNumberOnFirstPage: false, indent: false, ragged: false, numbered: false }
 
@@ -1730,7 +1733,7 @@ test('the author can read how markdown works, and go on to the full guide in the
 
 test('the settings change how the editor looks at once, keep it on Save, and put it back on Cancel', async () => {
   const user = userEvent.setup()
-  const { api, calls } = standIn()
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB } })
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
   const root = document.documentElement
@@ -1773,7 +1776,7 @@ test('the settings change how the editor looks at once, keep it on Save, and put
   await user.click(dialog.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(calls.settings).toEqual([])
-  expect(calls.preferences).toEqual([{ ...STANDARD, theme: 'dark', lineWidth: 'wide', spellcheck: false, documentsFolder: '/work/exports', autosaveSeconds: 30, livePauseSeconds: 45, liveGapSeconds: 600, disclosureLanguage: 'de' }])
+  expect(calls.preferences).toEqual([{ ...EVERY_TAB, theme: 'dark', lineWidth: 'wide', spellcheck: false, documentsFolder: '/work/exports', autosaveSeconds: 30, livePauseSeconds: 45, liveGapSeconds: 600, disclosureLanguage: 'de' }])
 
   // and the window is as set: dark, wide lines, no spelling marks, "Open" starts in the folder, live review says its pace
   expect(root.dataset.theme).toBe('dark')
@@ -1843,9 +1846,28 @@ test('with saving by itself on, the text is saved once the author pauses', async
   await screen.findByText('saved')
 })
 
-test('a tab the author hides is out of the row, and comes back while it is opened or live review is on', async () => {
+test('the row holds four tabs as standard, and the author adds the others in the settings', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const row = () => within(screen.getByRole('tablist')).getAllByRole('tab').map(tab => tab.textContent?.replace(/\d+$/, ''))
+  expect(row()).toEqual(['Ask', 'Experts', 'Sources', 'Log'])
+
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Settings' }))
+  await user.click(dialog.getByRole('tab', { name: 'Text and look' }))
+  for (const name of ['Live review', 'Plan', 'Project']) expect((dialog.getByRole('checkbox', { name }) as HTMLInputElement).checked).toBe(false)
+  for (const name of ['Experts', 'Sources', 'Log']) expect((dialog.getByRole('checkbox', { name }) as HTMLInputElement).checked).toBe(true)
+  await user.click(dialog.getByRole('checkbox', { name: 'Plan' }))
+  await user.click(dialog.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.preferences.at(-1)).toMatchObject({ hiddenTabs: ['live', 'project'] }))
+  await waitFor(() => expect(row()).toEqual(['Ask', 'Experts', 'Plan', 'Sources', 'Log']))
+})
+
+test('a tab the author hides is out of the row, and comes back while it is opened or live review is on', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB } })
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
   const row = () => within(screen.getByRole('tablist')).getAllByRole('tab').map(tab => tab.textContent?.replace(/\d+$/, ''))
@@ -2585,7 +2607,7 @@ test('a classification can be changed afterwards', async () => {
 
 test('a document on its own becomes the first file of a project, and files are added to it', async () => {
   const user = userEvent.setup()
-  const { api, calls } = standIn()
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB } })
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Project' }))
@@ -2640,7 +2662,7 @@ test('a file of a project can be exported and disclosed alone or with the whole 
 
 test('the AI reads the other files of a project only when the author allows it', async () => {
   const user = userEvent.setup()
-  const { api, calls } = standIn({ book: ['thesis.md', 'method.md'] })
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB }, book: ['thesis.md', 'method.md'] })
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Project' }))
@@ -2655,7 +2677,7 @@ test('the AI reads the other files of a project only when the author allows it',
 
 test('an explanation shows one line, and the rest only when it is asked for', async () => {
   const user = userEvent.setup()
-  const { api } = standIn()
+  const { api } = standIn({ settings: { preferences: EVERY_TAB } })
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Project' }))
@@ -2677,7 +2699,7 @@ test('an explanation shows one line, and the rest only when it is asked for', as
 
 test('the project tab shows every file against its plan and the whole against its target, and opens, orders, renames and takes out files', async () => {
   const user = userEvent.setup()
-  const { api, calls } = standIn({ book: ['thesis.md', 'method.md', 'results.md'] })
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB }, book: ['thesis.md', 'method.md', 'results.md'] })
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
   await user.click(screen.getByRole('tab', { name: 'Project' }))

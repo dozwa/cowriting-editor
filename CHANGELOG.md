@@ -278,6 +278,10 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- **Four tabs as standard: Ask, Experts, Sources and Log.** Live review, Plan and Project are
+  out of the row until you tick them in the settings (Text and look). Their shortcuts open them
+  as before, and a live review that is on is still said in the status bar. Settings you saved
+  before keep the tabs you had.
 - **The editor is now called QuesKat** (formerly CoWriting Editor), so that it is not mistaken for
   other software. Its repository is `github.com/dozwa/queskat`. Nothing you made is lost: the
   first time a document is opened, its folder's `.cowriting` is copied to `.queskat`; at the first

@@ -97,6 +97,8 @@ fn a_file_from_an_older_version_or_one_edited_by_hand_still_reads() {
     // hidden tabs: only tabs there are, each once, and never "ask", so the panel is not empty
     let hidden = Preferences { hidden_tabs: vec!["log".into(), "ask".into(), "nothing".into(), "live".into(), "log".into()], ..Default::default() }.within_limits();
     assert_eq!(hidden.hidden_tabs, ["live", "log"]);
+    // as standard only Ask, Experts, Sources and Log are in the row
+    assert_eq!(Preferences::default().within_limits().hidden_tabs, ["live", "scope", "project"]);
 
     // saved states: none unless switched on, then as many as said, within what is sensible
     assert_eq!(Preferences::default().states_to_keep(), 0);

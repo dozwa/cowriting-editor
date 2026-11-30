@@ -58,7 +58,8 @@ export const STANDARD: Preferences = {
   uiSize: 'standard',
   spellcheck: true,
   calm: false,
-  hiddenTabs: [],
+  // the four a first document needs are in the row; the others the author adds in the settings
+  hiddenTabs: ['live', 'scope', 'project'],
   autosaveSeconds: 0,
   keepStates: false,
   keptStates: 10,

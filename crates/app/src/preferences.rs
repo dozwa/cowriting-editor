@@ -89,7 +89,8 @@ impl Default for Preferences {
             ui_size: "standard".into(),
             spellcheck: true,
             calm: false,
-            hidden_tabs: Vec::new(),
+            // the four a first document needs are in the row; the others the author adds in the settings
+            hidden_tabs: vec!["live".into(), "scope".into(), "project".into()],
             autosave_seconds: 0,
             keep_states: false,
             kept_states: 10,
