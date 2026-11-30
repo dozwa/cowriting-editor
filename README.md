@@ -78,16 +78,17 @@ How the two are steered is in [`DEVELOPING.md`](DEVELOPING.md), signing and rele
 
 ## What changed
 
-**0.1.0, alpha (2026-11-24):** the first alpha. Ask, classify, log and disclosure; experts and
-live review; plan, references and export to PDF and Word; installers for macOS, Windows and Linux.
-
-**On `dev`, for the next alpha:** the new name QuesKat and its logo; projects of several files;
+**0.2.1, alpha (2026-11-30):** the new name QuesKat and its logo; projects of several files;
 going back to a saved state with the record of AI use; chats from other AI tools kept in the
 record; type and layout of a PDF and a Word file, with a preview and kept layouts; find and
 replace, pictures by button, drop and paste, comment out, a count of words and characters;
-updates from inside the app; terms of use; four tabs in the side panel as standard.
+updates from inside the app (built, still switched off); terms of use; four tabs in the side
+panel as standard.
 
-Every change in detail: [`CHANGELOG.md`](CHANGELOG.md).
+**0.1.0, alpha (2026-11-24):** the first alpha. Ask, classify, log and disclosure; experts and
+live review; plan, references and export to PDF and Word; installers for macOS, Windows and Linux.
+
+What `dev` holds beyond the last alpha is at the top of the changelog. Every change in detail: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Privacy and licence
 
