@@ -5,7 +5,7 @@
 //! the document with the question instead (`Backend::uses_tools`).
 
 use async_trait::async_trait;
-use cowriting_core::backend::{Backend, BackendError, Block, Message, ModelReply, ModelRequest, Role, Stop};
+use queskat_core::backend::{Backend, BackendError, Block, Message, ModelReply, ModelRequest, Role, Stop};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 

@@ -21,10 +21,37 @@ pub trait Host: Send + Sync {
     fn folders(&self, path: &str) -> io::Result<Vec<String>>;
     /// Moves a file, or a folder with everything in it, creating the folders above its new place.
     fn rename(&self, from: &str, to: &str) -> io::Result<()>;
+    /// Copies a folder with everything in it; the original stays as it is.
+    fn copy_folder(&self, from: &str, to: &str) -> io::Result<()> {
+        for name in self.list(from)? {
+            self.write(&format!("{to}/{name}"), &self.read(&format!("{from}/{name}"))?)?;
+        }
+        for name in self.folders(from)? {
+            self.copy_folder(&format!("{from}/{name}"), &format!("{to}/{name}"))?;
+        }
+        Ok(())
+    }
     /// Now, as ISO 8601 in UTC with milliseconds: `2026-11-23T10:00:00.000Z`.
     fn now(&self) -> String;
     /// A new log id: 12 hex characters.
     fn new_id(&self) -> String;
+}
+
+/// Copies a file, or a folder with everything in it, byte for byte.
+fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
+    if from.is_dir() {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            copy_tree(&entry.path(), &to.join(entry.file_name()))?;
+        }
+        Ok(())
+    } else {
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::copy(from, to).map(|_| ())
+    }
 }
 
 /// A moment as ISO 8601 in UTC with milliseconds.
@@ -107,24 +134,16 @@ impl Host for DiskHost {
             return Ok(());
         }
         // another drive: copy everything, then remove the original
-        fn copy(from: &Path, to: &Path) -> io::Result<()> {
-            if from.is_dir() {
-                std::fs::create_dir_all(to)?;
-                for entry in std::fs::read_dir(from)? {
-                    let entry = entry?;
-                    copy(&entry.path(), &to.join(entry.file_name()))?;
-                }
-                Ok(())
-            } else {
-                std::fs::copy(from, to).map(|_| ())
-            }
-        }
-        copy(Path::new(from), Path::new(to))?;
+        copy_tree(Path::new(from), Path::new(to))?;
         if Path::new(from).is_dir() {
             std::fs::remove_dir_all(from)
         } else {
             std::fs::remove_file(from)
         }
+    }
+
+    fn copy_folder(&self, from: &str, to: &str) -> io::Result<()> {
+        copy_tree(Path::new(from), Path::new(to))
     }
 
     fn now(&self) -> String {

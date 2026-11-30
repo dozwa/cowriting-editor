@@ -1,10 +1,10 @@
 //! A document set back to an earlier saved state: the log keeps every line, and what was logged
 //! between that state and the setting back does not count for the text as it is now.
 
-use cowriting_core::disclosure::{disclosure, DocFormat, Lang, Profile};
-use cowriting_core::host::{Host, MemoryHost};
-use cowriting_core::log::{in_force, parse_log, Log};
-use cowriting_core::types::LogEntry;
+use queskat_core::disclosure::{disclosure, DocFormat, Lang, Profile};
+use queskat_core::host::{Host, MemoryHost};
+use queskat_core::log::{in_force, parse_log, Log};
+use queskat_core::types::LogEntry;
 use std::sync::Arc;
 
 fn asked(id: &str, minute: u32) -> String {

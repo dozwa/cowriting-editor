@@ -1,7 +1,7 @@
 //! The terms of use: what they have to say, and when the author is asked to agree.
 
-use cowriting_app::terms::{self, Asking};
-use cowriting_app::usage;
+use queskat_app::terms::{self, Asking};
+use queskat_app::usage;
 use serde_json::Value;
 
 #[test]
@@ -41,13 +41,13 @@ fn nobody_is_asked_to_agree_to_a_draft() {
     // as the editor is built now: the provider's name and address are still to fill in
     assert!(!usage::is_complete(terms::text("en")) && !usage::is_complete(terms::text("de")));
     assert!(!terms::is_in_force());
-    let nowhere = std::env::temp_dir().join("cowriting-terms-no-such-state.json");
+    let nowhere = std::env::temp_dir().join("queskat-terms-no-such-state.json");
     assert_eq!(terms::asking(&nowhere), Asking { is_due: false, is_change: false, version: terms::VERSION });
 }
 
 #[test]
 fn the_author_is_asked_at_the_first_start_and_again_when_the_texts_changed() {
-    let folder = std::env::temp_dir().join(format!("cowriting-terms-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("queskat-terms-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let state = folder.join("state.json");

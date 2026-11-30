@@ -1,14 +1,14 @@
 //! Saved states of a document: kept where the author wants them, gone back to with the record of
 //! AI use, and never by cutting the log.
 
-use cowriting_app::{make_backend, BackendSettings, ExportOptions, Session};
-use cowriting_core::host::{Host, MemoryHost};
-use cowriting_core::turn::Ask;
+use queskat_app::{make_backend, BackendSettings, ExportOptions, Session};
+use queskat_core::host::{Host, MemoryHost};
+use queskat_core::turn::Ask;
 use serde_json::json;
 use std::sync::Arc;
 
 const DOCUMENT: &str = "/work/thesis.md";
-const STATES: &str = "/work/.cowriting/thesis.md/states";
+const STATES: &str = "/work/.queskat/thesis.md/states";
 const TEXT: &str = "# Walking breaks\n\nWe recruited 48 subjects from two offices.\n";
 const SENTENCE: &str = "Participants were randomly assigned to the walking or the sitting condition by a colleague who was not involved in data collection.";
 
@@ -72,8 +72,8 @@ fn at(host: &MemoryHost, time: &str) {
 }
 
 /// A backend that gives these answers in turn; the script is a real file, which is what the scripted backend reads.
-fn scripted(name: &str, answers: &[&str]) -> Box<dyn cowriting_core::backend::Backend> {
-    let script = std::env::temp_dir().join(format!("cowriting-states-{name}-{}.json", std::process::id()));
+fn scripted(name: &str, answers: &[&str]) -> Box<dyn queskat_core::backend::Backend> {
+    let script = std::env::temp_dir().join(format!("queskat-states-{name}-{}.json", std::process::id()));
     std::fs::write(&script, json!({ "replies": answers.iter().map(|text| json!({ "text": text })).collect::<Vec<_>>() }).to_string()).unwrap();
     let settings = BackendSettings { backend: format!("fake:{}", script.to_string_lossy()), model: "scripted".into(), base_url: String::new(), max_tokens: 0 };
     make_backend(&settings, None).unwrap()
@@ -130,8 +130,8 @@ fn states_are_kept_only_where_the_author_wants_them_as_many_as_they_said_and_not
     assert!(!host.files().keys().any(|path| path.ends_with("doc.json") || path.contains("/ai-log/")), "{:?}", host.files().keys());
     session.move_document("/work/drafts/chapter.md", "seven\n").unwrap();
     let files = host.files();
-    assert_eq!(files.keys().filter(|path| path.starts_with("/work/drafts/.cowriting/chapter.md/states/")).count(), 3, "{:?}", files.keys());
-    assert!(!files.keys().any(|path| path.ends_with("doc.json") || path.starts_with("/work/.cowriting")), "{:?}", files.keys());
+    assert_eq!(files.keys().filter(|path| path.starts_with("/work/drafts/.queskat/chapter.md/states/")).count(), 3, "{:?}", files.keys());
+    assert!(!files.keys().any(|path| path.ends_with("doc.json") || path.starts_with("/work/.queskat")), "{:?}", files.keys());
 }
 
 #[tokio::test(flavor = "current_thread")]

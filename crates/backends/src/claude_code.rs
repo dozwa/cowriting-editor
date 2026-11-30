@@ -8,7 +8,7 @@
 //! the call is stopped before the question is answered.
 
 use async_trait::async_trait;
-use cowriting_core::backend::{Backend, BackendError, Block, Message, ModelReply, ModelRequest, Role, RunTool, Stop, ToolDef};
+use queskat_core::backend::{Backend, BackendError, Block, Message, ModelReply, ModelRequest, Role, RunTool, Stop, ToolDef};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -17,8 +17,8 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::process::Command;
 
-/// The name the editor's tools are served under; Claude Code calls them `mcp__cowriting__<tool>`.
-const SERVER: &str = "cowriting";
+/// The name the editor's tools are served under; Claude Code calls them `mcp__queskat__<tool>`.
+const SERVER: &str = "queskat";
 /// How many tool calls one answer may make.
 const MAX_CALLS: usize = 40;
 
@@ -34,7 +34,7 @@ pub const MODELS: [(&str, &str); 3] = [("sonnet", "Claude Sonnet (the current on
 /// Where the author's `claude` is. An app started from the Dock or the Start menu does not get the shell's PATH.
 pub fn find_claude() -> Option<PathBuf> {
     // a path given outright is the only place looked at
-    if let Some(given) = std::env::var_os("COWRITING_CLAUDE").map(PathBuf::from) {
+    if let Some(given) = std::env::var_os("QUESKAT_CLAUDE").map(PathBuf::from) {
         return given.is_file().then_some(given);
     }
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|path| std::env::split_paths(&path).collect()).unwrap_or_default();
@@ -118,7 +118,7 @@ pub fn mcp_reply(request: &Value, tools: &[ToolDef], run_tool: &mut RunTool<'_>)
         "initialize" => Ok(json!({
             "protocolVersion": request["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
             "capabilities": { "tools": {} },
-            "serverInfo": { "name": "cowriting-editor", "version": env!("CARGO_PKG_VERSION") }
+            "serverInfo": { "name": "queskat", "version": env!("CARGO_PKG_VERSION") }
         })),
         "ping" => Ok(json!({})),
         "tools/list" => {
@@ -260,7 +260,7 @@ impl ClaudeCodeBackend {
         let fail = |message: String| BackendError { message };
         let token = token();
         // an empty folder of its own: nothing of a project is found, and nothing is left behind
-        let folder = std::env::temp_dir().join(format!("cowriting-claude-{token}"));
+        let folder = std::env::temp_dir().join(format!("queskat-claude-{token}"));
         std::fs::create_dir_all(&folder).map_err(|e| fail(format!("A working folder for Claude Code could not be made: {e}")))?;
         let outcome = self.run_in(&folder, &token, request, on_text, run_tool).await;
         let _ = std::fs::remove_dir_all(&folder);

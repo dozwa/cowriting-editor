@@ -11,7 +11,7 @@ export const tour = {
   steps: {
     welcome: {
       title: 'Sie schreiben, die KI liest',
-      text: 'CoWriting Editor ist ein Markdown-Editor mit einer KI, die Rückmeldung zu Ihrem Text gibt und ihn nie für Sie schreibt. Was Sie fragen und was sie antwortet, wird protokolliert, damit Sie Ihre KI-Nutzung am Ende ehrlich angeben können. Dieser Rundgang zeigt die Teile der Reihe nach und dauert etwa zwei Minuten.',
+      text: 'QuesKat ist ein Markdown-Editor mit einer KI, die Rückmeldung zu Ihrem Text gibt und ihn nie für Sie schreibt. Was Sie fragen und was sie antwortet, wird protokolliert, damit Sie Ihre KI-Nutzung am Ende ehrlich angeben können. Dieser Rundgang zeigt die Teile der Reihe nach und dauert etwa zwei Minuten.',
     },
     ai: {
       title: 'Die KI wählen',

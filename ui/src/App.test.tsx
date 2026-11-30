@@ -85,7 +85,7 @@ function standIn(options: { /** Headings of the second level the document has. *
   }
   const figure = { palette: { H: '#6b4226' }, sprite: ['.HH.', 'HSSH'], prompt: 'You are an expert. Your perspective: the weak points.', isPromptEdited: false }
   let folder = 'images'
-  let project: ProjectView = { files: [], overrides: {}, folder: '/home/me/.config/cowriting-editor/projects/thesis.md-1' }
+  let project: ProjectView = { files: [], overrides: {}, folder: '/home/me/.config/queskat/projects/thesis.md-1' }
   const experts: Expert[] = [
     { id: 'reviewer-2', name: 'Reviewer #2', short: 'Reviewer #2', role: 'Weaknesses, limitations, tough questions', category: 'feedback', isCustom: false, isMember: true, brief: '', ...figure },
     { id: 'clinician', name: 'The Clinician', short: 'Clinician', role: 'Clinical relevance', category: 'content', isCustom: false, isMember: false, brief: '', ...figure },
@@ -102,7 +102,7 @@ function standIn(options: { /** Headings of the second level the document has. *
     chars: { withSpaces: 12345, withoutSpaces: 10321 },
     savedStates: states.length,
   })
-  let settings: SettingsView = { backend: 'anthropic', model: 'claude-opus-5-5', baseUrl: '', maxTokens: 0, general: { backend: 'anthropic', model: 'claude-opus-5-5', baseUrl: '', maxTokens: 0 }, isAiOwn: false, preferences: { ...STANDARD }, version: '0.1.0', system: 'macos aarch64', feedbackByMail: true, contact: 'me@example.org', repository: 'https://github.com/dozwa/cowriting-editor', asking: { isDue: false, withStar: true }, showTour: false, usage: { isAvailable: false, isAsked: false, installation: null }, terms: { isDue: false, isChange: false, version: '2026-11-28' }, canCheckForUpdate: options.update !== undefined, notices: [], settingsFolder: '/home/me/.config/cowriting-editor', hasKey: options.isReady ?? true, isReady: options.isReady ?? true, modelStatus: 'tested', isFirstRun: false, openAtStart: '/work/thesis.md', ...options.settings }
+  let settings: SettingsView = { backend: 'anthropic', model: 'claude-opus-5-5', baseUrl: '', maxTokens: 0, general: { backend: 'anthropic', model: 'claude-opus-5-5', baseUrl: '', maxTokens: 0 }, isAiOwn: false, preferences: { ...STANDARD }, version: '0.1.0', system: 'macos aarch64', feedbackByMail: true, contact: 'me@example.org', repository: 'https://github.com/dozwa/queskat', asking: { isDue: false, withStar: true }, showTour: false, usage: { isAvailable: false, isAsked: false, installation: null }, terms: { isDue: false, isChange: false, version: '2026-11-28' }, canCheckForUpdate: options.update !== undefined, notices: [], settingsFolder: '/home/me/.config/queskat', hasKey: options.isReady ?? true, isReady: options.isReady ?? true, modelStatus: 'tested', isFirstRun: false, openAtStart: '/work/thesis.md', ...options.settings }
   const api: Api = {
     sendFeedback: async (way, title, text) => void calls.feedback.push([way, title, text]),
     termsText: async language => (language === 'de' ? '# Nutzungsbedingungen\n\nDer Anbieter haftet nicht.' : '# Terms of use\n\nThe provider is not liable.'),
@@ -134,9 +134,9 @@ function standIn(options: { /** Headings of the second level the document has. *
     usagePreview: async () => ['{ "kind": "start", "installation": "(a random number, made when you agree)" }', '{ "kind": "session", "aiRequests": 0 }'],
     privacyStatement: async language => (language === 'de' ? 'Datenschutzerklärung: Nutzungszahlen' : 'Privacy statement: usage figures'),
     recordSeen: async () => {},
-    recentDiagnostics: async () => ['2026-11-24T10:01:00.000Z start CoWriting Editor 0.1.0, macos aarch64', '2026-11-24T10:02:10.500Z call exportDocument failed 4012ms: pandoc ended with <path>', '2026-11-24T10:02:11.000Z document at-failed-export: 41 bytes, 41 characters, 4 lines'].join('\n'),
+    recentDiagnostics: async () => ['2026-11-24T10:01:00.000Z start QuesKat 0.1.0, macos aarch64', '2026-11-24T10:02:10.500Z call exportDocument failed 4012ms: pandoc ended with <path>', '2026-11-24T10:02:11.000Z document at-failed-export: 41 bytes, 41 characters, 4 lines'].join('\n'),
     clearDiagnostics: async () => void calls.support.push('log deleted'),
-    pickReportFile: async () => '/work/cowriting-report.txt',
+    pickReportFile: async () => '/work/queskat-report.txt',
     writeReportFile: async (target, minutes, documentText) => void calls.reportFiles.push([target, minutes, documentText]),
     stateExternal: async stated => {
       calls.project.push(['state', stated])
@@ -231,7 +231,7 @@ function standIn(options: { /** Headings of the second level the document has. *
       const other = book !== null && last(path) !== 'thesis.md'
       return { path, name: other ? last(path) : 'thesis.md', text: other ? `# ${last(path)}\n` : '# Thesis\n\nWe recruited 48 subjects.\n', language: 'en', orphans: options.orphans ?? [], notices: options.notices ?? [] }
     },
-    pickProject: async document => document.replace(/thesis\.md$/, 'book.cowriting.json'),
+    pickProject: async document => document.replace(/thesis\.md$/, 'book.queskat.json'),
     pickProjectFile: async folder => `${folder}/results.md`,
     projectFiles: async text => {
       if (book === null) return null
@@ -240,7 +240,7 @@ function standIn(options: { /** Headings of the second level the document has. *
         const planned = name === 'method.md' ? { target: 400, progress: 0.25, points: 4, pointsMade: 1 } : { points: 0, pointsMade: 0 }
         return { path: `/work/${name}`, name, words: isOpen ? text.split(/\s+/).filter(Boolean).length : 100, ...planned, isMissing: false, isOpen }
       })
-      return { path: '/work/book.cowriting.json', name: 'book', goal: book.goal, ...(book.words === undefined ? {} : { wordsTarget: book.words }), words: files.reduce((sum, file) => sum + file.words, 0), chars: 9000, aiReadsFiles: book.aiReadsFiles ?? false, files }
+      return { path: '/work/book.queskat.json', name: 'book', goal: book.goal, ...(book.words === undefined ? {} : { wordsTarget: book.words }), words: files.reduce((sum, file) => sum + file.words, 0), chars: 9000, aiReadsFiles: book.aiReadsFiles ?? false, files }
     },
     makeProject: async path => {
       calls.files.push(['make', path])
@@ -328,7 +328,7 @@ function standIn(options: { /** Headings of the second level the document has. *
     pickWordTemplate: async () => '/templates/faculty.docx',
     previewDocument: async (format, documentText, pdf) => {
       calls.previews.push([format, documentText, pdf])
-      return { path: `/tmp/cowriting-preview/thesis.${format}`, cited: 2, fromZotero: 0, missing: [], warnings: [], missingFonts: [] }
+      return { path: `/tmp/queskat-preview/thesis.${format}`, cited: 2, fromZotero: 0, missing: [], warnings: [], missingFonts: [] }
     },
     exportDocument: async (format, target, documentText, pdf) => {
       calls.exports.push([format, target, documentText])
@@ -473,7 +473,7 @@ function standIn(options: { /** Headings of the second level the document has. *
       experts.push({ id: 'health-economist', name, short: name, role, category: 'content', isCustom: true, isMember: true, brief: '', ...figure })
       return 'health-economist'
     },
-    exportDisclosure: async o => (calls.exported.push(o), { paths: ['/work/.cowriting/thesis.md/disclosure/ai-register.en.md'], register: '# AI register (disclosure of AI use)' }),
+    exportDisclosure: async o => (calls.exported.push(o), { paths: ['/work/.queskat/thesis.md/disclosure/ai-register.en.md'], register: '# AI register (disclosure of AI use)' }),
   }
   return { api, calls }
 }
@@ -521,7 +521,7 @@ test('the author asks, reads the answer, classifies it, and the log shows the ch
   await user.click(screen.getByRole('button', { name: 'Disclosure…' }))
   expect(screen.getByText(/One AI input is not classified yet/)).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Write the disclosure' }))
-  await screen.findByText('/work/.cowriting/thesis.md/disclosure/ai-register.en.md')
+  await screen.findByText('/work/.queskat/thesis.md/disclosure/ai-register.en.md')
   expect(calls.exported).toEqual([{ language: 'en', format: 'md', withPrompts: false, withAnswers: false, withOutside: false }])
   // it lies in a hidden folder: it can be shown there, and its text copied
   const copied: string[] = []
@@ -530,7 +530,7 @@ test('the author asks, reads the answer, classifies it, and the log shows the ch
   const message = within(screen.getByRole('dialog', { name: 'Disclosure written' }))
   expect(message.getByText('ai-register.en.md')).toBeTruthy()
   await user.click(message.getByRole('button', { name: 'Show in its folder' }))
-  expect(calls.picked).toEqual(['folder:/work/.cowriting/thesis.md/disclosure/ai-register.en.md'])
+  expect(calls.picked).toEqual(['folder:/work/.queskat/thesis.md/disclosure/ai-register.en.md'])
   // closed, the dialog behind it still holds the text, to read and to copy
   await user.click(message.getByRole('button', { name: 'Close' }))
   expect(screen.queryByRole('dialog', { name: 'Disclosure written' })).toBeNull()
@@ -1191,7 +1191,7 @@ test('a project keeps its own layout, and a project without one starts from what
   const user = userEvent.setup()
   windowStorage()
   // chosen in some other project on this computer
-  localStorage.setItem('cowriting.pdf', JSON.stringify({ engine: null, paper: 'letter', layout: { ...STANDARD_LAYOUT, marginCm: 4 } }))
+  localStorage.setItem('queskat.pdf', JSON.stringify({ engine: null, paper: 'letter', layout: { ...STANDARD_LAYOUT, marginCm: 4 } }))
   const first = standIn()
   const { unmount } = render(<App api={first.api} makeEditor={plainEditor} />)
   await documentOpened()
@@ -1341,7 +1341,7 @@ test('a preview sets the document with the layout as it is now and opens it, wit
   expect((await screen.findByRole('status')).textContent).toContain('nothing was written beside your document')
   // the temporary file is opened; no export was made and no place was asked for
   expect(calls.previews.map(([format, , pdf]) => [format, pdf.layout.marginCm])).toEqual([['pdf', 3]])
-  expect(calls.picked).toEqual(['open:/tmp/cowriting-preview/thesis.pdf'])
+  expect(calls.picked).toEqual(['open:/tmp/queskat-preview/thesis.pdf'])
   expect(calls.exports).toEqual([])
   // a change makes the preview old: its note goes
   await user.selectOptions(screen.getByLabelText('Margins'), '2')
@@ -1349,7 +1349,7 @@ test('a preview sets the document with the layout as it is now and opens it, wit
   // a Word file can be looked at the same way
   await user.selectOptions(screen.getByLabelText('Format'), 'docx')
   await user.click(screen.getByRole('button', { name: 'Preview' }))
-  await waitFor(() => expect(calls.picked[1]).toBe('open:/tmp/cowriting-preview/thesis.docx'))
+  await waitFor(() => expect(calls.picked[1]).toBe('open:/tmp/queskat-preview/thesis.docx'))
 })
 
 test('the layout a document sets in its front matter is named', () => {
@@ -1795,7 +1795,7 @@ test('the settings change how the editor looks at once, keep it on Save, and put
   // everything but the AI goes back to how the editor came
   dialog = await openSection('About')
   expect(dialog.getByText('version 0.1.0')).toBeTruthy()
-  expect(dialog.getByText('/home/me/.config/cowriting-editor')).toBeTruthy()
+  expect(dialog.getByText('/home/me/.config/queskat')).toBeTruthy()
   await user.click(dialog.getByRole('button', { name: 'Show the folder' }))
   expect(calls.picked).toContain('shown')
   await user.click(dialog.getByRole('button', { name: 'Everything but the AI back to standard' }))
@@ -2060,7 +2060,7 @@ test('a bug is reported from a button everybody sees, in three parts, and goes o
   await user.type(dialog.getByLabelText(/What happened/), 'Nothing arrives.')
   await user.type(dialog.getByLabelText(/What you expected/), 'A PDF.')
   const outgoing = () => (dialog.getByLabelText(/What goes out/) as HTMLTextAreaElement).value
-  expect(outgoing()).toBe('Bug: Export stops\n\nWhat I did:\nChose PDF.\n\nWhat happened:\nNothing arrives.\n\nWhat I expected:\nA PDF.\n\n---\nCoWriting Editor 0.1.0, macos aarch64\nShown in: en\nAI: anthropic, model claude-opus-5-5')
+  expect(outgoing()).toBe('Bug: Export stops\n\nWhat I did:\nChose PDF.\n\nWhat happened:\nNothing arrives.\n\nWhat I expected:\nA PDF.\n\n---\nQuesKat 0.1.0, macos aarch64\nShown in: en\nAI: anthropic, model claude-opus-5-5')
   expect(outgoing()).not.toContain('48 subjects')
   expect(calls.feedback).toEqual([])
 
@@ -2068,19 +2068,19 @@ test('a bug is reported from a button everybody sees, in three parts, and goes o
   const withLog = dialog.getByRole('checkbox', { name: /technical log of the last 10 minutes/ }) as HTMLInputElement
   expect(withLog.checked).toBe(false)
   await user.click(withLog)
-  await waitFor(() => expect(outgoing()).toContain('--- Technical log, last 10 minutes ---\n10:01:00 start CoWriting Editor 0.1.0, macos aarch64\n10:02:10 call exportDocument failed 4012ms: pandoc ended with <path>\n10:02:11 document at-failed-export'))
+  await waitFor(() => expect(outgoing()).toContain('--- Technical log, last 10 minutes ---\n10:01:00 start QuesKat 0.1.0, macos aarch64\n10:02:10 call exportDocument failed 4012ms: pandoc ended with <path>\n10:02:11 document at-failed-export'))
   expect(outgoing()).not.toContain('48 subjects')
   await user.click(withLog)
   expect(outgoing()).not.toContain('Technical log')
 
   // a file to attach holds the log; the document's text goes into it only after the author agreed
   await user.click(dialog.getByRole('button', { name: 'Save a file to attach…' }))
-  await waitFor(() => expect(calls.reportFiles).toEqual([['/work/cowriting-report.txt', 10, null]]))
+  await waitFor(() => expect(calls.reportFiles).toEqual([['/work/queskat-report.txt', 10, null]]))
   expect(dialog.getByRole('status').textContent).toContain('without any text of yours')
   await user.click(dialog.getByRole('checkbox', { name: /Put the text of my document into this file too/ }))
   expect(dialog.getByText(/An issue on GitHub is public/)).toBeTruthy()
   await user.click(dialog.getByRole('button', { name: 'Save a file to attach…' }))
-  await waitFor(() => expect(calls.reportFiles.at(-1)).toEqual(['/work/cowriting-report.txt', 10, expect.stringContaining('We recruited 48 subjects.')]))
+  await waitFor(() => expect(calls.reportFiles.at(-1)).toEqual(['/work/queskat-report.txt', 10, expect.stringContaining('We recruited 48 subjects.')]))
   expect(dialog.getByRole('status').textContent).toContain('with the text of your document')
   expect(outgoing()).not.toContain('48 subjects')
 
@@ -2096,7 +2096,7 @@ test('a bug is reported from a button everybody sees, in three parts, and goes o
   const settings = within(screen.getByRole('dialog', { name: 'Settings' }))
   await user.click(settings.getByRole('tab', { name: 'About' }))
   settings.getByText('me@example.org')
-  await user.click(settings.getByRole('button', { name: 'github.com/dozwa/cowriting-editor' }))
+  await user.click(settings.getByRole('button', { name: 'github.com/dozwa/queskat' }))
   expect(calls.pages).toEqual(['repository'])
   await user.click(settings.getByRole('button', { name: 'Give feedback…' }))
   const feedback = within(screen.getByRole('dialog', { name: 'Feedback' }))
@@ -2594,7 +2594,7 @@ test('a document on its own becomes the first file of a project, and files are a
   // what is typed is saved before the document is opened again as the project's first file
   await user.type(screen.getByLabelText('Document'), 'More.')
   await user.click(screen.getByRole('button', { name: 'Make a project of several files…' }))
-  await waitFor(() => expect(calls.files).toEqual([['make', '/work/book.cowriting.json']]))
+  await waitFor(() => expect(calls.files).toEqual([['make', '/work/book.queskat.json']]))
   expect(calls.saved.at(-1)).toContain('More.')
   const files = within(await screen.findByRole('list', { name: 'Files' }))
   expect(files.getByText('thesis.md').getAttribute('aria-current')).toBe('true')

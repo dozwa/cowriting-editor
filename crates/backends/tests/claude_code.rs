@@ -1,9 +1,9 @@
 //! Claude Code as a backend: what it is started with, how its event stream is read, and how the
 //! editor's tools are served to it. The process itself is replaced by a stand-in script.
 
-use cowriting_backends::claude_code::{arguments, mcp_reply, prompt_of, Heard};
-use cowriting_core::backend::{Message, ToolDef};
-use cowriting_core::tools::tool_defs;
+use queskat_backends::claude_code::{arguments, mcp_reply, prompt_of, Heard};
+use queskat_core::backend::{Message, ToolDef};
+use queskat_core::tools::tool_defs;
 use serde_json::{json, Value};
 
 #[test]
@@ -18,10 +18,10 @@ fn claude_code_is_started_with_none_of_its_own_tools_and_none_of_the_authors_set
     }
     // the only server is the editor's, and only its tools are allowed
     let config: Value = serde_json::from_str(after("--mcp-config").unwrap()).unwrap();
-    assert_eq!(config, json!({ "mcpServers": { "cowriting": { "type": "http", "url": "http://127.0.0.1:4000/mcp/tok", "headers": { "Authorization": "Bearer tok" } } } }));
+    assert_eq!(config, json!({ "mcpServers": { "queskat": { "type": "http", "url": "http://127.0.0.1:4000/mcp/tok", "headers": { "Authorization": "Bearer tok" } } } }));
     let allowed: Vec<&str> = after("--allowedTools").unwrap().split(',').collect();
     assert_eq!(allowed.len(), tool_defs().len());
-    assert!(allowed.iter().all(|tool| tool.starts_with("mcp__cowriting__")) && allowed.contains(&"mcp__cowriting__write_note"));
+    assert!(allowed.iter().all(|tool| tool.starts_with("mcp__queskat__")) && allowed.contains(&"mcp__queskat__write_note"));
     // a model that gets no tools gets no server either
     let bare = arguments("haiku", "/tmp/x/system.txt", &[], Some(("http://127.0.0.1:4000/mcp/tok", "tok")));
     assert!(!bare.iter().any(|arg| arg == "--mcp-config" || arg == "--allowedTools"));
@@ -46,7 +46,7 @@ fn the_editors_tools_are_served_and_every_call_goes_through_the_turn() {
         if name == "write_note" {
             ("Saved the note.".to_string(), false)
         } else {
-            ("CoWriting: refused.".to_string(), true)
+            ("QuesKat: refused.".to_string(), true)
         }
     };
     let hello = mcp_reply(&json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": { "protocolVersion": "2025-11-25" } }), &tools, &mut run).unwrap();
@@ -89,7 +89,7 @@ fn the_event_stream_gives_text_as_it_comes_the_model_that_answered_and_how_it_en
 
     // a Claude Code that kept a tool of its own is noticed at once
     let mut own = Heard::default();
-    own.line(&json!({ "type": "system", "subtype": "init", "tools": ["mcp__cowriting__read_document", "Bash"] }).to_string(), &mut |_: &str| {});
+    own.line(&json!({ "type": "system", "subtype": "init", "tools": ["mcp__queskat__read_document", "Bash"] }).to_string(), &mut |_: &str| {});
     assert_eq!(own.foreign_tool.as_deref(), Some("Bash"));
     // not signed in: the author is told what to do, in plain words
     let mut out = Heard::default();
@@ -105,10 +105,10 @@ fn the_event_stream_gives_text_as_it_comes_the_model_that_answered_and_how_it_en
 
 #[cfg(unix)]
 mod turns {
-    use cowriting_backends::claude_code::ClaudeCodeBackend;
-    use cowriting_core::host::{Host, MemoryHost};
-    use cowriting_core::turn::{run_turn, Ask, TurnEvent, Workspace};
-    use cowriting_core::types::LogEntry;
+    use queskat_backends::claude_code::ClaudeCodeBackend;
+    use queskat_core::host::{Host, MemoryHost};
+    use queskat_core::turn::{run_turn, Ask, TurnEvent, Workspace};
+    use queskat_core::types::LogEntry;
     use std::sync::Arc;
 
     const DOCUMENT: &str = "/work/thesis.md";
@@ -118,7 +118,7 @@ mod turns {
         ClaudeCodeBackend::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/claude-code/stand-in.py"))
     }
 
-    async fn turn(question: &str) -> (Arc<MemoryHost>, Workspace, Result<cowriting_core::turn::TurnOutcome, cowriting_core::turn::TurnError>, Vec<TurnEvent>) {
+    async fn turn(question: &str) -> (Arc<MemoryHost>, Workspace, Result<queskat_core::turn::TurnOutcome, queskat_core::turn::TurnError>, Vec<TurnEvent>) {
         let host = Arc::new(MemoryHost::default());
         host.write(DOCUMENT, TEXT).unwrap();
         let workspace = Workspace::open(host.clone(), DOCUMENT, "0.1.0");
@@ -135,7 +135,7 @@ mod turns {
         assert_eq!(outcome.answer, "Reading.\n\nLine 3 says: 3| We recruited 48 subjects from two offices.\n\nDone.");
         assert_eq!((outcome.tools_used.clone(), outcome.refused, outcome.without_tools), (vec!["read_document".to_string(), "write_note".to_string()], 0, false));
         // the note is where notes go, marked as the AI's; the document is as it was
-        let note = host.read("/work/.cowriting/thesis.md/notes/glossary.md").unwrap();
+        let note = host.read("/work/.queskat/thesis.md/notes/glossary.md").unwrap();
         assert!(note.starts_with("<!-- AI-generated (sonnet)") && note.ends_with("- subjects: see participants"), "{note}");
         assert_eq!(host.read(DOCUMENT).unwrap(), TEXT);
         // the log names the backend, who serves it and the model that really answered
@@ -189,7 +189,7 @@ mod turns {
         assert!(error.contains("Claude Code on this computer is too old for the editor (version 1.0.123). Update it: run “claude update”"), "{error}");
         assert!(error.contains("npm install -g @anthropic-ai/claude-code@latest") && error.ends_with("(Claude Code said: error: unknown option '--tools')"), "{error}");
         assert!(!workspace.log.read().unwrap().iter().any(|e| matches!(e, LogEntry::Response(_))), "nothing was answered");
-        assert!(cowriting_backends::claude_code::too_old(None, "error: unknown option '--tools'").starts_with("Claude Code on this computer is too old for the editor. Update it"));
+        assert!(queskat_backends::claude_code::too_old(None, "error: unknown option '--tools'").starts_with("Claude Code on this computer is too old for the editor. Update it"));
         let host = Arc::new(MemoryHost::default());
         host.write(DOCUMENT, TEXT).unwrap();
         let workspace = Workspace::open(host.clone(), DOCUMENT, "0.1.0");

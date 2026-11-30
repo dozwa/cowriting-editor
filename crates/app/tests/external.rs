@@ -1,12 +1,12 @@
 //! AI use outside the editor is the author's own statement: judged by the log and the disclosure on disk.
 
-use cowriting_app::{ExportOptions, ExternalUse, Session};
-use cowriting_core::host::DiskHost;
+use queskat_app::{ExportOptions, ExternalUse, Session};
+use queskat_core::host::DiskHost;
 use std::sync::Arc;
 
 #[test]
 fn the_author_states_outside_ai_use_corrects_it_and_takes_it_back_and_the_disclosure_follows() {
-    let folder = std::env::temp_dir().join(format!("cowriting-external-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("queskat-external-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let document = folder.join("thesis.md").to_string_lossy().into_owned();
@@ -50,7 +50,7 @@ fn the_author_states_outside_ai_use_corrects_it_and_takes_it_back_and_the_disclo
     assert!(session.withdraw_external("nothing").is_err());
     let german = export("de");
     assert!(german.contains("Geprüft durch: Every result recomputed by hand.") && !german.contains("DeepL"), "{german}");
-    let log_folder = folder.join(".cowriting/thesis.md/ai-log");
+    let log_folder = folder.join(".queskat/thesis.md/ai-log");
     let log = std::fs::read_to_string(std::fs::read_dir(log_folder).unwrap().next().unwrap().unwrap().path()).unwrap();
     assert_eq!(log.lines().filter(|line| line.contains(r#""type":"external""#)).count(), 4);
     assert_eq!(std::fs::read_to_string(&document).unwrap(), "# Walking breaks\n");
@@ -59,7 +59,7 @@ fn the_author_states_outside_ai_use_corrects_it_and_takes_it_back_and_the_disclo
 
 /// A document in a folder of its own, and its open session.
 fn opened(name: &str) -> (std::path::PathBuf, Session) {
-    let folder = std::env::temp_dir().join(format!("cowriting-external-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("queskat-external-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let document = folder.join("thesis.md").to_string_lossy().into_owned();
@@ -82,7 +82,7 @@ fn exported(session: &Session, language: &str, format: &str) -> (String, String)
 
 #[test]
 fn chats_chosen_from_an_export_are_kept_with_a_statement_and_printed_in_the_appendix() {
-    use cowriting_app::outside::{conversations, NewAttachment};
+    use queskat_app::outside::{conversations, NewAttachment};
     let (folder, session) = opened("chats");
     let export = fixture("chatgpt-conversations.json");
 
@@ -115,7 +115,7 @@ fn chats_chosen_from_an_export_are_kept_with_a_statement_and_printed_in_the_appe
         [("chat", 2, "chatgpt", "intact"), ("chat", 2, "claude-code", "intact"), ("chat", 1, "pasted", "intact"), ("text", 0, "", "intact"), ("file", 0, "", "intact"),]
     );
     assert_eq!(kept[4].title, "thesis.md");
-    let external = folder.join(".cowriting/thesis.md/external");
+    let external = folder.join(".queskat/thesis.md/external");
     assert_eq!(std::fs::read_dir(&external).unwrap().count(), 5);
     // only what was chosen is beside the document: not the other conversation, not the branch left behind, not the tools' output
     let everything: String = std::fs::read_dir(&external).unwrap().map(|file| std::fs::read_to_string(file.unwrap().path()).unwrap()).collect();
@@ -182,7 +182,7 @@ fn chats_chosen_from_an_export_are_kept_with_a_statement_and_printed_in_the_appe
 
 #[test]
 fn text_pasted_from_a_kept_chat_is_found_and_the_disclosure_says_where_it_is_from() {
-    use cowriting_app::outside::NewAttachment;
+    use queskat_app::outside::NewAttachment;
     let (folder, session) = opened("paste");
     let answer = "A random slope lets the effect of walking breaks differ between participants, which a random intercept alone cannot express in the model.";
     session
@@ -207,7 +207,7 @@ fn text_pasted_from_a_kept_chat_is_found_and_the_disclosure_says_where_it_is_fro
 
 #[test]
 fn a_kept_chat_is_classified_like_an_answer_and_the_disclosure_says_what_was_done_with_it() {
-    use cowriting_app::outside::NewAttachment;
+    use queskat_app::outside::NewAttachment;
     let (folder, session) = opened("classified");
     let stated = ExternalUse {
         tool: "ChatGPT".into(),
@@ -256,7 +256,7 @@ fn a_kept_chat_is_classified_like_an_answer_and_the_disclosure_says_what_was_don
 
 #[test]
 fn the_ai_log_of_the_plugin_is_read_as_chats_that_can_be_kept_with_a_statement() {
-    use cowriting_app::outside::{conversations, NewAttachment};
+    use queskat_app::outside::{conversations, NewAttachment};
     let (_folder, session) = opened("plugin-log");
     let log = fixture("cowriting-plugin-log.jsonl");
     let found = conversations(&log).unwrap();

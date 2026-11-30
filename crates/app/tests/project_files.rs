@@ -1,10 +1,10 @@
 //! A project of several markdown files: one file beside them lists them. They share the experts,
 //! the linked files and the other settings; each keeps its own plan and log.
 
-use cowriting_app::{project_files, Session};
-use cowriting_core::host::DiskHost;
-use cowriting_core::project_file::ProjectFile;
-use cowriting_core::sidecar::Sidecar;
+use queskat_app::{project_files, Session};
+use queskat_core::host::DiskHost;
+use queskat_core::project_file::ProjectFile;
+use queskat_core::sidecar::Sidecar;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -12,7 +12,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Folder {
-        let path = std::env::temp_dir().join(format!("cowriting-files-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("queskat-files-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(path.join("book/chapters")).unwrap();
         Folder(path)
@@ -32,7 +32,7 @@ impl Folder {
     }
 
     fn listed(&self) -> Vec<String> {
-        ProjectFile::load(&DiskHost, &self.path("book/book.cowriting.json")).unwrap().files
+        ProjectFile::load(&DiskHost, &self.path("book/book.queskat.json")).unwrap().files
     }
 }
 
@@ -50,7 +50,7 @@ fn book(folder: &Folder) -> Session {
     folder.write("book/intro.md", INTRO);
     folder.write("book/chapters/method.md", METHOD);
     let alone = folder.open("book/intro.md");
-    assert_eq!(alone.make_project(&folder.path("book/book")).unwrap(), folder.path("book/book.cowriting.json"), "the project's file gets its ending");
+    assert_eq!(alone.make_project(&folder.path("book/book")).unwrap(), folder.path("book/book.queskat.json"), "the project's file gets its ending");
     let intro = folder.open("book/intro.md");
     intro.add_project_file(&folder.path("book/chapters/method.md")).unwrap();
     intro
@@ -66,10 +66,10 @@ fn a_single_document_becomes_the_first_file_of_a_project_and_keeps_its_experts_p
     alone.set_prompt("reviewer-2", "You are the kindest reviewer there is.").unwrap();
     alone.set_scope("## Goal\nSay why.\n\n## Targets\n- Words: 500\n", INTRO).unwrap();
     assert!(alone.project_overview(INTRO).unwrap().is_none(), "a document no project lists is a project of its own");
-    let doc_before = std::fs::read_to_string(folder.path("book/.cowriting/intro.md/doc.json")).unwrap();
+    let doc_before = std::fs::read_to_string(folder.path("book/.queskat/intro.md/doc.json")).unwrap();
 
-    alone.make_project(&folder.path("book/book.cowriting.json")).unwrap();
-    assert!(alone.make_project(&folder.path("book/other.cowriting.json")).unwrap_err().contains("already"), "a document is in one project only");
+    alone.make_project(&folder.path("book/book.queskat.json")).unwrap();
+    assert!(alone.make_project(&folder.path("book/other.queskat.json")).unwrap_err().contains("already"), "a document is in one project only");
 
     let intro = folder.open("book/intro.md");
     let view = intro.project_view();
@@ -77,7 +77,7 @@ fn a_single_document_becomes_the_first_file_of_a_project_and_keeps_its_experts_p
     assert!(view.folder.contains("project-"), "the shared settings are kept under the project's id: {}", view.folder);
     assert!(intro.party_view().experts.iter().any(|expert| expert.persona.prompt.contains("kindest")), "and so did the author's wording of an expert");
     assert!(intro.scope_view(INTRO).text.contains("Words: 500"), "the plan stays the file's own");
-    assert_eq!(std::fs::read_to_string(folder.path("book/.cowriting/intro.md/doc.json")).unwrap(), doc_before, "what is beside the document stays there");
+    assert_eq!(std::fs::read_to_string(folder.path("book/.queskat/intro.md/doc.json")).unwrap(), doc_before, "what is beside the document stays there");
     assert_eq!(std::fs::read_to_string(folder.path("book/intro.md")).unwrap(), INTRO, "and the manuscript is as it was");
 }
 
@@ -98,7 +98,7 @@ fn the_files_of_a_project_share_experts_and_linked_files_and_each_has_its_own_pl
     assert!(folder.open("book/intro.md").scope_view(INTRO).text.contains("Say why"), "and it leaves the first one's alone");
 
     // opening the project's file opens its first file
-    let (_, opened) = Session::open_in(Arc::new(DiskHost), &folder.path("book/book.cowriting.json"), Some(&folder.path("app/projects"))).unwrap();
+    let (_, opened) = Session::open_in(Arc::new(DiskHost), &folder.path("book/book.queskat.json"), Some(&folder.path("app/projects"))).unwrap();
     assert_eq!(opened.name, "intro.md");
 }
 
@@ -120,7 +120,7 @@ fn the_overview_counts_every_file_and_the_whole_against_the_projects_target() {
     let rows: Vec<_> = overview.files.iter().map(|row| (row.name.as_str(), row.is_open, row.is_missing)).collect();
     assert_eq!(rows, [("intro.md", true, false), ("chapters/method.md", false, false), ("gone.md", false, true)]);
     let (first, second) = (&overview.files[0], &overview.files[1]);
-    assert_eq!(first.words, cowriting_core::words::count_text_words(&typed, cowriting_core::words::Format::Markdown));
+    assert_eq!(first.words, queskat_core::words::count_text_words(&typed, queskat_core::words::Format::Markdown));
     assert_eq!((first.target, first.progress), (None, None), "a file without a plan has no target");
     assert_eq!((second.target, second.points, second.points_made), (Some(20.0), 2, 1));
     assert!(second.progress.is_some());
@@ -145,7 +145,7 @@ fn files_are_added_removed_and_ordered_without_touching_them() {
     assert!(intro.order_project_files(&[third.clone(), first.clone()]).unwrap_err().contains("leaves out"));
     assert!(intro.order_project_files(&[third.clone(), first.clone(), first.clone()]).is_err());
     // opening the project's file opens the file that is first now
-    assert_eq!(project_files::document_to_open(&DiskHost, &folder.path("book/book.cowriting.json")).unwrap(), project_files::native(&third));
+    assert_eq!(project_files::document_to_open(&DiskHost, &folder.path("book/book.queskat.json")).unwrap(), project_files::native(&third));
 
     intro.remove_project_file(&second).unwrap();
     assert_eq!(folder.listed(), ["results.md", "intro.md"]);
@@ -157,7 +157,7 @@ fn files_are_added_removed_and_ordered_without_touching_them() {
     // a file of one project is not added to another
     let other = folder.write("book/alone.md", "# Alone\n");
     let alone = folder.open("book/alone.md");
-    alone.make_project(&folder.path("book/second.cowriting.json")).unwrap();
+    alone.make_project(&folder.path("book/second.queskat.json")).unwrap();
     assert!(folder.open("book/alone.md").add_project_file(&first).unwrap_err().contains("belongs to the project book"));
     assert!(intro.add_project_file(&other).unwrap_err().contains("belongs to the project second"));
 }
@@ -168,7 +168,7 @@ fn a_renamed_or_moved_file_stays_in_the_project_with_its_log_and_plan() {
     let intro = book(&folder);
     let method = folder.open("book/chapters/method.md");
     method.set_scope("## Goal\nSay how.\n\n## Targets\n- Words: 20\n", METHOD).unwrap();
-    assert!(std::path::Path::new(&folder.path("book/chapters/.cowriting/method.md/doc.json")).exists());
+    assert!(std::path::Path::new(&folder.path("book/chapters/.queskat/method.md/doc.json")).exists());
 
     // another file of the project, from the list
     assert!(intro.rename_project_file(&folder.path("book/intro.md"), "start.md").unwrap_err().contains("Move"), "the open document goes through Move, with the text in the window");
@@ -178,7 +178,7 @@ fn a_renamed_or_moved_file_stays_in_the_project_with_its_log_and_plan() {
     assert_eq!(folder.listed(), ["intro.md", "chapters/methods.md"]);
     assert_eq!(std::fs::read_to_string(&renamed).unwrap(), METHOD);
     assert!(!std::path::Path::new(&folder.path("book/chapters/method.md")).exists());
-    assert!(std::path::Path::new(&folder.path("book/chapters/.cowriting/methods.md/doc.json")).exists(), "the log went with it");
+    assert!(std::path::Path::new(&folder.path("book/chapters/.queskat/methods.md/doc.json")).exists(), "the log went with it");
     assert!(folder.open("book/chapters/methods.md").scope_view(METHOD).text.contains("Say how"), "and so did its plan");
 
     // the open document, with "Move…"
@@ -193,8 +193,8 @@ fn without_a_folder_of_the_editors_the_shared_settings_are_beside_the_projects_f
     let folder = Folder::new("beside");
     folder.write("book/intro.md", INTRO);
     let open = || Session::open(Arc::new(DiskHost), &folder.path("book/intro.md")).unwrap().0;
-    open().make_project(&folder.path("book/book.cowriting.json")).unwrap();
-    assert_eq!(open().project_view().folder, Sidecar::for_document(&folder.path("book/book.cowriting.json")).dir());
+    open().make_project(&folder.path("book/book.queskat.json")).unwrap();
+    assert_eq!(open().project_view().folder, Sidecar::for_document(&folder.path("book/book.queskat.json")).dir());
 }
 
 /// A book whose second file has front matter, a footnote named like one of the first, and a picture in its own folder.
@@ -215,7 +215,7 @@ fn book_to_export(folder: &Folder) -> (Session, String) {
 fn the_whole_project_is_one_text_in_the_files_order_with_notes_and_pictures_that_still_fit() {
     let folder = Folder::new("whole");
     let (_, intro) = book_to_export(&folder);
-    let project = folder.path("book/book.cowriting.json");
+    let project = folder.path("book/book.queskat.json");
     // the open document counts as it is in the window, saved or not
     let in_window = intro.replace("Walking breaks help.", "Walking breaks help a lot.");
     let whole = project_files::whole(&DiskHost, &project, Some((&folder.path("book/intro.md"), &in_window))).unwrap();
@@ -233,8 +233,8 @@ fn the_whole_project_is_one_text_in_the_files_order_with_notes_and_pictures_that
 
 #[test]
 fn an_export_of_the_whole_project_holds_every_file_and_one_of_a_single_document_is_as_before() {
-    use cowriting_app::export::find_program;
-    use cowriting_app::{FileFormat, PdfChoice, WholeExport};
+    use queskat_app::export::find_program;
+    use queskat_app::{FileFormat, PdfChoice, WholeExport};
     let folder = Folder::new("whole-export");
     let (session, intro) = book_to_export(&folder);
     let offered = session.whole_export().expect("a file of a project is offered the whole");
@@ -246,7 +246,7 @@ fn an_export_of_the_whole_project_holds_every_file_and_one_of_a_single_document_
     folder.write("alone.md", "# Alone\n");
     assert_eq!(folder.open("alone.md").whole_export(), None);
     if find_program("pandoc").is_none() {
-        assert!(std::env::var_os("COWRITING_NEED_TOOLS").is_none(), "pandoc is not there: run scripts/fetch-tools.py");
+        assert!(std::env::var_os("QUESKAT_NEED_TOOLS").is_none(), "pandoc is not there: run scripts/fetch-tools.py");
         eprintln!("pandoc is not installed: the export of a whole project was not run");
         return;
     }
@@ -268,13 +268,13 @@ fn an_export_of_the_whole_project_holds_every_file_and_one_of_a_single_document_
     }
     assert!(has_picture, "the picture of the second file is found from the project's folder");
     // and as a PDF with the editor's own Typst, where it is there (CI insists on it)
-    if cowriting_app::export::local_tools().pdf_engines.iter().any(|engine| engine == "typst") {
+    if queskat_app::export::local_tools().pdf_engines.iter().any(|engine| engine == "typst") {
         let choice = PdfChoice { engine: Some("typst".into()), whole_project: true, ..Default::default() };
         let made = session.export_document(FileFormat::Pdf, &offered.pdf, &intro, None, &choice).unwrap();
         assert!(!made.warnings.iter().any(|warning| warning.contains("picture")), "{:?}", made.warnings);
         assert!(std::fs::read(&offered.pdf).unwrap().starts_with(b"%PDF-"));
     } else {
-        assert!(std::env::var_os("COWRITING_NEED_TOOLS").is_none(), "Typst is not there: run scripts/fetch-tools.py");
+        assert!(std::env::var_os("QUESKAT_NEED_TOOLS").is_none(), "Typst is not there: run scripts/fetch-tools.py");
     }
 
     let made = session.export_document(FileFormat::Docx, &folder.path("book/intro.docx"), &intro, None, &PdfChoice::default());
@@ -285,7 +285,7 @@ fn an_export_of_the_whole_project_holds_every_file_and_one_of_a_single_document_
 
 #[test]
 fn the_disclosure_of_the_whole_project_is_made_of_the_logs_of_all_its_files() {
-    use cowriting_app::{ExportOptions, ExternalUse};
+    use queskat_app::{ExportOptions, ExternalUse};
     let folder = Folder::new("whole-disclosure");
     let (intro, _) = book_to_export(&folder);
     intro.state_external(&ExternalUse { tool: "ChatGPT".into(), purpose: "An outline of the introduction".into(), ..Default::default() }).unwrap();
@@ -295,14 +295,14 @@ fn the_disclosure_of_the_whole_project_is_made_of_the_logs_of_all_its_files() {
     let options = |whole_project| ExportOptions { language: "en".into(), format: "md".into(), with_prompts: true, with_answers: false, with_outside: true, whole_project };
     let made = method.export(&options(true)).unwrap();
     assert_eq!(made.paths.len(), 3);
-    let own = PathBuf::from(folder.path("book/.cowriting/book.cowriting.json/disclosure"));
+    let own = PathBuf::from(folder.path("book/.queskat/book.queskat.json/disclosure"));
     assert!(made.paths.iter().all(|path| std::path::Path::new(path).starts_with(&own)), "it is kept under the project's own name: {:?}", made.paths);
     assert!(made.register.contains("book (intro.md, chapters/method.md)"), "it names the project and its files:\n{}", made.register);
     assert!(made.register.contains("ChatGPT") && made.register.contains("DeepL"), "the use stated in either file is in it");
 
     let one = method.export(&options(false)).unwrap();
     assert!(one.register.contains("DeepL") && !one.register.contains("ChatGPT"), "one file's disclosure is that file's");
-    assert!(std::path::Path::new(&one.paths[0]).starts_with(folder.path("book/chapters/.cowriting/method.md/disclosure")));
+    assert!(std::path::Path::new(&one.paths[0]).starts_with(folder.path("book/chapters/.queskat/method.md/disclosure")));
 
     folder.write("alone.md", "# Alone\n");
     assert!(folder.open("alone.md").export(&options(true)).is_err(), "a document on its own has no project to disclose");
@@ -310,9 +310,9 @@ fn the_disclosure_of_the_whole_project_is_made_of_the_logs_of_all_its_files() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn the_ai_can_read_the_other_files_of_a_project_and_nothing_else_and_changes_none() {
-    use cowriting_backends::fake::FakeBackend;
-    use cowriting_core::backend::Block;
-    use cowriting_core::turn::Ask;
+    use queskat_backends::fake::FakeBackend;
+    use queskat_core::backend::Block;
+    use queskat_core::turn::Ask;
     let folder = Folder::new("ai-reads");
     let intro = book(&folder);
     folder.write("book/secret.md", "Not a file of the project.\n");

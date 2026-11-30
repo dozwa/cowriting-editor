@@ -4,7 +4,7 @@ What changed, for people who use the editor. Two things are kept apart here:
 
 - **On `dev`, in no release** is what the branch `dev` holds beyond the last release. Nobody has
   it unless they build the editor themselves.
-- **Releases** are the installers on the [releases page](https://github.com/dozwa/cowriting-editor/releases).
+- **Releases** are the installers on the [releases page](https://github.com/dozwa/queskat/releases).
   A change is in a release only when it stands under that release's heading. The branch `main` is
   the state of the last one.
 
@@ -127,7 +127,7 @@ to a new heading with its version and date; the release workflow does that (see 
 - **Chats from other AI tools in the record.** A statement of AI use outside the editor can
   keep the chat itself: conversations chosen from a data export of ChatGPT or Claude.ai or from
   a transcript of Claude Code, a chat pasted as text with "Prompt:" and "Answer:" marked, or any
-  other file. Only what you choose is kept, in the document's `.cowriting` folder under
+  other file. Only what you choose is kept, in the document's `.queskat` folder under
   `external/`; tool calls, files and pictures inside a chat are left out and counted. The log
   names each file with its SHA-256, the disclosure names it with the statement, and a new
   appendix prints the kept chats in full, in Markdown or LaTeX, English or German. A file
@@ -144,7 +144,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 - **Projects of several files.** A thesis, a book or a long report can be a project of several
   markdown files. "Make a project of several files…" in the new **Project** tab writes a file
-  `<name>.cowriting.json` beside the open document that lists the project's files in their
+  `<name>.queskat.json` beside the open document that lists the project's files in their
   order; the document becomes the first one. Experts and their wording, background files,
   bibliography files, live review and the project's own AI and languages are set once and hold
   in every file; each file keeps its own plan, check, AI log and notes. The tab shows every file
@@ -159,7 +159,7 @@ to a new heading with its version and date; the release workflow does that (see 
   file; title, author and other front matter come from the first file, footnotes named alike in
   two files stay apart, and pictures are found from whichever folder a file is in. A file that
   is missing stops the export and is named. The disclosure of the whole is made of the logs of
-  all files, names the project with its files, and is kept in `.cowriting/<project's file>/`
+  all files, names the project with its files, and is kept in `.queskat/<project's file>/`
   beside the project's file. Tried with the tests' Word and Typst exports and in the browser,
   not in the app's own window. The
   **The AI reads the other files, if you allow it:** asked in one file, the AI sees that file
@@ -268,13 +268,21 @@ to a new heading with its version and date; the release workflow does that (see 
     copied from the PDF has other characters for quotation marks, ß and umlauts. (#20)
 
 - **An export makes no folder for the AI's record.** With Zotero running, a PDF or Word export
-  kept the references it took from Zotero in `.cowriting/<document>/export/references.json`, and
+  kept the references it took from Zotero in `.queskat/<document>/export/references.json`, and
   made that folder for a document that had never been put to the AI. The references now go to a
   temporary file that is removed after the export. A file an earlier export left there is not
   used any more and can be deleted. (#35)
 
 ### Changed
 
+- **The editor is now called QuesKat** (formerly CoWriting Editor), so that it is not mistaken for
+  other software. Its repository is `github.com/dozwa/queskat`. Nothing you made is lost: the
+  first time a document is opened, its folder's `.cowriting` is copied to `.queskat`; at the first
+  start the settings and the keys in the key store are copied from the app's old identifier
+  (`io.github.dozwa.cowriting-editor`) to the new one (`io.github.dozwa.queskat`). The originals
+  stay as they were. Projects' files named `*.cowriting.json` are read as before; new ones end in
+  `.queskat.json`. The look of the window starts afresh once. The CoWriting plugin for Claude Code
+  keeps its name.
 - **A reference style of the editor's own.** With no style file chosen and none named in the
   document, citations and the reference list come out in Harvard as "Cite Them Right" has it
   (author and year) and no longer in pandoc's fallback, Chicago, which nobody chose. The Sources
@@ -366,9 +374,9 @@ to a new heading with its version and date; the release workflow does that (see 
   interface.
 - **`README-DEV.md`** says how to fetch the newest dev build from its CI run and install it on
   macOS, Windows and Linux.
-- **A dev app and an alpha.** What is built by default is "CoWriting Editor Dev", version
-  `0.1.1-dev`: it installs beside a released CoWriting Editor and has its own settings and keys.
-  An alpha, `0.1.1-alpha`, keeps the name CoWriting Editor. The
+- **A dev app and an alpha.** What is built by default is "QuesKat Dev", version
+  `0.1.1-dev`: it installs beside a released QuesKat and has its own settings and keys.
+  An alpha, `0.1.1-alpha`, keeps the name QuesKat. The
   footer shows such a version as it is. See `RELEASING.md`.
 - One script sets the version in every file, and CI checks that they agree.
 - **Two branches.** Work is on `dev`; `main` is the state of the alpha and moves only when a

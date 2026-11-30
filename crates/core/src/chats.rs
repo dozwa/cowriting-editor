@@ -258,7 +258,7 @@ fn ai_log(lines: &[Value]) -> Vec<Chat> {
         let at = match chats.iter().position(|(of, _)| *of == session) {
             Some(at) => at,
             None => {
-                let tool = if answer["plugin"].is_string() { "Claude Code with the CoWriting plugin" } else { "CoWriting Editor" };
+                let tool = if answer["plugin"].is_string() { "Claude Code with the CoWriting plugin" } else { "QuesKat" };
                 let mut chat = Chat::new(tool);
                 chat.title = text_of(asked, "paper");
                 chat.date = day(&text_of(asked, "ts"));

@@ -1,7 +1,7 @@
 //! The bibliography parsers and the title comparison against the plugin's own output
 //! (`fixtures/goldens/sources.json`, written by `scripts/make-goldens.py`).
 
-use cowriting_core::sources::{clean_doi, family, format_name, judge, load, lookup_query, norm, pick, ratio, search, similar, Entry, Record, Status};
+use queskat_core::sources::{clean_doi, family, format_name, judge, load, lookup_query, norm, pick, ratio, search, similar, Entry, Record, Status};
 use serde_json::{json, Value};
 
 fn read(relative: &str) -> String {
@@ -97,10 +97,10 @@ fn a_reference_is_judged_by_what_crossref_holds_for_its_doi() {
 
 // ------------------------------------------------------------ the document's own bibliography
 
-use cowriting_core::host::{Host, MemoryHost};
-use cowriting_core::sidecar::Sidecar;
-use cowriting_core::sources::{cited_keys, front_matter_files, load_bibliography};
-use cowriting_core::tools::{execute, tool_defs, ToolContext};
+use queskat_core::host::{Host, MemoryHost};
+use queskat_core::sidecar::Sidecar;
+use queskat_core::sources::{cited_keys, front_matter_files, load_bibliography};
+use queskat_core::tools::{execute, tool_defs, ToolContext};
 
 const DOCUMENT: &str = "---\ntitle: Walking breaks\nbibliography: refs.bib\n---\n\n# Walking breaks\n\nBreaks help [@smith2020; @ghost1999, p. 3], as @lee2021 found.\nWrite to me@example.org. `@not-a-key`\n\n```\n@in_code\n```\n";
 

@@ -1,23 +1,23 @@
 // no console window beside the app on Windows
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-//! The window's side of the editor. Every command passes straight on to `cowriting-app`; the
+//! The window's side of the editor. Every command passes straight on to `queskat-app`; the
 //! web view has no file or network access of its own, so the document, the log and the API key
 //! are only ever touched here.
 
-use cowriting_app::diagnostics::{name_only, Diagnostics, Seen};
-use cowriting_app::preferences::{in_export_folder, last_document, remember_document, Preferences, SettingsFile};
-use cowriting_app::update_check;
-use cowriting_app::usage::{self, Counted, Sender};
-use cowriting_app::{
+use queskat_app::diagnostics::{name_only, Diagnostics, Seen};
+use queskat_app::preferences::{in_export_folder, last_document, remember_document, Preferences, SettingsFile};
+use queskat_app::update_check;
+use queskat_app::usage::{self, Counted, Sender};
+use queskat_app::{
     export_tools, list_models, make_backend, model_status, tested_models, AiTextRow, BackendSettings, DocumentExport, ExportOptions, ExportTools, Exported, FileFormat, LiveView,
     LogView, Opened, PartyView, PdfChoice, ScopeView, Session, SourceHits, SourcesView,
 };
-use cowriting_core::host::{DiskHost, Host};
-use cowriting_core::review::{CheckSummary, LiveOutcome};
-use cowriting_core::turn::{Ask, TurnEvent};
-use cowriting_core::types::ThreadMessage;
-use cowriting_core::words::{count_words, Format};
+use queskat_core::host::{DiskHost, Host};
+use queskat_core::review::{CheckSummary, LiveOutcome};
+use queskat_core::turn::{Ask, TurnEvent};
+use queskat_core::types::ThreadMessage;
+use queskat_core::words::{count_words, Format};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -25,26 +25,26 @@ use tauri::ipc::Channel;
 use tauri::{Manager, State};
 
 /// The name the keys are kept under in the system's key store: the app's identifier, so the dev app
-/// (`….cowriting-editor.dev`) and a released one each have their own. Set when the app starts.
+/// (`….queskat.dev`) and a released one each have their own. Set when the app starts.
 static KEY_SERVICE_NAME: OnceLock<String> = OnceLock::new();
 
 fn key_service() -> &'static str {
-    KEY_SERVICE_NAME.get().map_or("io.github.dozwa.cowriting-editor", String::as_str)
+    KEY_SERVICE_NAME.get().map_or("io.github.dozwa.queskat", String::as_str)
 }
 
 #[derive(Default)]
 struct Editor {
     session: Mutex<Option<Arc<Session>>>,
     /// Whether this start is one at which the editor asks for support; counted once, when it starts.
-    asking: Mutex<cowriting_app::support::Asking>,
+    asking: Mutex<queskat_app::support::Asking>,
     /// What is counted while the editor is open; sent when it closes only if the author agreed to that.
     counted: Mutex<Counted>,
     /// The sign of use went out for this start.
     is_ping_sent: std::sync::atomic::AtomicBool,
     /// What was written for the author since the start; only these can be shown from the window.
-    written: cowriting_app::shown::Written,
+    written: queskat_app::shown::Written,
     /// What the start found about the editor's own files: one set aside, one from a newer version.
-    notices: Mutex<Vec<cowriting_core::stored::Notice>>,
+    notices: Mutex<Vec<queskat_core::stored::Notice>>,
     /// The newer version the last check found, with the server's answer: the update is installed from it.
     newer: Mutex<Option<update_check::Release>>,
 }
@@ -59,27 +59,27 @@ impl Editor {
 static STARTED: OnceLock<std::time::Instant> = OnceLock::new();
 
 /// Whether the author has to agree to the terms of use before the editor goes on. While the texts
-/// are drafts nobody is asked; `COWRITING_TERMS_TRIAL=1` asks all the same, to look at the dialog.
-fn terms_asking(app: &tauri::AppHandle) -> cowriting_app::terms::Asking {
-    let in_force = cowriting_app::terms::is_in_force() || std::env::var("COWRITING_TERMS_TRIAL").is_ok_and(|trial| trial == "1");
+/// are drafts nobody is asked; `QUESKAT_TERMS_TRIAL=1` asks all the same, to look at the dialog.
+fn terms_asking(app: &tauri::AppHandle) -> queskat_app::terms::Asking {
+    let in_force = queskat_app::terms::is_in_force() || std::env::var("QUESKAT_TERMS_TRIAL").is_ok_and(|trial| trial == "1");
     match state_file(app) {
-        Some(state) => cowriting_app::terms::asking_when(&state, in_force),
-        None => cowriting_app::terms::Asking { is_due: false, is_change: false, version: cowriting_app::terms::VERSION },
+        Some(state) => queskat_app::terms::asking_when(&state, in_force),
+        None => queskat_app::terms::Asking { is_due: false, is_change: false, version: queskat_app::terms::VERSION },
     }
 }
 
 /// The terms of use, in the language shown.
 #[tauri::command]
 fn terms_text(language: String) -> &'static str {
-    cowriting_app::terms::text(&language)
+    queskat_app::terms::text(&language)
 }
 
 /// The author agreed to the terms. What waited for that goes on: a sign of use they had agreed to earlier.
 #[tauri::command]
 fn terms_agreed(app: tauri::AppHandle) -> Result<(), String> {
     let state = state_file(&app).ok_or("The editor has no folder for its settings.")?;
-    cowriting_app::terms::agreed(&state, DiskHost.now().get(..10).unwrap_or_default())?;
-    note("terms", &format!("agreed to the version of {}", cowriting_app::terms::VERSION));
+    queskat_app::terms::agreed(&state, DiskHost.now().get(..10).unwrap_or_default())?;
+    note("terms", &format!("agreed to the version of {}", queskat_app::terms::VERSION));
     send_start(&app);
     Ok(())
 }
@@ -90,9 +90,9 @@ fn quit(app: tauri::AppHandle) {
     app.exit(0);
 }
 
-/// Where usage figures go, if anywhere: see `usage::server`. `COWRITING_USAGE_SERVER` names one on this computer, for tests and trials.
+/// Where usage figures go, if anywhere: see `usage::server`. `QUESKAT_USAGE_SERVER` names one on this computer, for tests and trials.
 fn usage_server() -> Option<String> {
-    usage::server(std::env::var("COWRITING_USAGE_SERVER").ok().as_deref())
+    usage::server(std::env::var("QUESKAT_USAGE_SERVER").ok().as_deref())
 }
 
 /// Who sends: only while a consent stands is there an installation's number.
@@ -149,9 +149,9 @@ fn send_session(app: &tauri::AppHandle) {
     }
 }
 
-/// Where the editor asks for a newer version, if it asks: see `update_check::server`. `COWRITING_UPDATE_SERVER` names one on this computer, for tests and trials.
+/// Where the editor asks for a newer version, if it asks: see `update_check::server`. `QUESKAT_UPDATE_SERVER` names one on this computer, for tests and trials.
 fn update_server(app: &tauri::AppHandle) -> Option<String> {
-    update_check::server(std::env::var("COWRITING_UPDATE_SERVER").ok().as_deref(), &app.package_info().version.to_string())
+    update_check::server(std::env::var("QUESKAT_UPDATE_SERVER").ok().as_deref(), &app.package_info().version.to_string())
 }
 
 /// What a check for a newer version found.
@@ -258,11 +258,57 @@ fn noting_failure<T>(command: &str, document_text: &str, result: Result<T, Strin
     result
 }
 
-/// The folder the settings are in: the system's place for them, or `COWRITING_SETTINGS` (for tests and trials).
+/// The folder the settings are in: the system's place for them, or `QUESKAT_SETTINGS` (for tests and trials).
 fn settings_folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    match std::env::var("COWRITING_SETTINGS") {
+    match std::env::var("QUESKAT_SETTINGS") {
         Ok(folder) if !folder.trim().is_empty() => Ok(PathBuf::from(folder)),
         _ => app.path().app_config_dir().map_err(|e| e.to_string()),
+    }
+}
+
+/// The identifier the app had before it was called QuesKat: `io.github.dozwa.cowriting-editor`,
+/// and `….cowriting-editor.dev` for the dev app.
+fn legacy_identifier(identifier: &str) -> Option<String> {
+    identifier.strip_prefix("io.github.dozwa.queskat").map(|rest| format!("io.github.dozwa.cowriting-editor{rest}"))
+}
+
+/// The first start after the rename: the settings folder of the app as it was called before is
+/// copied to the new one, and so are the keys in the system's key store. Nothing of the old app
+/// is changed or removed, so an older version still finds everything; once the new folder is
+/// there, nothing is copied again. The copy is made under another name and only then given its
+/// own, so a copy cut short leaves no half settings folder.
+fn bring_legacy_settings(app: &tauri::AppHandle) -> Result<(), String> {
+    if std::env::var("QUESKAT_SETTINGS").is_ok_and(|folder| !folder.trim().is_empty()) {
+        return Ok(());
+    }
+    let Some(legacy) = legacy_identifier(&app.config().identifier) else { return Ok(()) };
+    let new = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let Some(old) = new.parent().map(|parent| parent.join(&legacy)) else { return Ok(()) };
+    if new.exists() || !old.is_dir() {
+        return Ok(());
+    }
+    let incoming = new.with_file_name(format!("{}.copy-{}", app.config().identifier, std::process::id()));
+    copy_tree(&old, &incoming).map_err(|e| format!("The settings of {} could not be copied: {e}", old.display()))?;
+    std::fs::rename(&incoming, &new).map_err(|e| format!("The settings could not be put in place at {}: {e}", new.display()))?;
+    for backend in ["anthropic", "openai-compatible"] {
+        let kept = keyring::Entry::new(&legacy, backend).ok().and_then(|entry| entry.get_password().ok()).filter(|key| !key.trim().is_empty());
+        if let Some(key) = kept {
+            let _ = keyring::Entry::new(key_service(), backend).and_then(|entry| entry.set_password(&key));
+        }
+    }
+    Ok(())
+}
+
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    if from.is_dir() {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            copy_tree(&entry.path(), &to.join(entry.file_name()))?;
+        }
+        Ok(())
+    } else {
+        std::fs::copy(from, to).map(|_| ())
     }
 }
 
@@ -282,21 +328,21 @@ fn read_file(app: &tauri::AppHandle) -> SettingsFile {
     }
 }
 
-/// The settings on disk; `COWRITING_BACKEND` (for tests and trials) overrides the backend.
+/// The settings on disk; `QUESKAT_BACKEND` (for tests and trials) overrides the backend.
 fn read_settings(app: &tauri::AppHandle) -> BackendSettings {
     let mut settings = read_file(app).backend.unwrap_or_default();
-    if let Ok(backend) = std::env::var("COWRITING_BACKEND") {
+    if let Ok(backend) = std::env::var("QUESKAT_BACKEND") {
         settings.backend = backend;
     }
     settings
 }
 
 /// The AI's settings as they hold now: the open document's own if it has them, else the general
-/// ones. `COWRITING_BACKEND` (for tests and trials) overrides the backend in both.
+/// ones. `QUESKAT_BACKEND` (for tests and trials) overrides the backend in both.
 fn settings_here(app: &tauri::AppHandle, session: Option<&Session>) -> BackendSettings {
     let general = read_file(app).backend.unwrap_or_default();
     let mut settings = session.map_or(general.clone(), |session| session.settings_here(general));
-    if let Ok(backend) = std::env::var("COWRITING_BACKEND") {
+    if let Ok(backend) = std::env::var("QUESKAT_BACKEND") {
         settings.backend = backend;
     }
     settings
@@ -325,7 +371,7 @@ struct SettingsView {
     model_status: &'static str,
     /// Nothing was ever set up: the window offers to do it.
     is_first_run: bool,
-    /// A document to open at start: `COWRITING_OPEN` (for tests and for "open with"), or the last one if the author wants that.
+    /// A document to open at start: `QUESKAT_OPEN` (for tests and for "open with"), or the last one if the author wants that.
     open_at_start: Option<String>,
     preferences: Preferences,
     /// The editor's version, and the folder its settings are in: for "About".
@@ -339,16 +385,16 @@ struct SettingsView {
     contact: &'static str,
     repository: &'static str,
     /// This start is one at which the editor asks for a coffee, feedback or a star.
-    asking: cowriting_app::support::Asking,
+    asking: queskat_app::support::Asking,
     /// The tour of the editor was not seen yet: the window starts with it.
     show_tour: bool,
     usage: UsageView,
     /// Whether the author has to agree to the terms of use before anything else.
-    terms: cowriting_app::terms::Asking,
+    terms: queskat_app::terms::Asking,
     /// This version can ask whether a newer one exists: a released version with a server to ask.
     can_check_for_update: bool,
     /// The editor's own files that could not be read and were set aside, or that a newer version wrote.
-    notices: Vec<cowriting_core::stored::Notice>,
+    notices: Vec<queskat_core::stored::Notice>,
 }
 
 /// What the window needs to ask for consent to usage figures, and to show what stands.
@@ -372,7 +418,7 @@ fn get_settings(app: tauri::AppHandle, editor: State<Editor>) -> SettingsView {
     let key = api_key(&settings.backend);
     let is_ready = make_backend(&settings, key.as_deref()).is_ok();
     let model_status = model_status(&tested_models(), &settings.backend, &settings.model);
-    let is_first_run = file.backend.is_none() && std::env::var("COWRITING_BACKEND").is_err();
+    let is_first_run = file.backend.is_none() && std::env::var("QUESKAT_BACKEND").is_err();
     let last = || if file.preferences.reopen_last { state_file(&app).and_then(|state| last_document(&state)) } else { None };
     SettingsView {
         is_ai_own: session.as_deref().is_some_and(|session| session.project_view().overrides.ai.is_some()),
@@ -382,17 +428,17 @@ fn get_settings(app: tauri::AppHandle, editor: State<Editor>) -> SettingsView {
         is_ready,
         model_status,
         is_first_run,
-        open_at_start: std::env::var("COWRITING_OPEN").ok().or_else(last),
+        open_at_start: std::env::var("QUESKAT_OPEN").ok().or_else(last),
         preferences: file.preferences,
         version: app.package_info().version.to_string(),
         settings_folder: settings_folder(&app).map(|folder| folder.to_string_lossy().into_owned()).unwrap_or_default(),
         system: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
-        feedback_by_mail: cowriting_app::feedback::has_mail(),
-        contact: cowriting_app::feedback::MAIL,
-        repository: cowriting_app::feedback::REPOSITORY,
+        feedback_by_mail: queskat_app::feedback::has_mail(),
+        contact: queskat_app::feedback::MAIL,
+        repository: queskat_app::feedback::REPOSITORY,
         asking: *editor.asking.lock().unwrap(),
         // a scripted run (tests) is not interrupted by it
-        show_tour: std::env::var("COWRITING_BACKEND").is_err() && state_file(&app).is_some_and(|state| cowriting_app::preferences::is_tour_due(&state)),
+        show_tour: std::env::var("QUESKAT_BACKEND").is_err() && state_file(&app).is_some_and(|state| queskat_app::preferences::is_tour_due(&state)),
         usage: UsageView {
             is_available: usage_server().is_some(),
             is_asked: state_file(&app).is_some_and(|state| usage::was_asked(&state)),
@@ -499,12 +545,12 @@ fn projects_folder(app: &tauri::AppHandle) -> Option<String> {
 
 /// What belongs to the open project besides its text and log: linked files, and its own settings.
 #[tauri::command]
-fn project(editor: State<Editor>) -> Result<cowriting_app::ProjectView, String> {
+fn project(editor: State<Editor>) -> Result<queskat_app::ProjectView, String> {
     Ok(editor.session()?.project_view())
 }
 
 #[tauri::command]
-fn link_file(editor: State<Editor>, path: String, personas: Vec<String>) -> Result<cowriting_app::ProjectView, String> {
+fn link_file(editor: State<Editor>, path: String, personas: Vec<String>) -> Result<queskat_app::ProjectView, String> {
     let session = editor.session()?;
     session.link_file(&path, &personas)?;
     Ok(session.project_view())
@@ -512,25 +558,25 @@ fn link_file(editor: State<Editor>, path: String, personas: Vec<String>) -> Resu
 
 /// The words and characters of the selected part of the text, by the document's own rules. `from` and `to` are the editor's positions.
 #[tauri::command]
-fn count_selection(text: String, from: usize, to: usize) -> cowriting_core::words::Counted {
-    cowriting_core::words::count_selection(&text, from, to)
+fn count_selection(text: String, from: usize, to: usize) -> queskat_core::words::Counted {
+    queskat_core::words::count_selection(&text, from, to)
 }
 
 /// The detail behind the count in the head of the window: the sections with their words, and what else the text holds.
 #[tauri::command]
-fn figures(text: String) -> cowriting_core::words::Figures {
-    cowriting_core::words::figures(&text)
+fn figures(text: String) -> queskat_core::words::Figures {
+    queskat_core::words::figures(&text)
 }
 
 /// How the open document would name a picture the author chose.
 #[tauri::command]
-fn picture(editor: State<Editor>, path: String) -> Result<cowriting_app::picture::Picture, String> {
+fn picture(editor: State<Editor>, path: String) -> Result<queskat_app::picture::Picture, String> {
     editor.session()?.picture(&path)
 }
 
 /// Copies a picture the author chose into `images/` beside the open document.
 #[tauri::command]
-fn copy_picture(editor: State<Editor>, path: String, into: Option<String>) -> Result<cowriting_app::picture::Picture, String> {
+fn copy_picture(editor: State<Editor>, path: String, into: Option<String>) -> Result<queskat_app::picture::Picture, String> {
     let session = editor.session()?;
     // the author named the folder in the dialog: it is this project's from now on
     if let Some(into) = into.filter(|into| *into != session.pictures_folder()) {
@@ -541,7 +587,7 @@ fn copy_picture(editor: State<Editor>, path: String, into: Option<String>) -> Re
 
 /// Saves a picture from the clipboard into the project's pictures folder. `kind` is its file ending.
 #[tauri::command]
-fn paste_picture(editor: State<Editor>, kind: String, content: Vec<u8>) -> Result<cowriting_app::picture::Picture, String> {
+fn paste_picture(editor: State<Editor>, kind: String, content: Vec<u8>) -> Result<queskat_app::picture::Picture, String> {
     editor.session()?.paste_picture(&kind, &content)
 }
 
@@ -552,7 +598,7 @@ fn pictures_folder(editor: State<Editor>) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn unlink_file(editor: State<Editor>, path: String) -> Result<cowriting_app::ProjectView, String> {
+fn unlink_file(editor: State<Editor>, path: String) -> Result<queskat_app::ProjectView, String> {
     let session = editor.session()?;
     session.unlink_file(&path)?;
     Ok(session.project_view())
@@ -560,7 +606,7 @@ fn unlink_file(editor: State<Editor>, path: String) -> Result<cowriting_app::Pro
 
 /// What this project sets differently from the general settings; it holds at once.
 #[tauri::command]
-fn set_project(app: tauri::AppHandle, editor: State<Editor>, overrides: cowriting_core::project::Project) -> Result<cowriting_app::ProjectView, String> {
+fn set_project(app: tauri::AppHandle, editor: State<Editor>, overrides: queskat_core::project::Project) -> Result<queskat_app::ProjectView, String> {
     let session = editor.session()?;
     session.set_overrides(overrides)?;
     apply_here(&session, &read_file(&app).preferences);
@@ -576,7 +622,7 @@ fn set_prompt(editor: State<Editor>, id: String, prompt: String) -> Result<(), S
 #[tauri::command]
 fn support_answered(app: tauri::AppHandle, editor: State<Editor>, what: String) {
     if let Some(state) = state_file(&app) {
-        cowriting_app::support::answered(&state, &what);
+        queskat_app::support::answered(&state, &what);
     }
     editor.asking.lock().unwrap().is_due = false;
 }
@@ -585,7 +631,7 @@ fn support_answered(app: tauri::AppHandle, editor: State<Editor>, what: String) 
 #[tauri::command]
 fn tour_seen(app: tauri::AppHandle) {
     if let Some(state) = state_file(&app) {
-        cowriting_app::preferences::tour_seen(&state);
+        queskat_app::preferences::tour_seen(&state);
     }
 }
 
@@ -658,14 +704,14 @@ fn show_settings_folder(app: tauri::AppHandle) -> Result<(), String> {
 /// The window names the page; it cannot name an address.
 #[tauri::command]
 fn open_guide(which: String) -> Result<(), String> {
-    let page = cowriting_app::feedback::guide_page(&which);
+    let page = queskat_app::feedback::guide_page(&which);
     let url = match which.as_str() {
         _ if page.is_some() => page.as_deref().unwrap_or_default(),
         "markdown" => "https://commonmark.org/help/",
         "pandoc" => "https://pandoc.org/MANUAL.html#pandocs-markdown",
         "styles" => "https://www.zotero.org/styles",
-        "repository" => cowriting_app::feedback::REPOSITORY,
-        "coffee" => cowriting_app::feedback::COFFEE,
+        "repository" => queskat_app::feedback::REPOSITORY,
+        "coffee" => queskat_app::feedback::COFFEE,
         "releases" => update_check::RELEASES,
         _ => return Err("There is no such guide.".into()),
     };
@@ -676,7 +722,7 @@ fn open_guide(which: String) -> Result<(), String> {
 /// sending is theirs. The window gives the words it showed; where they go is not the window's to say.
 #[tauri::command]
 fn send_feedback(app: tauri::AppHandle, editor: State<Editor>, way: String, title: String, text: String) -> Result<(), String> {
-    let address = cowriting_app::feedback::address(&way, &title, &text)?;
+    let address = queskat_app::feedback::address(&way, &title, &text)?;
     support_answered(app, editor, "feedback".into());
     show(&address).map_err(|e| format!("The report could not be opened in your {} ({e}). Copy it instead.", if way == "mail" { "mail program" } else { "browser" }))
 }
@@ -705,7 +751,7 @@ fn clear_diagnostics() -> Result<(), String> {
 #[tauri::command]
 fn write_report_file(app: tauri::AppHandle, target: String, minutes: u64, document_text: Option<String>) -> Result<(), String> {
     let log = DIAGNOSTICS.get().ok_or("The editor keeps no log here.")?;
-    let about = format!("CoWriting Editor {}, {} {}", app.package_info().version, std::env::consts::OS, std::env::consts::ARCH);
+    let about = format!("QuesKat {}, {} {}", app.package_info().version, std::env::consts::OS, std::env::consts::ARCH);
     std::fs::write(&target, log.report(&about, minutes.clamp(1, 120), document_text.as_deref())).map_err(|e| format!("The file could not be written: {e}"))?;
     app.state::<Editor>().written.add(&target);
     log.note_plain("report", &format!("file written, {}", if document_text.is_some() { "with the document's text" } else { "without the document's text" }));
@@ -725,8 +771,8 @@ fn adopt_log(app: tauri::AppHandle, editor: State<Editor>, name: String) -> Resu
 #[tauri::command]
 fn move_document(app: tauri::AppHandle, editor: State<Editor>, target: String, text: String, pictures: Option<String>) -> Result<Opened, String> {
     match pictures.as_deref() {
-        Some("copy") => editor.session()?.move_with_pictures(&target, &text, cowriting_app::picture::Along::Copy).map(|_| ())?,
-        Some("leave") => editor.session()?.move_with_pictures(&target, &text, cowriting_app::picture::Along::Leave).map(|_| ())?,
+        Some("copy") => editor.session()?.move_with_pictures(&target, &text, queskat_app::picture::Along::Copy).map(|_| ())?,
+        Some("leave") => editor.session()?.move_with_pictures(&target, &text, queskat_app::picture::Along::Leave).map(|_| ())?,
         _ => editor.session()?.move_document(&target, &text)?,
     }
     open_document(app, editor, target)
@@ -734,7 +780,7 @@ fn move_document(app: tauri::AppHandle, editor: State<Editor>, target: String, t
 
 /// The pictures a move to `target` would leave behind.
 #[tauri::command]
-fn pictures_to_move(editor: State<Editor>, target: String, text: String) -> Result<cowriting_app::picture::ToMove, String> {
+fn pictures_to_move(editor: State<Editor>, target: String, text: String) -> Result<queskat_app::picture::ToMove, String> {
     Ok(editor.session()?.pictures_to_move(&target, &text))
 }
 
@@ -757,14 +803,14 @@ fn comment_ai_text(editor: State<Editor>, id: String, note: String) -> Result<()
 
 /// The author states AI use outside the editor, or corrects a statement.
 #[tauri::command]
-fn state_external(editor: State<Editor>, stated: cowriting_app::ExternalUse) -> Result<(), String> {
+fn state_external(editor: State<Editor>, stated: queskat_app::ExternalUse) -> Result<(), String> {
     editor.session()?.state_external(&stated)
 }
 
 /// The conversations a file of another AI tool holds, for the author to choose from. The file is only read.
 #[tauri::command]
-fn read_chats(path: String) -> Result<cowriting_app::outside::Conversations, String> {
-    cowriting_app::outside::conversations(&path)
+fn read_chats(path: String) -> Result<queskat_app::outside::Conversations, String> {
+    queskat_app::outside::conversations(&path)
 }
 
 #[tauri::command]
@@ -889,7 +935,7 @@ async fn live_review(app: tauri::AppHandle, editor: State<'_, Editor>, document_
 
 /// The project of several files the open document is one of, with all its files; null for a document on its own.
 #[tauri::command]
-fn project_files(editor: State<Editor>, document_text: String) -> Result<Option<cowriting_app::project_files::Overview>, String> {
+fn project_files(editor: State<Editor>, document_text: String) -> Result<Option<queskat_app::project_files::Overview>, String> {
     editor.session()?.project_overview(&document_text)
 }
 
@@ -941,7 +987,7 @@ fn set_scope(editor: State<Editor>, text: String, document_text: String) -> Resu
 }
 
 #[tauri::command]
-fn set_scope_plan(editor: State<Editor>, plan: cowriting_core::scope::ScopePlan, is_german: bool, document_text: String) -> Result<(), String> {
+fn set_scope_plan(editor: State<Editor>, plan: queskat_core::scope::ScopePlan, is_german: bool, document_text: String) -> Result<(), String> {
     editor.session()?.set_scope_plan(&plan, is_german, &document_text)
 }
 
@@ -988,13 +1034,13 @@ async fn search_sources(editor: State<'_, Editor>, query: String, document_text:
 
 /// One step of the reference check; the window asks for the next until all are done or the author stops it.
 #[tauri::command]
-async fn check_references_part(editor: State<'_, Editor>, document_text: String, from: usize, cited_only: bool) -> Result<cowriting_app::CheckedPart, String> {
+async fn check_references_part(editor: State<'_, Editor>, document_text: String, from: usize, cited_only: bool) -> Result<queskat_app::CheckedPart, String> {
     let session = editor.session()?;
     session.check_references_part_online(&document_text, from, cited_only).await
 }
 
 /// The tools, where a PDF and a Word file would go, the project's kept choice, and for a file of a project the export of the whole.
-type ExportSetup = (ExportTools, String, String, Option<PdfChoice>, Option<cowriting_app::WholeExport>);
+type ExportSetup = (ExportTools, String, String, Option<PdfChoice>, Option<queskat_app::WholeExport>);
 
 /// What there is to export with, and where the export would go.
 #[tauri::command]
@@ -1004,27 +1050,26 @@ async fn export_setup(app: tauri::AppHandle, editor: State<'_, Editor>) -> Resul
     let folder = read_file(&app).preferences.export_folder;
     let target = |format| in_export_folder(&session.export_target(format), &folder);
     // for a file of a project: the export of all its files as one
-    let whole =
-        session.whole_export().map(|whole| cowriting_app::WholeExport { pdf: in_export_folder(&whole.pdf, &folder), docx: in_export_folder(&whole.docx, &folder), ..whole });
+    let whole = session.whole_export().map(|whole| queskat_app::WholeExport { pdf: in_export_folder(&whole.pdf, &folder), docx: in_export_folder(&whole.docx, &folder), ..whole });
     Ok((export_tools().await, target(FileFormat::Pdf), target(FileFormat::Docx), session.export_choice(), whole))
 }
 
 /// The layouts kept under a name on this computer.
 #[tauri::command]
-fn layouts(editor: State<Editor>) -> Result<Vec<cowriting_app::layouts::KeptLayout>, String> {
+fn layouts(editor: State<Editor>) -> Result<Vec<queskat_app::layouts::KeptLayout>, String> {
     Ok(editor.session()?.layouts())
 }
 
 /// Keeps the paper and the layout of a choice under a name, and gives back all that are kept.
 #[tauri::command]
-fn keep_layout(editor: State<Editor>, name: String, pdf: PdfChoice) -> Result<Vec<cowriting_app::layouts::KeptLayout>, String> {
+fn keep_layout(editor: State<Editor>, name: String, pdf: PdfChoice) -> Result<Vec<queskat_app::layouts::KeptLayout>, String> {
     let session = editor.session()?;
     session.keep_layout(&name, &pdf)?;
     Ok(session.layouts())
 }
 
 #[tauri::command]
-fn remove_layout(editor: State<Editor>, name: String) -> Result<Vec<cowriting_app::layouts::KeptLayout>, String> {
+fn remove_layout(editor: State<Editor>, name: String) -> Result<Vec<queskat_app::layouts::KeptLayout>, String> {
     let session = editor.session()?;
     session.remove_layout(&name)?;
     Ok(session.layouts())
@@ -1032,7 +1077,7 @@ fn remove_layout(editor: State<Editor>, name: String) -> Result<Vec<cowriting_ap
 
 /// Takes a layout from a file somebody passed on; gives back the name it is kept under, and all that are kept.
 #[tauri::command]
-fn import_layout(editor: State<Editor>, path: String) -> Result<(String, Vec<cowriting_app::layouts::KeptLayout>), String> {
+fn import_layout(editor: State<Editor>, path: String) -> Result<(String, Vec<queskat_app::layouts::KeptLayout>), String> {
     let session = editor.session()?;
     let name = session.import_layout(&path)?;
     Ok((name, session.layouts()))
@@ -1071,7 +1116,7 @@ async fn preview_document(editor: State<'_, Editor>, format: FileFormat, documen
 
 /// Shows a file the editor wrote since it started: marked in its folder, or opened with the system's program for it.
 #[tauri::command]
-fn show_written(editor: State<Editor>, path: String, how: cowriting_app::shown::How) -> Result<(), String> {
+fn show_written(editor: State<Editor>, path: String, how: queskat_app::shown::How) -> Result<(), String> {
     let (program, args) = editor.written.command(&path, how)?;
     std::process::Command::new(program).args(args).spawn().map(|_| ()).map_err(|e| format!("The file could not be shown ({e}). It is {path}"))
 }
@@ -1093,7 +1138,7 @@ fn annotate(editor: State<Editor>, reference: String, r#use: String, note: Strin
 
 /// The document as it was at earlier saves, newest first.
 #[tauri::command]
-fn saved_states(editor: State<Editor>) -> Result<Vec<cowriting_app::states::SavedState>, String> {
+fn saved_states(editor: State<Editor>) -> Result<Vec<queskat_app::states::SavedState>, String> {
     Ok(editor.session()?.saved_states())
 }
 
@@ -1105,7 +1150,7 @@ fn saved_state(editor: State<Editor>, id: String) -> Result<String, String> {
 
 /// Sets the document back to one of them; the log gets a line for it and loses none.
 #[tauri::command]
-fn restore_state(editor: State<Editor>, id: String, text: String) -> Result<cowriting_app::states::Restored, String> {
+fn restore_state(editor: State<Editor>, id: String, text: String) -> Result<queskat_app::states::Restored, String> {
     noting_failure("restore", &text, editor.session()?.restore_state(&id, &text))
 }
 
@@ -1175,17 +1220,21 @@ fn main() {
         .manage(Editor::default())
         .setup(|app| {
             let _ = KEY_SERVICE_NAME.set(app.config().identifier.clone());
+            // before the settings are first read: those of the app as it was called before the rename come along
+            if let Err(error) = bring_legacy_settings(app.handle()) {
+                eprintln!("{error}");
+            }
             // pandoc and Typst ship in the app's resources
             if let Ok(resources) = tauri::Manager::path(app).resource_dir() {
-                cowriting_app::export::set_tools_dir(resources.join("tools"));
+                queskat_app::export::set_tools_dir(resources.join("tools"));
             }
             // before anything reads or writes the editor's own files: one that cannot be read is set aside, not written over
             if let (Ok(settings), Some(state)) = (settings_file(app.handle()), state_file(app.handle())) {
-                *app.state::<Editor>().notices.lock().unwrap() = cowriting_app::preferences::look_over(&settings, &state);
+                *app.state::<Editor>().notices.lock().unwrap() = queskat_app::preferences::look_over(&settings, &state);
             }
             if let Ok(folder) = settings_folder(app.handle()) {
                 let log = DIAGNOSTICS.get_or_init(|| Diagnostics::at(folder.join("diagnostics.log"), read_file(app.handle()).preferences.diagnostics));
-                log.note_plain("start", &format!("CoWriting Editor {}, {} {}", app.package_info().version, std::env::consts::OS, std::env::consts::ARCH));
+                log.note_plain("start", &format!("QuesKat {}, {} {}", app.package_info().version, std::env::consts::OS, std::env::consts::ARCH));
                 // a crash on the Rust side says where it was before the editor goes down
                 let before = std::panic::take_hook();
                 std::panic::set_hook(Box::new(move |panic| {
@@ -1202,7 +1251,7 @@ fn main() {
             let _ = STARTED.set(std::time::Instant::now());
             send_start(app.handle());
             if let Some(state) = state_file(app.handle()) {
-                *app.state::<Editor>().asking.lock().unwrap() = cowriting_app::support::started(&state);
+                *app.state::<Editor>().asking.lock().unwrap() = queskat_app::support::started(&state);
             }
             Ok(())
         })
@@ -1339,24 +1388,18 @@ mod tests {
 
 #[cfg(test)]
 mod update_tests {
-    use cowriting_app::update_check;
+    use queskat_app::update_check;
 
     /// The release workflow's script writes `latest.json` from the signatures of a release's files.
     /// The editor's check and the updater both have to read what it writes.
     #[test]
     fn what_the_release_writes_is_read_by_the_check_and_by_the_updater() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let folder = std::env::temp_dir().join(format!("cowriting-latest-json-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("queskat-latest-json-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(folder.join("signatures")).unwrap();
         // the names the files have on GitHub, where a space became a dot; a file that is no installer is left out
-        for name in [
-            "CoWriting.Editor.app.tar.gz",
-            "CoWriting.Editor_0.1.2-alpha_x64-setup.exe",
-            "CoWriting.Editor_0.1.2-alpha_amd64.AppImage",
-            "CoWriting.Editor_0.1.2-alpha_amd64.deb",
-            "notes.txt",
-        ] {
+        for name in ["QuesKat.app.tar.gz", "QuesKat_0.1.2-alpha_x64-setup.exe", "QuesKat_0.1.2-alpha_amd64.AppImage", "QuesKat_0.1.2-alpha_amd64.deb", "notes.txt"] {
             std::fs::write(folder.join("signatures").join(format!("{name}.sig")), format!("signature of {name}\n")).unwrap();
         }
         std::fs::write(folder.join("notes.md"), "### Added\n\n- Something „new“.\n").unwrap();
@@ -1381,12 +1424,12 @@ mod update_tests {
         assert!(update_check::files_are_ours(&release.answer), "every file is named where the release has it on GitHub");
         let platforms = release.answer["platforms"].as_object().unwrap();
         assert_eq!(platforms.keys().map(String::as_str).collect::<Vec<_>>(), ["darwin-aarch64", "linux-x86_64", "linux-x86_64-deb", "windows-x86_64"]);
-        assert_eq!(platforms["windows-x86_64"]["url"], "https://github.com/dozwa/cowriting-editor/releases/download/v0.1.2-alpha/CoWriting.Editor_0.1.2-alpha_x64-setup.exe");
-        assert_eq!(platforms["windows-x86_64"]["signature"], "signature of CoWriting.Editor_0.1.2-alpha_x64-setup.exe");
+        assert_eq!(platforms["windows-x86_64"]["url"], "https://github.com/dozwa/queskat/releases/download/v0.1.2-alpha/QuesKat_0.1.2-alpha_x64-setup.exe");
+        assert_eq!(platforms["windows-x86_64"]["signature"], "signature of QuesKat_0.1.2-alpha_x64-setup.exe");
 
         let for_updater: tauri_plugin_updater::RemoteRelease = serde_json::from_value(release.answer.clone()).expect("the updater reads it");
         assert_eq!(for_updater.version.to_string(), "0.1.2-alpha");
-        assert_eq!(for_updater.signature("darwin-aarch64").unwrap(), "signature of CoWriting.Editor.app.tar.gz");
+        assert_eq!(for_updater.signature("darwin-aarch64").unwrap(), "signature of QuesKat.app.tar.gz");
         assert!(for_updater.pub_date.is_some());
         let _ = std::fs::remove_dir_all(&folder);
     }
@@ -1402,7 +1445,7 @@ mod update_tests {
     /// file editors read.
     #[test]
     fn a_release_without_the_key_is_still_told_of_and_only_a_newer_one_replaces_what_editors_read() {
-        let folder = std::env::temp_dir().join(format!("cowriting-latest-json-newer-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("queskat-latest-json-newer-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("notes.md"), "- Something new.\n").unwrap();
@@ -1442,5 +1485,31 @@ mod update_tests {
         assert_eq!(updater["plugins"]["updater"]["requireSignedVersion"], true, "a file is installed only as the version it was signed as");
         let config: tauri_plugin_updater::Config = serde_json::from_value(updater["plugins"]["updater"].clone()).expect("the plugin reads its configuration");
         assert!(config.endpoints.is_empty(), "the editor asks its server itself; the updater asks nobody");
+    }
+}
+
+#[cfg(test)]
+mod rename_tests {
+    /// Both apps find the settings they had before the rename, each its own.
+    #[test]
+    fn the_identifier_from_before_the_rename_is_found_for_both_apps() {
+        assert_eq!(super::legacy_identifier("io.github.dozwa.queskat").as_deref(), Some("io.github.dozwa.cowriting-editor"));
+        assert_eq!(super::legacy_identifier("io.github.dozwa.queskat.dev").as_deref(), Some("io.github.dozwa.cowriting-editor.dev"));
+        assert_eq!(super::legacy_identifier("org.example.other"), None);
+    }
+
+    #[test]
+    fn a_settings_folder_is_copied_with_everything_in_it_and_the_old_one_stays() {
+        let root = std::env::temp_dir().join(format!("queskat-legacy-settings-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (old, new) = (root.join("old"), root.join("new"));
+        std::fs::create_dir_all(old.join("projects/p")).unwrap();
+        std::fs::write(old.join("settings.json"), "{}").unwrap();
+        std::fs::write(old.join("projects/p/project.json"), [0u8, 159, 146, 150]).unwrap();
+        super::copy_tree(&old, &new).unwrap();
+        assert_eq!(std::fs::read(new.join("settings.json")).unwrap(), b"{}");
+        assert_eq!(std::fs::read(new.join("projects/p/project.json")).unwrap(), [0u8, 159, 146, 150]);
+        assert!(old.join("settings.json").exists() && old.join("projects/p/project.json").exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

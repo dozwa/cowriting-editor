@@ -1,8 +1,8 @@
 //! A picture the author chooses for the document: how the document names it, and the copy beside it.
 
-use cowriting_app::picture::{copy_beside, relative, seen_from, written, Picture};
-use cowriting_app::Session;
-use cowriting_core::host::DiskHost;
+use queskat_app::picture::{copy_beside, relative, seen_from, written, Picture};
+use queskat_app::Session;
+use queskat_core::host::DiskHost;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -10,7 +10,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Folder {
-        let path = std::env::temp_dir().join(format!("cowriting-picture-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("queskat-picture-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Folder(path)
@@ -106,8 +106,8 @@ fn what_is_no_picture_or_not_there_is_refused_in_plain_words() {
 
 #[test]
 fn a_copied_picture_is_in_the_export() {
-    use cowriting_app::export::find_program;
-    use cowriting_app::{FileFormat, PdfChoice};
+    use queskat_app::export::find_program;
+    use queskat_app::{FileFormat, PdfChoice};
     let (folder, elsewhere) = (Folder::new("export"), Folder::new("export-elsewhere"));
     std::fs::copy(fixture(), elsewhere.path("my plot (1).png")).unwrap();
     std::fs::write(folder.path("thesis.md"), "# Pictures\n").unwrap();
@@ -117,7 +117,7 @@ fn a_copied_picture_is_in_the_export() {
     // as the editor writes them: one where it lies, one copied
     let text = format!("# Pictures\n\n![linked]({})\n\n![copied]({})\n", linked.path, copied.path);
     if find_program("pandoc").is_none() {
-        assert!(std::env::var_os("COWRITING_NEED_TOOLS").is_none(), "pandoc is not there: run scripts/fetch-tools.py");
+        assert!(std::env::var_os("QUESKAT_NEED_TOOLS").is_none(), "pandoc is not there: run scripts/fetch-tools.py");
         eprintln!("pandoc is not installed: the export of a chosen picture was not run");
         return;
     }
@@ -127,13 +127,13 @@ fn a_copied_picture_is_in_the_export() {
     let made = session.export_document(FileFormat::Pdf, &folder.path("thesis.pdf"), &text, None, &PdfChoice::default());
     match made {
         Ok(made) => assert!(made.warnings.is_empty(), "{:?}", made.warnings),
-        Err(why) => assert!(std::env::var_os("COWRITING_NEED_TOOLS").is_none(), "the PDF was not made: {why}"),
+        Err(why) => assert!(std::env::var_os("QUESKAT_NEED_TOOLS").is_none(), "the PDF was not made: {why}"),
     }
 }
 
 // ------------------------------------------------------------ when the document moves
 
-use cowriting_app::picture::{carried, to_move, Along};
+use queskat_app::picture::{carried, to_move, Along};
 
 /// A document in `paper/` that names a picture beside it, one in `images/`, one outside its folder,
 /// one on the web and one that is not there.
@@ -225,7 +225,7 @@ fn a_shared_picture_is_still_there_for_the_document_that_stays() {
 
 // ------------------------------------------------------------ pictures without a file, and the folder's name
 
-use cowriting_app::picture::{folder_name, save_beside};
+use queskat_app::picture::{folder_name, save_beside};
 
 #[test]
 fn a_picture_from_the_clipboard_is_saved_beside_the_document_under_a_name_made_of_the_day() {
@@ -264,7 +264,7 @@ fn the_pictures_folder_can_be_named_for_a_project_and_is_one_plain_folder_beside
 
     // it is kept with the project: there after the editor was closed, and when other settings of the project are saved
     let (session, _) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();
-    session.set_overrides(cowriting_core::project::Project { ai_language: Some("de".into()), ..Default::default() }).unwrap();
+    session.set_overrides(queskat_core::project::Project { ai_language: Some("de".into()), ..Default::default() }).unwrap();
     assert_eq!(session.pictures_folder(), "figures");
     // back to the standard, which is not written down
     session.set_pictures_folder("images").unwrap();

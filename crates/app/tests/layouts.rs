@@ -1,8 +1,8 @@
 //! Layouts kept under a name: used again in another project, and passed on as a file.
 
-use cowriting_app::export::{Layout, PageNumbers};
-use cowriting_app::{Paper, PdfChoice, Session};
-use cowriting_core::host::DiskHost;
+use queskat_app::export::{Layout, PageNumbers};
+use queskat_app::{Paper, PdfChoice, Session};
+use queskat_core::host::DiskHost;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -10,7 +10,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Folder {
-        let path = std::env::temp_dir().join(format!("cowriting-layouts-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("queskat-layouts-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Folder(path)
@@ -50,7 +50,7 @@ fn a_layout_kept_under_a_name_is_there_for_every_project_and_goes_to_another_com
     // the file holds the paper and the layout, and neither the typesetter nor the path of a template on this computer
     let file = std::fs::read_to_string(folder.path("mine/layouts/Thesis, faculty of medicine.json")).unwrap();
     assert!(file.contains("\"schema\": 1") && file.contains("\"marginCm\": 2.5") && !file.contains("xelatex") && !file.contains("faculty.docx"), "{file}");
-    assert!(!std::path::Path::new(&folder.path(".cowriting")).exists(), "nothing appears beside the documents");
+    assert!(!std::path::Path::new(&folder.path(".queskat")).exists(), "nothing appears beside the documents");
 
     // a name that could leave the folder, or is none, is refused
     for name in ["../outside", "", "   ", "a/b", ".hidden"] {

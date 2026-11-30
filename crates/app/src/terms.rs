@@ -45,7 +45,7 @@ pub struct Asking {
 }
 
 fn agreed_to(state: &Path) -> Option<String> {
-    crate::preferences::read_json(state, &cowriting_core::stored::STATE)["terms"]["agreed"].as_str().map(String::from)
+    crate::preferences::read_json(state, &queskat_core::stored::STATE)["terms"]["agreed"].as_str().map(String::from)
 }
 
 /// Whether the author has to agree now, given that the texts are in force or not.
@@ -60,7 +60,7 @@ pub fn asking(state: &Path) -> Asking {
 
 /// The author agreed to this version, on this day (`YYYY-MM-DD`). Kept beside the settings, on this computer only.
 pub fn agreed(state: &Path, day: &str) -> Result<(), String> {
-    let mut json = crate::preferences::read_json(state, &cowriting_core::stored::STATE);
+    let mut json = crate::preferences::read_json(state, &queskat_core::stored::STATE);
     json["terms"] = json!({ "agreed": VERSION, "on": day });
-    crate::preferences::write_json(state, &cowriting_core::stored::STATE, &json)
+    crate::preferences::write_json(state, &queskat_core::stored::STATE, &json)
 }

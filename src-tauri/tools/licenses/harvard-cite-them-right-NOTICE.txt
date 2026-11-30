@@ -1,4 +1,4 @@
-The reference style built into the CoWriting Editor
+The reference style built into QuesKat
 
 "Cite Them Right 12th edition (author-date/Harvard)" by Patrick O'Brien,
 from the Citation Style Language project's repository of styles:

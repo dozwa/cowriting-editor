@@ -1,4 +1,4 @@
-//! Where a document's co-writing files live: for `/dir/thesis.md`, the folder `/dir/.cowriting/thesis.md/`.
+//! Where a document's co-writing files live: for `/dir/thesis.md`, the folder `/dir/.queskat/thesis.md/`.
 //! Nothing is written into the document itself.
 
 use crate::guard::Layout;
@@ -7,7 +7,11 @@ use serde::{Deserialize, Serialize};
 use std::io;
 
 /// The folder beside a document that holds every document's sidecar.
-pub const SIDECAR_FOLDER: &str = ".cowriting";
+pub const SIDECAR_FOLDER: &str = ".queskat";
+
+/// The same folder as the editor named it before it was called QuesKat (and as the CoWriting
+/// plugin still names it). It is copied to `SIDECAR_FOLDER` once and never changed (`bring_legacy`).
+pub const LEGACY_SIDECAR_FOLDER: &str = ".cowriting";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sidecar {
@@ -29,7 +33,7 @@ pub struct Sidecar {
 pub struct Shared {
     /// Where the experts, the linked files, the sources and the other shared settings are kept.
     pub folder: String,
-    /// The project's file (`*.cowriting.json`).
+    /// The project's file (`*.queskat.json`).
     pub file: String,
 }
 
@@ -280,6 +284,32 @@ impl Sidecar {
             return Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("{} already has an AI log of its own", self.name)));
         }
         host.rename(&from.dir(), &self.dir())
+    }
+
+    /// The sidecars an earlier version kept in `.cowriting/` beside the document are copied to
+    /// `.queskat/`, all of the folder's at once, the first time a document of the folder is opened.
+    /// The copy is made under another name and only then given its own, so a copy cut short
+    /// leaves no half `.queskat/`. Nothing in `.cowriting/` is changed or removed, and nothing
+    /// happens once `.queskat/` is there. Returns the sidecars copied.
+    pub fn bring_legacy(&self, host: &dyn Host) -> io::Result<Vec<String>> {
+        let folder = self.folder.trim_end_matches(['/', '\\']);
+        let (old, new) = (format!("{folder}/{LEGACY_SIDECAR_FOLDER}"), format!("{folder}/{SIDECAR_FOLDER}"));
+        if host.exists(&new) || !host.exists(&old) {
+            return Ok(Vec::new());
+        }
+        let mut names = host.folders(&old)?;
+        // a document's sidecar, or what the files of a project of several share; not what else may lie there
+        names.retain(|name| host.exists(&format!("{old}/{name}/doc.json")) || crate::project_file::is_project_file(name));
+        names.sort();
+        if names.is_empty() {
+            return Ok(names);
+        }
+        let incoming = format!("{folder}/{SIDECAR_FOLDER}-copy-{}", host.new_id());
+        for name in &names {
+            host.copy_folder(&format!("{old}/{name}"), &format!("{incoming}/{name}"))?;
+        }
+        host.rename(&incoming, &new)?;
+        Ok(names)
     }
 
     /// Sidecars in this document's folder whose document is no longer there: a renamed or deleted file's log.

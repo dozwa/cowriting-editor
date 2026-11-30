@@ -1,9 +1,9 @@
 //! The layout of a Word file: it is in the styles, the page and the footer of the file itself,
 //! taken from the project's layout or from a Word file the author chose as a template.
 
-use cowriting_app::export::{find_program, Layout, PageNumbers};
-use cowriting_app::{FileFormat, Paper, PdfChoice, Session};
-use cowriting_core::host::DiskHost;
+use queskat_app::export::{find_program, Layout, PageNumbers};
+use queskat_app::{FileFormat, Paper, PdfChoice, Session};
+use queskat_core::host::DiskHost;
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,7 +12,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Folder {
-        let path = std::env::temp_dir().join(format!("cowriting-word-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("queskat-word-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Folder(path)
@@ -45,7 +45,7 @@ fn has_pandoc() -> bool {
     if find_program("pandoc").is_some() {
         return true;
     }
-    assert!(std::env::var_os("COWRITING_NEED_TOOLS").is_none(), "pandoc is not there: run scripts/fetch-tools.py");
+    assert!(std::env::var_os("QUESKAT_NEED_TOOLS").is_none(), "pandoc is not there: run scripts/fetch-tools.py");
     eprintln!("pandoc is not installed: the Word file's layout was not tried");
     false
 }
@@ -139,7 +139,7 @@ fn a_word_file_of_the_authors_can_be_the_template_and_comes_before_the_layout() 
     let (session, _) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();
     // a faculty's template: here, a Word file set in Georgia with wide margins
     let faculty = Layout { font: "Georgia".into(), margin_cm: Some(4.0), ..Layout::default() };
-    std::fs::write(folder.path("faculty.docx"), cowriting_app::word::reference_doc(&faculty, Paper::Letter).unwrap()).unwrap();
+    std::fs::write(folder.path("faculty.docx"), queskat_app::word::reference_doc(&faculty, Paper::Letter).unwrap()).unwrap();
 
     let choice = PdfChoice {
         layout: Layout { font: "Arial".into(), margin_cm: Some(2.0), numbered: true, ..Layout::default() },
@@ -218,7 +218,7 @@ fn a_picture_with_a_width_written_after_it_is_that_share_of_the_texts_width() {
     assert!(!page.contains("width="), "the size is no text of the document");
 
     // a PDF takes the same text without a complaint about the picture or its size
-    if cowriting_app::export::local_tools().pdf_engines.iter().any(|engine| engine == "typst") {
+    if queskat_app::export::local_tools().pdf_engines.iter().any(|engine| engine == "typst") {
         let made = session.export_document(FileFormat::Pdf, &folder.path("thesis.pdf"), text, None, &PdfChoice::default()).unwrap();
         assert!(made.warnings.is_empty(), "{:?}", made.warnings);
     }

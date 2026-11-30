@@ -1,10 +1,10 @@
 //! How the editor's stored files survive a change of version: older ones are brought up to date
 //! with a copy kept, newer ones are left alone, and one that cannot be read is never written over.
 
-use cowriting_core::host::{Host, MemoryHost};
-use cowriting_core::project::{LinkedFile, Project};
-use cowriting_core::sidecar::Sidecar;
-use cowriting_core::stored::{self, Kind, Notice};
+use queskat_core::host::{Host, MemoryHost};
+use queskat_core::project::{LinkedFile, Project};
+use queskat_core::sidecar::Sidecar;
+use queskat_core::stored::{self, Kind, Notice};
 use serde_json::{json, Map, Value};
 
 /// A kind in its third form: the first step renamed a field, the second made a text a list.

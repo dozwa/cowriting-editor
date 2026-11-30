@@ -4,7 +4,7 @@
 //! the manuscript, and nothing that names the author.
 
 use async_trait::async_trait;
-use cowriting_core::sources::{author_line, Hit, Record, References};
+use queskat_core::sources::{author_line, Hit, Record, References};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -45,7 +45,7 @@ impl Default for Crossref {
 
 impl Crossref {
     pub fn at(base_url: &str, pause: Duration) -> Crossref {
-        let agent = format!("CoWriting-Editor/{}", env!("CARGO_PKG_VERSION"));
+        let agent = format!("QuesKat/{}", env!("CARGO_PKG_VERSION"));
         let http = reqwest::Client::builder().user_agent(agent).timeout(Duration::from_secs(20)).build().expect("a plain HTTP client");
         Crossref { http, base_url: base_url.trim_end_matches('/').to_string(), pause }
     }

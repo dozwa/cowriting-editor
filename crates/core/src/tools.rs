@@ -31,7 +31,7 @@ impl ToolResult {
     }
 }
 
-pub const NOTE_REFUSAL: &str = "CoWriting: you write only notes, inside the notes folder. The document and every other file belong to the author \
+pub const NOTE_REFUSAL: &str = "QuesKat: you write only notes, inside the notes folder. The document and every other file belong to the author \
      (DFG good scientific practice: only natural persons are authors). Give located feedback, questions or corrected example sentences in your answer instead; \
      the author decides what goes into the text.";
 

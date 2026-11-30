@@ -11,7 +11,7 @@ export const tour = {
   steps: {
     welcome: {
       title: 'You write, the AI reads',
-      text: 'CoWriting Editor is a markdown editor with an AI that gives feedback on your text and never writes it for you. What you ask and what it answers is logged, so that you can state your AI use honestly at the end. This tour shows the parts in order and takes about two minutes.',
+      text: 'QuesKat is a markdown editor with an AI that gives feedback on your text and never writes it for you. What you ask and what it answers is logged, so that you can state your AI use honestly at the end. This tour shows the parts in order and takes about two minutes.',
     },
     ai: {
       title: 'Choose the AI',

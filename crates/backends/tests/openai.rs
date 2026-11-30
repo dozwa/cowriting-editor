@@ -2,12 +2,12 @@
 //! itself streams tool calls in, and whole turns against a stand-in server, including a model
 //! that cannot call tools.
 
-use cowriting_backends::openai::{is_local, request_body, Assembler, OpenAiBackend};
-use cowriting_core::backend::{Backend, Block, Message, ModelRequest, Role, Stop};
-use cowriting_core::host::{Host, MemoryHost};
-use cowriting_core::tools::tool_defs;
-use cowriting_core::turn::{run_turn, Ask, Workspace};
-use cowriting_core::types::LogEntry;
+use queskat_backends::openai::{is_local, request_body, Assembler, OpenAiBackend};
+use queskat_core::backend::{Backend, Block, Message, ModelRequest, Role, Stop};
+use queskat_core::host::{Host, MemoryHost};
+use queskat_core::tools::tool_defs;
+use queskat_core::turn::{run_turn, Ask, Workspace};
+use queskat_core::types::LogEntry;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -33,7 +33,7 @@ fn fragmented() -> String {
     .concat()
 }
 
-fn assemble(bytes: &[u8], size: usize) -> (cowriting_core::backend::ModelReply, String) {
+fn assemble(bytes: &[u8], size: usize) -> (queskat_core::backend::ModelReply, String) {
     let (mut assembler, mut streamed) = (Assembler::default(), String::new());
     for piece in bytes.chunks(size) {
         assembler.feed(piece, &mut |text: &str| streamed.push_str(text));

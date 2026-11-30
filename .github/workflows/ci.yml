@@ -3,7 +3,7 @@ name: CI
 # Work is on the branch `dev`; `main` is the state of the alpha that is out. A push to either, or
 # a pull request, is checked and tested. The app is built only when the workflow is started by
 # hand on `dev` (Actions → CI → Run workflow → Branch: dev, or `gh workflow run ci.yml --ref dev`),
-# and what it builds is the dev app: "CoWriting Editor Dev", with its own settings, for the
+# and what it builds is the dev app: "QuesKat Dev", with its own settings, for the
 # developer alone. Its installers hang on the run and are gone after 90 days. An alpha for testers
 # is built when `dev` is merged into `main` (release.yml, DEVELOPING.md).
 on:
@@ -50,7 +50,7 @@ jobs:
         run: python3 scripts/fetch-tools.py
       - run: cargo test --workspace
         env:
-          COWRITING_NEED_TOOLS: 1
+          QUESKAT_NEED_TOOLS: 1
       - name: The dev app is built from a dev version
         if: github.event_name == 'workflow_dispatch'
         shell: bash
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
         with:
-          name: cowriting-editor-dev-${{ steps.commit.outputs.short }}-${{ matrix.os }}
+          name: queskat-dev-${{ steps.commit.outputs.short }}-${{ matrix.os }}
           path: |
             target/release/bundle/dmg/*.dmg
             target/release/bundle/nsis/*.exe

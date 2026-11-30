@@ -1,8 +1,8 @@
 //! The check for a newer version: what counts as newer, what the server's answer may be, and that
 //! the request carries nothing about the author or the editor. The server here is a listener on this computer.
 
-use cowriting_app::preferences::Preferences;
-use cowriting_app::update_check::{self, Release};
+use queskat_app::preferences::Preferences;
+use queskat_app::update_check::{self, Release};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 
@@ -12,8 +12,8 @@ fn answer(version: &str) -> Value {
         "notes": "### Added\n\n- Something new.",
         "pub_date": "2026-12-01T10:00:00Z",
         "platforms": {
-            "darwin-aarch64": { "signature": "sig", "url": format!("https://github.com/dozwa/cowriting-editor/releases/download/v{version}/CoWriting.Editor.app.tar.gz") },
-            "windows-x86_64": { "signature": "sig", "url": format!("https://github.com/dozwa/cowriting-editor/releases/download/v{version}/CoWriting.Editor_{version}_x64-setup.exe") }
+            "darwin-aarch64": { "signature": "sig", "url": format!("https://github.com/dozwa/queskat/releases/download/v{version}/QuesKat.app.tar.gz") },
+            "windows-x86_64": { "signature": "sig", "url": format!("https://github.com/dozwa/queskat/releases/download/v{version}/QuesKat_{version}_x64-setup.exe") }
         }
     })
 }
@@ -79,21 +79,20 @@ fn an_answer_that_is_no_release_is_an_error_and_never_a_newer_version() {
 fn only_files_of_the_projects_releases_on_github_are_ours() {
     assert!(update_check::files_are_ours(&answer("0.1.2-alpha")));
     let mut elsewhere = answer("0.1.2-alpha");
-    elsewhere["platforms"]["windows-x86_64"]["url"] = json!("https://example.org/CoWriting.Editor_x64-setup.exe");
+    elsewhere["platforms"]["windows-x86_64"]["url"] = json!("https://example.org/QuesKat_x64-setup.exe");
     assert!(!update_check::files_are_ours(&elsewhere), "one file from another place is enough to refuse");
     let mut other_project = answer("0.1.2-alpha");
-    other_project["platforms"]["darwin-aarch64"]["url"] =
-        json!("https://github.com/dozwa/cowriting-editor/releases/download/../../../other/project/releases/download/v1/app.tar.gz");
+    other_project["platforms"]["darwin-aarch64"]["url"] = json!("https://github.com/dozwa/queskat/releases/download/../../../other/project/releases/download/v1/app.tar.gz");
     assert!(!update_check::files_are_ours(&other_project));
     assert!(!update_check::files_are_ours(&json!({"version": "0.3.0"})), "an answer that names no file has none of ours");
     assert!(!update_check::files_are_ours(&json!({"version": "0.3.0", "platforms": {}})));
-    assert!(update_check::files_are_ours(&json!({"version": "0.3.0", "url": "https://github.com/dozwa/cowriting-editor/releases/download/v0.3.0/app.tar.gz", "signature": "sig"})));
+    assert!(update_check::files_are_ours(&json!({"version": "0.3.0", "url": "https://github.com/dozwa/queskat/releases/download/v0.3.0/app.tar.gz", "signature": "sig"})));
 }
 
 #[test]
 fn a_release_asks_at_the_file_on_github_and_a_dev_version_does_not_ask() {
     // the README and the privacy statement name this address; a change here changes them too
-    assert_eq!(update_check::SERVER, "https://raw.githubusercontent.com/dozwa/cowriting-editor/updates/latest.json");
+    assert_eq!(update_check::SERVER, "https://raw.githubusercontent.com/dozwa/queskat/updates/latest.json");
     assert_eq!(update_check::server(None, "0.1.1-alpha").as_deref(), Some(update_check::SERVER));
     assert_eq!(update_check::server(None, "0.1.1-dev"), None);
     // for a trial, only an address on this computer
@@ -137,7 +136,7 @@ async fn a_server_that_fails_or_cannot_be_reached_gives_a_reason_without_its_add
 
 #[test]
 fn the_author_is_told_about_a_version_by_itself_once() {
-    let folder = std::env::temp_dir().join(format!("cowriting-update-check-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("queskat-update-check-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let state = folder.join("state.json");

@@ -68,7 +68,7 @@ pub fn watch_excerpt(parts: &[(&str, &[Paragraph])], max_chars: usize) -> String
 pub fn watch_system(personas: &[&Persona], language: Option<Lang>, style_profile: &str, briefs: &BTreeMap<String, String>) -> String {
     let one_line = |text: &str| WHITESPACE.replace_all(text, " ").into_owned();
     let mut lines = vec![
-        "You are the live review party of CoWriting, watching a researcher write. The researcher is the sole author (DFG good scientific practice).".to_string(),
+        "You are the live review party of QuesKat, watching a researcher write. The researcher is the sole author (DFG good scientific practice).".to_string(),
         "You see only the paragraphs they just wrote or changed, with line numbers. Give at most 3 short hints in total, only where it matters. An empty list is a good answer."
             .to_string(),
         "Each hint: at most 25 words, about one line, from exactly one of these personas:".to_string(),

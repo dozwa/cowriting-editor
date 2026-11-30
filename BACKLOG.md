@@ -14,7 +14,7 @@ Asked for, not built, in no order.
   it stays in the status bar until it is installed.
 - **More languages.** A language is a folder in `ui/src/i18n` and one line in its `index.ts`; the
   writing language, the AI's language and the disclosure know English and German only.
-- **Projects, what is left.** A document moved outside the editor without its `.cowriting` folder
+- **Projects, what is left.** A document moved outside the editor without its `.queskat` folder
   loses its log and its project settings; the editor cannot tell it from a new file. A scanned PDF
   cannot be linked (no text recognition). The look and the shortcuts are the same for all projects.
   In a project of several files one file cannot set a shared setting differently for itself; an export of the whole takes the first file's front

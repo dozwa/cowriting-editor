@@ -1,18 +1,18 @@
 //! A project of several markdown files as the window uses it: finding the project a document
 //! belongs to, making one, adding, removing, ordering and renaming its files, and the overview of
-//! all of them. The project's file itself is `cowriting_core::project_file`.
+//! all of them. The project's file itself is `queskat_core::project_file`.
 //!
 //! Nothing here reads or writes a manuscript, with two exceptions the author asks for by name: a
 //! file added under a name that does not exist yet is created empty, and a renamed file is moved.
 
 use crate::picture::{carried, joined, relative, same_file, Along};
-use cowriting_core::host::Host;
-use cowriting_core::project_file::{is_project_file, ProjectFile, ENDING};
-use cowriting_core::review::CheckFile;
-use cowriting_core::scope::{is_empty_plan, parse_scope, scope_progress, PointStatus};
-use cowriting_core::sidecar::Sidecar;
-use cowriting_core::stored;
-use cowriting_core::words::{count_chars, count_text_words, Format};
+use queskat_core::host::Host;
+use queskat_core::project_file::{is_project_file, ProjectFile, ENDING};
+use queskat_core::review::CheckFile;
+use queskat_core::scope::{is_empty_plan, parse_scope, scope_progress, PointStatus};
+use queskat_core::sidecar::Sidecar;
+use queskat_core::stored;
+use queskat_core::words::{count_chars, count_text_words, Format};
 use serde::Serialize;
 
 /// How many folders above a document a project's file is looked for: chapters may lie in folders of their own.

@@ -4,7 +4,7 @@ name: Release
 # pull request), this workflow
 #   1. turns the dev version into the alpha's (0.1.1-dev → 0.1.1-alpha), moves the changelog's
 #      entries under a heading of that version, commits that to `main` and tags it v0.1.1-alpha;
-#   2. builds the installers of the released app ("CoWriting Editor", not the dev app) for the
+#   2. builds the installers of the released app ("QuesKat", not the dev app) for the
 #      three systems and puts them into a draft pre-release;
 #   3. merges `main` back into `dev` and sets `dev` to the next dev version (0.1.2-dev).
 # Nothing is published: the draft is looked at and published by hand. A push to `main` whose

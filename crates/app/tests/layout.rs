@@ -1,10 +1,10 @@
 //! The type and layout of a PDF: what the author sets reaches pandoc in the words its templates
 //! know, the document's own front matter comes first, and both typesetters make a PDF of it.
 
-use cowriting_app::export::{find_program, local_tools, Layout, PageNumbers};
-use cowriting_app::linked::{text_of, Kind};
-use cowriting_app::{FileFormat, Paper, PdfChoice, Session};
-use cowriting_core::host::DiskHost;
+use queskat_app::export::{find_program, local_tools, Layout, PageNumbers};
+use queskat_app::linked::{text_of, Kind};
+use queskat_app::{FileFormat, Paper, PdfChoice, Session};
+use queskat_core::host::DiskHost;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -12,7 +12,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Folder {
-        let path = std::env::temp_dir().join(format!("cowriting-layout-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("queskat-layout-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Folder(path)
@@ -84,7 +84,7 @@ fn a_pdf_follows_the_layout_with_typst_and_the_front_matter_comes_first() {
     std::fs::write(folder.path("thesis.md"), TEXT).unwrap();
     let (session, _) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();
     if local_tools().pdf_engines.first().map(String::as_str) != Some("typst") {
-        assert!(std::env::var_os("COWRITING_NEED_TOOLS").is_none(), "Typst is not there: run scripts/fetch-tools.py");
+        assert!(std::env::var_os("QUESKAT_NEED_TOOLS").is_none(), "Typst is not there: run scripts/fetch-tools.py");
         eprintln!("Typst is not there: the layout was not tried on a PDF");
         return;
     }
@@ -155,7 +155,7 @@ fn a_projects_layout_is_kept_with_the_project_and_not_with_the_document() {
     let kept = PdfChoice { layout: Layout { font_size: None, ..thesis_layout() }, ..choice.clone() };
     assert_eq!(session.export_choice(), Some(kept.clone()));
     // it is in the project's settings, in the editor's own folder: nothing appears beside the document
-    assert!(!std::path::Path::new(&folder.path(".cowriting")).exists());
+    assert!(!std::path::Path::new(&folder.path(".queskat")).exists());
     assert!(std::fs::read_to_string(session.project_view().folder + "/project.json").unwrap().contains("\"lineSpacing\": 1.5"));
 
     // opened again, the project still has it; the other settings of the project are not touched by it
@@ -199,7 +199,7 @@ fn headings_code_sides_columns_and_page_numbers_are_told_to_both_typesetters() {
         "header-includes:\n  - |\n    ```{=typst}\n    #show heading: set text(font: \"DejaVu Sans Mono\")\n    #set page(header: context {\n      let n = counter(page).get().first()\n      if n > 1 { align(if calc.odd(n) { right } else { left }, [#n]) }\n    })\n    ```",
         "\\newfontfamily\\cwheadingfont{DejaVu Sans Mono}",
         "\\usepackage[fontsize=14pt]{scrextend}",
-        "\\def\\ps@cowriting{\\def\\@oddhead{\\hfil\\thepage}\\def\\@evenhead{\\thepage\\hfil}\\def\\@oddfoot{}\\def\\@evenfoot{}}",
+        "\\def\\ps@queskat{\\def\\@oddhead{\\hfil\\thepage}\\def\\@evenhead{\\thepage\\hfil}\\def\\@oddfoot{}\\def\\@evenfoot{}}",
         "\\thispagestyle{empty}",
     ] {
         assert!(told.contains(line), "missing {line:?} in:\n{told}");
@@ -228,7 +228,7 @@ fn a_pdf_with_typst_has_the_headings_type_two_columns_and_page_numbers_where_ask
     std::fs::write(folder.path("thesis.md"), &text).unwrap();
     let (session, _) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();
     if local_tools().pdf_engines.first().map(String::as_str) != Some("typst") {
-        assert!(std::env::var_os("COWRITING_NEED_TOOLS").is_none(), "Typst is not there: run scripts/fetch-tools.py");
+        assert!(std::env::var_os("QUESKAT_NEED_TOOLS").is_none(), "Typst is not there: run scripts/fetch-tools.py");
         return;
     }
     let pages = |name: &str| pdf_extract::extract_text_by_pages(folder.path(name)).unwrap();
@@ -316,7 +316,7 @@ async fn a_preview_is_made_among_the_temporary_files_and_leaves_nothing_beside_t
     std::fs::write(folder.path("thesis.md"), TEXT).unwrap();
     let (session, _) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();
     if find_program("pandoc").is_none() {
-        assert!(std::env::var_os("COWRITING_NEED_TOOLS").is_none(), "pandoc is not there: run scripts/fetch-tools.py");
+        assert!(std::env::var_os("QUESKAT_NEED_TOOLS").is_none(), "pandoc is not there: run scripts/fetch-tools.py");
         return;
     }
     let choice = PdfChoice { layout: Layout { numbered: true, ..Layout::default() }, ..PdfChoice::default() };

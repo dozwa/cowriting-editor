@@ -31,7 +31,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-REPOSITORY = "dozwa/cowriting-editor"
+REPOSITORY = "dozwa/queskat"
 
 # What a file is for, by the end of its name: the system as the updater names it, and the kind of installer.
 KINDS = [

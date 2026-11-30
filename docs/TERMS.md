@@ -1,4 +1,4 @@
-# Terms of use of the CoWriting Editor
+# Terms of use of QuesKat
 
 Version of 2026-11-28. Draft, not yet in force: the parts in double square brackets are still to
 be filled in, and as long as one is open the editor does not ask anyone to agree.
@@ -10,7 +10,7 @@ Contact: [[contact address]]
 
 ## What you get
 
-The CoWriting Editor is free of charge. Its source code is open under the MIT licence, which
+QuesKat is free of charge. Its source code is open under the MIT licence, which
 comes with the editor and stays in force beside these terms. You get the editor as it is. It is
 an early version: things are missing, things can break, and what it does can change from one
 version to the next. There is no claim to updates, to support, to a particular function, or to
@@ -19,7 +19,7 @@ the editor or its server being available.
 ## Your part
 
 - **Keep copies of your work.** The editor works on files on your own computer. It is not a
-  backup, and neither are its snapshots or its log. Keep your documents, and the `.cowriting`
+  backup, and neither are its snapshots or its log. Keep your documents, and the `.queskat`
   folders beside them, in a backup of your own.
 - **The AI is yours to choose.** You set up the provider or the model the editor asks. What you
   ask and your document go to that provider under your agreement with it; its terms, its prices

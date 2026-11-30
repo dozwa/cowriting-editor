@@ -30,7 +30,7 @@ type Look = { buttons: boolean; lineNumbers: boolean; source: boolean }
 function rememberedLook(): Look {
   const look: Look = { buttons: true, lineNumbers: false, source: false }
   try {
-    const kept = JSON.parse(localStorage.getItem('cowriting.look') ?? 'null') as Partial<Look> | null
+    const kept = JSON.parse(localStorage.getItem('queskat.look') ?? 'null') as Partial<Look> | null
     for (const key of ['buttons', 'lineNumbers', 'source'] as const) if (typeof kept?.[key] === 'boolean') look[key] = kept[key]
   } catch {
     // the standard look, then
@@ -41,7 +41,7 @@ function rememberedLook(): Look {
 /** The panel's width as the author left it, kept in this window's storage; null for the standard width. */
 function rememberedPanel(): number | null {
   try {
-    const kept = Number(localStorage.getItem('cowriting.panel'))
+    const kept = Number(localStorage.getItem('queskat.panel'))
     return Number.isFinite(kept) && kept >= PANEL_MIN ? kept : null
   } catch {
     return null
@@ -144,7 +144,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     const next = { ...look, [key]: !look[key] }
     setLook(next)
     try {
-      localStorage.setItem('cowriting.look', JSON.stringify(next))
+      localStorage.setItem('queskat.look', JSON.stringify(next))
     } catch {
       // not remembered, then
     }
@@ -157,8 +157,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
     const next = width === null ? null : Math.round(Math.min(Math.max(width, PANEL_MIN), Math.max(PANEL_MIN, window.innerWidth - TEXT_MIN)))
     setPanelWidth(next)
     try {
-      if (next === null) localStorage.removeItem('cowriting.panel')
-      else localStorage.setItem('cowriting.panel', String(next))
+      if (next === null) localStorage.removeItem('queskat.panel')
+      else localStorage.setItem('queskat.panel', String(next))
     } catch {
       // not remembered, then
     }

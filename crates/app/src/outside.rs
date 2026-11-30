@@ -4,9 +4,9 @@
 //! editor's own plain form, only the conversations the author chose, so nothing else of an
 //! export comes beside the document. The files the author points at are only read.
 
-use cowriting_core::chats::{self, Chat};
-use cowriting_core::disclosure::Kept;
-use cowriting_core::types::Attachment;
+use queskat_core::chats::{self, Chat};
+use queskat_core::disclosure::Kept;
+use queskat_core::types::Attachment;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;

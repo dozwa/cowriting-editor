@@ -1,5 +1,5 @@
 // Development only: the same commands over HTTP, for running the interface in an ordinary
-// browser against `cargo run -p cowriting-suites --bin bridge`. The bridge serves one document.
+// browser against `cargo run -p queskat-suites --bin bridge`. The bridge serves one document.
 import { type Api, type AskEvent, type AskResult, GUIDES } from './api'
 
 async function call<T>(name: string, args: unknown = {}): Promise<T> {
@@ -53,7 +53,7 @@ export const bridgeApi: Api = {
   openGuide: async which =>
     which === 'repository' || which === 'coffee' || which === 'releases'
       ? Promise.reject('The bridge opens guides only.')
-      : void window.open(which.startsWith('guide:') ? `https://github.com/dozwa/cowriting-editor/wiki/${which.slice(6)}` : `https://${GUIDES[which as keyof typeof GUIDES].address}`, '_blank', 'noopener'),
+      : void window.open(which.startsWith('guide:') ? `https://github.com/dozwa/queskat/wiki/${which.slice(6)}` : `https://${GUIDES[which as keyof typeof GUIDES].address}`, '_blank', 'noopener'),
   stateExternal: stated => call('state_external', { stated }),
   pickChat: () => call('pick_chat'),
   readChats: path => call('read_chats', { path }),

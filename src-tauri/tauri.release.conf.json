@@ -1,7 +1,7 @@
 {
-  "productName": "CoWriting Editor",
-  "identifier": "io.github.dozwa.cowriting-editor",
+  "productName": "QuesKat",
+  "identifier": "io.github.dozwa.queskat",
   "app": {
-    "windows": [{ "label": "main", "title": "CoWriting Editor", "width": 1320, "height": 860, "minWidth": 820, "minHeight": 520 }]
+    "windows": [{ "label": "main", "title": "QuesKat", "width": 1320, "height": 860, "minWidth": 820, "minHeight": 520 }]
   }
 }

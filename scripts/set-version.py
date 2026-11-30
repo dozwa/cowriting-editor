@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = re.compile(r"^\d+\.\d+\.\d+(-(dev|alpha))?$")
 # the workspace's own packages in Cargo.lock
-PACKAGES = ["cowriting-app", "cowriting-backends", "cowriting-core", "cowriting-editor", "cowriting-suites"]
+PACKAGES = ["queskat-app", "queskat-backends", "queskat-core", "queskat", "queskat-suites"]
 
 
 def held():
@@ -67,8 +67,8 @@ def main():
     replace("Cargo.toml", r'(\[workspace\.package\]\nversion = )"[^"]+"', rf'\1"{version}"')
     replace("src-tauri/tauri.conf.json", r'^(  "version": )"[^"]+"', rf'\1"{version}"')
     replace("ui/package.json", r'^(  "version": )"[^"]+"', rf'\1"{version}"')
-    replace("ui/package-lock.json", r'\A(\{\n  "name": "cowriting-editor-ui",\n  "version": )"[^"]+"', rf'\1"{version}"')
-    replace("ui/package-lock.json", r'(    "": \{\n      "name": "cowriting-editor-ui",\n      "version": )"[^"]+"', rf'\1"{version}"')
+    replace("ui/package-lock.json", r'\A(\{\n  "name": "queskat-ui",\n  "version": )"[^"]+"', rf'\1"{version}"')
+    replace("ui/package-lock.json", r'(    "": \{\n      "name": "queskat-ui",\n      "version": )"[^"]+"', rf'\1"{version}"')
     for name in PACKAGES:
         replace("Cargo.lock", rf'(name = "{name}"\nversion = )"[^"]+"', rf'\1"{version}"')
     print(f"The version is {version} in: " + ", ".join(held()))

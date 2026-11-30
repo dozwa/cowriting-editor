@@ -1,9 +1,9 @@
 //! The register of a document written in the editor (`Profile::Editor`), where it says something
 //! else than the plugin's: the golden tests hold the plugin's wording.
 
-use cowriting_core::disclosure::{disclosure, DocFormat, Lang, Profile};
-use cowriting_core::log::parse_log;
-use cowriting_core::types::LogEntry;
+use queskat_core::disclosure::{disclosure, DocFormat, Lang, Profile};
+use queskat_core::log::parse_log;
+use queskat_core::types::LogEntry;
 use std::path::PathBuf;
 
 fn full_log() -> Vec<LogEntry> {
@@ -64,7 +64,7 @@ fn the_table_in_latex_is_as_wide_as_the_line() {
 
 #[test]
 fn a_latex_file_says_first_which_fonts_pdflatex_needs() {
-    use cowriting_core::disclosure::prompts_appendix;
+    use queskat_core::disclosure::prompts_appendix;
     for (lang, word) in [(Lang::En, "Without lmodern"), (Lang::De, "Ohne lmodern")] {
         let appendix = prompts_appendix(&full_log(), "thesis.md", lang, DocFormat::Tex, true, Profile::Editor);
         for text in [register(lang, DocFormat::Tex), appendix] {
@@ -109,8 +109,8 @@ fn the_editor_and_the_provider_are_said_once_before_the_table_and_its_column_nam
     let log = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/logs/full.jsonl")).unwrap();
     let by_editor = log.replace("\"plugin\": \"0.1.0\", \"claude_code\": \"2.1.300\"", "\"editor\": \"0.1.0\", \"provider\": \"a local model server (localhost:11434)\"");
     for (lang, sentence, head) in [
-        (Lang::En, "The version used was CoWriting Editor 0.1.0, and the models were served by Ollama (local); they are named in the table.", "Model"),
-        (Lang::De, "Eingesetzt wurde CoWriting Editor 0.1.0, die Modelle stellte Ollama (lokal) bereit; sie sind in der Tabelle genannt.", "Modell"),
+        (Lang::En, "The version used was QuesKat 0.1.0, and the models were served by Ollama (local); they are named in the table.", "Model"),
+        (Lang::De, "Eingesetzt wurde QuesKat 0.1.0, die Modelle stellte Ollama (lokal) bereit; sie sind in der Tabelle genannt.", "Modell"),
     ] {
         let text = disclosure(&parse_log(&by_editor), "thesis.md", lang, DocFormat::Md, Profile::Editor);
         assert_eq!(text.matches("Ollama").count(), 1, "the provider is named once:\n{text}");
@@ -118,7 +118,7 @@ fn the_editor_and_the_provider_are_said_once_before_the_table_and_its_column_nam
         let rows = table(&text);
         assert!(rows.len() > 2, "the fixture has several rows");
         assert_eq!(rows[0][1], head);
-        assert!(rows[1..].iter().all(|row| !row[1].contains("CoWriting") && !row[1].contains("Ollama")), "{rows:?}");
+        assert!(rows[1..].iter().all(|row| !row[1].contains("QuesKat") && !row[1].contains("Ollama")), "{rows:?}");
         assert_eq!((rows[1][1].as_str(), rows[2][1].as_str()), ("claude-opus-5-5, m", "claude-opus-5-5"));
         // the LaTeX file says the same
         let tex = disclosure(&parse_log(&by_editor), "thesis.md", lang, DocFormat::Tex, Profile::Editor);
@@ -127,8 +127,9 @@ fn the_editor_and_the_provider_are_said_once_before_the_table_and_its_column_nam
 
     // a log without a provider (an early version did not record it): the editor's version alone
     let without = log.replace("\"plugin\": \"0.1.0\", \"claude_code\": \"2.1.300\"", "\"editor\": \"0.1.0\"");
-    assert!(disclosure(&parse_log(&without), "thesis.md", Lang::En, DocFormat::Md, Profile::Editor)
-        .contains("The version used was CoWriting Editor 0.1.0; the models are named in the table."));
+    assert!(
+        disclosure(&parse_log(&without), "thesis.md", Lang::En, DocFormat::Md, Profile::Editor).contains("The version used was QuesKat 0.1.0; the models are named in the table.")
+    );
 }
 
 #[test]
@@ -149,11 +150,8 @@ fn rows_that_went_through_different_providers_each_name_their_own() {
     assert!(text.contains("The models and who served them are named in the table."), "{text}");
     let rows = table(&text);
     assert_eq!(rows[0][1], "Tool / model");
-    assert!(rows[1..].iter().all(|row| row[1].starts_with("CoWriting Editor 0.1.0; ")), "{rows:?}");
-    assert!(
-        rows[1..].iter().any(|row| row[1].contains("Ollama (local)")) && rows[1..].iter().any(|row| row[1] == "CoWriting Editor 0.1.0; Anthropic (claude-opus-5-5)"),
-        "{rows:?}"
-    );
+    assert!(rows[1..].iter().all(|row| row[1].starts_with("QuesKat 0.1.0; ")), "{rows:?}");
+    assert!(rows[1..].iter().any(|row| row[1].contains("Ollama (local)")) && rows[1..].iter().any(|row| row[1] == "QuesKat 0.1.0; Anthropic (claude-opus-5-5)"), "{rows:?}");
 }
 
 #[test]

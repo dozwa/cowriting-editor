@@ -340,7 +340,7 @@ export const api = {
     return typeof path === 'string' ? path : null
   },
   /** Asks where the file of a new project goes: beside the document, under its name. */
-  pickProject: (document: string) => save({ filters: [{ name: m.app.projectFile, extensions: ['json'] }], defaultPath: `${document.replace(/\.(md|markdown)$/i, '')}.cowriting.json` }),
+  pickProject: (document: string) => save({ filters: [{ name: m.app.projectFile, extensions: ['json'] }], defaultPath: `${document.replace(/\.(md|markdown)$/i, '')}.queskat.json` }),
   /** The project of several files the open document is one of; null for a document on its own. */
   projectFiles: (documentText: string) => invoke<ProjectOverview | null>('project_files', { documentText }),
   /** Makes a project with the open document as its first file; returns the project's file. The document is to be opened again. */
@@ -367,7 +367,7 @@ export const api = {
   recentDiagnostics: (minutes: number) => invoke<string>('recent_diagnostics', { minutes }),
   clearDiagnostics: () => invoke<void>('clear_diagnostics'),
   /** Asks the author where a file to attach to a report goes; null when they cancel. */
-  pickReportFile: () => save({ filters: [{ name: 'Text', extensions: ['txt'] }], defaultPath: 'cowriting-report.txt' }),
+  pickReportFile: () => save({ filters: [{ name: 'Text', extensions: ['txt'] }], defaultPath: 'queskat-report.txt' }),
   /** Writes that file: the log's last minutes and, only if the author agreed, the text given here. */
   writeReportFile: (target: string, minutes: number, documentText: string | null) => invoke<void>('write_report_file', { target, minutes, documentText }),
   /** The terms of use, in the language shown. */

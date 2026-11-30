@@ -1,5 +1,5 @@
 //! A project of several markdown files: a thesis with its chapters, a book, a long report. One
-//! file beside them, `<name>.cowriting.json`, lists them in their order. Every file keeps its own
+//! file beside them, `<name>.queskat.json`, lists them in their order. Every file keeps its own
 //! log, notes and plan as a single document does; the experts, the linked files, the sources and
 //! the other settings are the project's and hold in every file (see `Sidecar::settings_dir`).
 //!
@@ -9,9 +9,12 @@ use crate::host::Host;
 use serde::{Deserialize, Serialize};
 
 /// How the name of a project's file ends.
-pub const ENDING: &str = ".cowriting.json";
+pub const ENDING: &str = ".queskat.json";
 
-/// `<name>.cowriting.json`.
+/// How it ended before the editor was called QuesKat: such a project's file is still read, and keeps its name.
+pub const LEGACY_ENDING: &str = ".cowriting.json";
+
+/// `<name>.queskat.json`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ProjectFile {
@@ -36,7 +39,13 @@ pub struct ProjectFile {
 
 /// Whether a path names a project's file and not a document.
 pub fn is_project_file(path: &str) -> bool {
-    path.to_lowercase().ends_with(ENDING)
+    ending_of(path).is_some()
+}
+
+/// The ending a project's file has: today's or the one from before the rename.
+fn ending_of(path: &str) -> Option<&'static str> {
+    let lower = path.to_lowercase();
+    [ENDING, LEGACY_ENDING].into_iter().find(|ending| lower.ends_with(ending))
 }
 
 impl ProjectFile {
@@ -52,10 +61,9 @@ impl ProjectFile {
     /// The project's name: its file's name without the ending.
     pub fn name_of(path: &str) -> &str {
         let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
-        if is_project_file(name) {
-            &name[..name.len() - ENDING.len()]
-        } else {
-            name
+        match ending_of(name) {
+            Some(ending) => &name[..name.len() - ending.len()],
+            None => name,
         }
     }
 }

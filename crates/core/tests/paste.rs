@@ -1,8 +1,8 @@
 //! Paste tracking against a labelled set of passages (`fixtures/paste/cases.json`).
 
-use cowriting_core::log::parse_log;
-use cowriting_core::paste_tracking::{check, sources, still_in_text, Source};
-use cowriting_core::types::AiTextEntry;
+use queskat_core::log::parse_log;
+use queskat_core::paste_tracking::{check, sources, still_in_text, Source};
+use queskat_core::types::AiTextEntry;
 use serde_json::{json, Value};
 
 fn fixture() -> Value {

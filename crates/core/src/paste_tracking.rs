@@ -7,7 +7,7 @@
 //! (feedback quotes the author back, so whatever was in the document or the question at the
 //! time is left out). Code, references, DOIs, links and citation keys are never compared.
 //! Text from other AI tools is found only where the author kept the chat with a statement of
-//! outside use; the app adds those answers to the sources (`cowriting_app::outside`).
+//! outside use; the app adds those answers to the sources (`queskat_app::outside`).
 
 use crate::sidecar::content_hash;
 use crate::text::squash;

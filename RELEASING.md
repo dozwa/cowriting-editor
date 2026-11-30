@@ -5,14 +5,14 @@ There are two apps, built from the same code:
 | | Dev app (branch `dev`) | Alpha (branch `main`) |
 |---|---|---|
 | For | the developer alone | testers outside |
-| Name | CoWriting Editor Dev | CoWriting Editor |
-| Identifier | `io.github.dozwa.cowriting-editor.dev` | `io.github.dozwa.cowriting-editor` |
+| Name | QuesKat Dev | QuesKat |
+| Identifier | `io.github.dozwa.queskat.dev` | `io.github.dozwa.queskat` |
 | Version | `0.1.1-dev` | `0.1.1-alpha` |
 | Built by | CI started by hand on `dev`, or `tauri build` | a merge of `dev` into `main` |
 | Found | on the CI run, for 90 days, with access to the repository | on the releases page, as a pre-release |
 
 Both can be installed side by side. Each has its own settings, its own keys in the system's key
-store and its own defaults; a document's `.cowriting` folder is the same for both.
+store and its own defaults; a document's `.queskat` folder is the same for both.
 
 **The dev app is the standard.** `src-tauri/tauri.conf.json` describes it, so `tauri dev`, a plain
 `tauri build` and CI all make the dev app. Only the release workflow lays
@@ -119,7 +119,7 @@ How it works, in the order things happen:
 What the maintainer has to do once:
 
 - **Make the key pair**, yourself, so the private key never passes through anyone else's hands:
-  `ui/node_modules/.bin/tauri signer generate -w ~/.tauri/cowriting-editor.key`. Give it a
+  `ui/node_modules/.bin/tauri signer generate -w ~/.tauri/queskat.key`. Give it a
   password.
 - **The public key** (the content of the `.pub` file, one line) goes into `pubkey` in
   `src-tauri/tauri.updater.conf.json`. That file is laid over a release's configuration only
@@ -142,7 +142,7 @@ the release editors should be told of, and `force` set; an editor that is alread
 one is told nothing. To move the check to a server of our own later (#15), `SERVER` changes; the
 file stays for every version that was released with its address.
 
-To try the check without a server: `COWRITING_UPDATE_SERVER=http://127.0.0.1:<port>/latest.json`
+To try the check without a server: `QUESKAT_UPDATE_SERVER=http://127.0.0.1:<port>/latest.json`
 makes the dev app and the bridge ask a server on this computer (only such an address is
 accepted). They show the notice and cannot install.
 
@@ -168,7 +168,7 @@ for or sent.
 When a text changes in what it says, set `VERSION` in `crates/app/src/terms.rs` to the day of the
 change and write the same day at the top of both terms. Every author is then asked to agree
 again at the first start of the release that carries the change. A corrected typo needs no new
-version. `COWRITING_TERMS_TRIAL=1` shows the dialog in the dev app and the bridge while the texts
+version. `QUESKAT_TERMS_TRIAL=1` shows the dialog in the dev app and the bridge while the texts
 are drafts.
 
 The texts were written without a lawyer. Have them looked at before the brackets are filled in.

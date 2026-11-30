@@ -1,12 +1,12 @@
 //! Scope and live review against the plugin's own output (`fixtures/goldens/scope.json`, written
 //! by `scripts/make-goldens.py` from `fixtures/scope-cases.json`).
 
-use cowriting_core::briefs::parse_briefs;
-use cowriting_core::disclosure::Lang;
-use cowriting_core::personas::Party;
-use cowriting_core::scope::{is_empty_plan, numbered_text, parse_check, parse_scope, scope_check_system, scope_progress, Checked, WORDS_PER_PAGE};
-use cowriting_core::watch::{parse_hints, watch_excerpt, watch_system, PAUSE_MS, WATCH_DEFAULT};
-use cowriting_core::words::Paragraph;
+use queskat_core::briefs::parse_briefs;
+use queskat_core::disclosure::Lang;
+use queskat_core::personas::Party;
+use queskat_core::scope::{is_empty_plan, numbered_text, parse_check, parse_scope, scope_check_system, scope_progress, Checked, WORDS_PER_PAGE};
+use queskat_core::watch::{parse_hints, watch_excerpt, watch_system, PAUSE_MS, WATCH_DEFAULT};
+use queskat_core::words::Paragraph;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -110,14 +110,16 @@ fn live_review_is_asked_and_read_as_the_plugin_does() {
         let ids = ids(case);
         let personas: Vec<_> = ids.iter().map(|id| party.by_id(id).unwrap()).collect();
         let language = if text(case, "language") == "de" { Lang::De } else { Lang::En };
-        assert_eq!(json!(watch_system(&personas, Some(language), text(case, "profile"), &parse_briefs(text(case, "briefs"), &party))), goldens["system"][i], "system {i}");
+        // the editor names itself (QuesKat) where the plugin names itself (CoWriting); the rest is the plugin's byte for byte
+        let system = watch_system(&personas, Some(language), text(case, "profile"), &parse_briefs(text(case, "briefs"), &party)).replace("of QuesKat,", "of CoWriting,");
+        assert_eq!(json!(system), goldens["system"][i], "system {i}");
     }
 }
 
 #[test]
 fn a_plan_written_from_its_fields_reads_back_as_the_same_plan() {
-    use cowriting_core::disclosure::Lang;
-    use cowriting_core::scope::{fields_hold, is_german, parse_scope, write_scope, PlanPoint, PlanSection, ScopePlan, Stage};
+    use queskat_core::disclosure::Lang;
+    use queskat_core::scope::{fields_hold, is_german, parse_scope, write_scope, PlanPoint, PlanSection, ScopePlan, Stage};
     let plan = ScopePlan {
         goal: "Show that walking breaks help.".into(),
         words: Some(3000.0),
@@ -162,7 +164,7 @@ fn a_plan_written_from_its_fields_reads_back_as_the_same_plan() {
 
 #[test]
 fn a_plan_with_more_than_the_fields_hold_is_edited_as_text() {
-    use cowriting_core::scope::fields_hold;
+    use queskat_core::scope::fields_hold;
     assert!(fields_hold(""));
     assert!(fields_hold("## Goal\nTwo sentences.\nOn two lines.\n\n## Targets\n- Words: 3000\n- Deadline:\n\n## Sections\n- Methods: 800, draft\n\n## Points\n- [x] Said\n"));
     assert!(fields_hold("## Ziel\nKurz.\n\n## Umfang\n- Wörter: 3 000\n- Abgabe: 2027-03-31\n"));
