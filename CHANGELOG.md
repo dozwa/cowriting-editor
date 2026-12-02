@@ -15,6 +15,11 @@ to a new heading with its version and date; the release workflow does that (see 
 
 #### Added
 
+- **The editor can update itself.** From this version on, the update dialog offers "Install and
+  restart": the new version is fetched from the project's releases on GitHub, installed only if
+  its signature fits the key built into the editor, and the editor starts again. This version
+  itself is installed by hand once; the ones after it come from inside the app. (#33)
+
 - **The update dialog shows how far the download is.** While a new version is fetched, a bar and
   the megabytes that have come stand in the dialog; once all is there, it says that the
   signature is checked and the version installed. (#33)

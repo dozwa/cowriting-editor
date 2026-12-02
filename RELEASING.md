@@ -59,10 +59,10 @@ protected one day, that bot has to be allowed to push, or the workflow needs a t
 - **Signing is prepared, not tried.** Without the secrets below the installers are unsigned:
   macOS says the app is from an unidentified developer (right-click → Open gets past it), Windows
   shows a SmartScreen warning.
-- **Updates from inside the app are built and switched off.** The check for a newer version, its
-  dialog, the updater and the release workflow's part are there; what is missing is the key for
-  updates and the server's address (below). Until both are set, no version asks or updates
-  itself. Fetching and installing an update was never run: that needs two signed releases.
+- **Updates from inside the app are switched on from 0.2.2.** The key for updates is set (its
+  public half in `src-tauri/tauri.updater.conf.json`, the private half and its password as
+  secrets; the maintainer keeps both outside GitHub too). Fetching and installing ran in the
+  dress rehearsal on a Mac (below), not yet between two published releases.
 - **The Windows certificate is not wired in**, because how depends on what you buy (see below).
 
 ## macOS: Developer ID and notarisation
