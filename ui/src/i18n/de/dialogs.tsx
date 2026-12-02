@@ -185,6 +185,12 @@ export const dialogs: typeof pattern = {
   updateNotChecked: (reason: string) => `Die Prüfung hat nicht geklappt. ${reason}`,
   updateInstalling: 'Die neue Version wird geholt und installiert. Danach startet der Editor neu…',
   updateReleases: 'Seite der Releases',
+  updateFetching: 'Die neue Version wird geholt…',
+  updateProgress: (done, total) => {
+    const mb = (bytes: number) => (bytes / 1_000_000).toLocaleString('de', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+    return total === null ? `${mb(done)} MB` : `${mb(done)} von ${mb(total)} MB`
+  },
+  updateUnpacking: 'Die Signatur wird geprüft und die Version installiert. Danach startet der Editor neu…',
   updateLater: 'Später',
   updateClose: 'Schließen',
   updateInstall: 'Installieren und neu starten',

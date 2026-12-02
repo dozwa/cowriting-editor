@@ -43,6 +43,7 @@ export const bridgeApi: Api = {
   updateAtStart: () => call('update_at_start'),
   checkForUpdate: () => call('check_for_update'),
   installUpdate: () => Promise.reject('The bridge installs nothing.'),
+  onUpdateProgress: () => () => {},
   usageAnswered: () => Promise.reject('The bridge sends no usage figures.'),
   usagePreview: async () => ['', ''],
   privacyStatement: language => call('privacy_statement', { language }),

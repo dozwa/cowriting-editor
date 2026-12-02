@@ -4,7 +4,7 @@ import type { Finding } from './exportcheck'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, ExportOptions } from './api'
+import type { CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions } from './api'
 import { App, shownVersion } from './App'
 import { layoutInFrontMatter } from './dialogs'
 import type { Editor, EditorHandlers, Format, View } from './editor'
@@ -40,6 +40,8 @@ let dragFiles: (at: { x: number; y: number } | null) => void = () => {}
 
 /** What the app does when the window is closed or the editor quit while changes are unsaved; set by the stand-in. */
 let askClose: () => void = () => {}
+/** What the stand-in's download tells the window, while an update is installed. */
+let updateHeard: (progress: UpdateProgress) => void = () => {}
 /** The answers the author gives, one per closing, and what the window said about unsaved changes. */
 const closing = { answers: [] as ('save' | 'discard' | 'stay')[], unsaved: [] as boolean[] }
 
@@ -61,7 +63,7 @@ async function documentOpened(name = 'thesis.md') {
   await screen.findByLabelText('Document')
 }
 
-function standIn(options: { /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string } = {}) {
+function standIn(options: { /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string; /** The download of an update waits for this. */ installWaits?: () => Promise<void> } = {}) {
   disclosureWritten.clear()
   replacing.answers = []
   let exportChoice: PdfChoice | null = options.exportChoice ?? null
@@ -138,6 +140,8 @@ function standIn(options: { /** Headings of the second level the document has. *
     installUpdate: async () => {
       calls.updates.push('install')
       if (options.installFails !== undefined) throw options.installFails
+      // the download goes on until the test lets it end
+      await options.installWaits?.()
     },
     usageAnswered: async (ping, figures) => {
       calls.usage.push([ping, figures])
@@ -242,6 +246,7 @@ function standIn(options: { /** Headings of the second level the document has. *
     pictureShown: async way => (way === 'images/cat.png' ? 'data:image/png;base64,iVBORw==' : null),
     setUnsaved: async is => void closing.unsaved.push(is),
     onCloseAsked: asked => ((askClose = asked), () => (askClose = () => {})),
+    onUpdateProgress: heard => ((updateHeard = heard), () => (updateHeard = () => {})),
     askBeforeClosing: async () => closing.answers.shift() ?? 'stay',
     openDocument: async path => {
       openPath = path
@@ -2876,6 +2881,27 @@ test('with the check at start switched off nothing is asked, and a version that 
   expect(none.queryByRole('button', { name: 'Check for updates…' })).toBeNull()
   expect(none.queryByText(/one request to GitHub/)).toBeNull()
   expect(without.calls.updates).toEqual([])
+})
+
+test('while an update is fetched the dialog shows how far it is, and then that it is installed', async () => {
+  const user = userEvent.setup()
+  let arrive = () => {}
+  const { api } = standIn({ update: NEWER, installWaits: () => new Promise<void>(resolve => (arrive = resolve)) })
+  render(<App api={api} makeEditor={plainEditor} />)
+  const dialog = within(await screen.findByRole('dialog', { name: 'Updates' }))
+  await user.click(dialog.getByRole('button', { name: 'Install and restart' }))
+  expect(await dialog.findByText(/Fetching and installing/)).toBeTruthy()
+  act(() => updateHeard({ done: 4_200_000, total: 12_000_000, isFetched: false }))
+  expect(dialog.getByText('4.2 of 12.0 MB')).toBeTruthy()
+  expect((dialog.getByRole('progressbar') as HTMLProgressElement).value).toBe(4_200_000)
+  // a server that does not say how large the file is: only what has come
+  act(() => updateHeard({ done: 5_000_000, total: null, isFetched: false }))
+  expect(dialog.getByText('5.0 MB')).toBeTruthy()
+  act(() => updateHeard({ done: 12_000_000, total: 12_000_000, isFetched: true }))
+  expect(dialog.getByText(/Checking the signature and installing/)).toBeTruthy()
+  // the window cannot be closed meanwhile
+  expect((dialog.getByRole('button', { name: 'Later' }) as HTMLButtonElement).disabled).toBe(true)
+  arrive()
 })
 
 test('an update that fails says why and leaves the editor as it is', async () => {

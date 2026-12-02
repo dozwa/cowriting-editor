@@ -194,6 +194,13 @@ export const dialogs = {
   updateNotChecked: (reason: string) => `The check did not work. ${reason}`,
   updateInstalling: 'Fetching and installing the new version. The editor starts again when it is done…',
   updateReleases: 'Releases page',
+  updateFetching: 'Fetching the new version…',
+  /** Bytes of the download, in megabytes with one place. */
+  updateProgress: (done: number, total: number | null) => {
+    const mb = (bytes: number) => (bytes / 1_000_000).toLocaleString('en', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+    return total === null ? `${mb(done)} MB` : `${mb(done)} of ${mb(total)} MB`
+  },
+  updateUnpacking: 'Checking the signature and installing. The editor starts again when it is done…',
   updateLater: 'Later',
   updateClose: 'Close',
   updateInstall: 'Install and restart',

@@ -87,17 +87,17 @@ export function Confirmed({ children, onGone, stays = false }: { children: React
  * that can be counted, and a way to stop it where it may take long. A greyed button alone says
  * "cannot be used", not "at work".
  */
-export function Working({ children, done, total, onStop }: { children: ReactNode; done?: number; total?: number; onStop?: () => void }) {
+export function Working({ children, done, total, count, onStop }: { children: ReactNode; done?: number; total?: number; /** The count in words, in place of "3 of 10". */ count?: string; onStop?: () => void }) {
   const isCounted = done !== undefined && total !== undefined && total > 0
   return (
     <div className="working" role="status">
       <span className="working-text">
         {children}
-        {isCounted && <span className="working-count"> {m.shared.doneOf(done, total)}</span>}
+        {(count !== undefined || isCounted) && <span className="working-count"> {count ?? m.shared.doneOf(done!, total!)}</span>}
       </span>
       {onStop !== undefined && <button className="link" onClick={onStop}>{m.shared.stop}</button>}
       {/* until the first of it is done the line keeps moving: a bar that stands at nothing would say "stuck" */}
-      {isCounted && done > 0 ? <progress value={done} max={total} aria-label={m.shared.doneOf(done, total)} /> : <span className="working-line" aria-hidden="true" />}
+      {isCounted && done > 0 ? <progress value={done} max={total} aria-label={count ?? m.shared.doneOf(done, total)} /> : <span className="working-line" aria-hidden="true" />}
     </div>
   )
 }

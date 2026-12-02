@@ -238,11 +238,22 @@ fn can_update_itself(app: &tauri::AppHandle) -> bool {
     app.config().plugins.0.contains_key("updater")
 }
 
+/// How far the download of an update is: bytes fetched, of how many if the server said so.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateProgress {
+    done: u64,
+    total: Option<u64>,
+    /// All has come; the update is being installed.
+    is_fetched: bool,
+}
+
 /// Fetches the newer version the last check found from the project's releases on GitHub, installs
 /// it and starts the editor again. Only the author starts this. The updater installs a file only
 /// if it carries the signature of the editor's own key, for exactly the version announced.
 #[tauri::command]
 async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Emitter;
     use tauri_plugin_updater::UpdaterExt;
     let by_hand = format!("The installer is on {}.", update_check::RELEASES);
     if !can_update_itself(&app) {
@@ -259,7 +270,30 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
     };
     let update = app.updater().and_then(|updater| updater.restore_update(release.answer.clone())).map_err(failed)?.ok_or("The version found is not newer than this one.")?;
     note("update", "download started");
-    update.download_and_install(|_, _| {}, || {}).await.map_err(failed)?;
+    // how far the download is, for the dialog: at most ten times a second, and once more when all has come
+    let fetched = std::sync::Arc::new(std::sync::Mutex::new(UpdateProgress { done: 0, total: None, is_fetched: false }));
+    let (so_far, at_end) = (fetched.clone(), fetched);
+    let (progress, finished) = (app.clone(), app.clone());
+    let mut told = std::time::Instant::now() - std::time::Duration::from_secs(1);
+    update
+        .download_and_install(
+            move |chunk, total| {
+                let mut now = so_far.lock().unwrap();
+                now.done += chunk as u64;
+                now.total = total;
+                if told.elapsed() >= std::time::Duration::from_millis(100) {
+                    told = std::time::Instant::now();
+                    let _ = progress.emit("update-progress", now.clone());
+                }
+            },
+            move || {
+                let mut now = at_end.lock().unwrap();
+                now.is_fetched = true;
+                let _ = finished.emit("update-progress", now.clone());
+            },
+        )
+        .await
+        .map_err(failed)?;
     note("update", "installed, starting again");
     // on Windows the installer has taken over by now and this is not reached
     app.restart()

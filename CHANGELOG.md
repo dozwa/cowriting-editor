@@ -13,6 +13,12 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+#### Added
+
+- **The update dialog shows how far the download is.** While a new version is fetched, a bar and
+  the megabytes that have come stand in the dialog; once all is there, it says that the
+  signature is checked and the version installed. (#33)
+
 #### Fixed
 
 - **Closing with unsaved changes asks first.** Closing the window or quitting the editor (also

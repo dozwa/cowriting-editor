@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
-import type { Api, UpdateFound, SettingsView, ExportOptions, Exported, DocumentExport, ExportTools, FileFormat, KeptLayout, PageNumbers, PdfChoice, PdfLayout, WholeExport } from './api'
+import type { Api, UpdateFound, UpdateProgress, SettingsView, ExportOptions, Exported, DocumentExport, ExportTools, FileFormat, KeptLayout, PageNumbers, PdfChoice, PdfLayout, WholeExport } from './api'
 import { language, m } from './i18n'
 import type { Preferences } from './preferences'
 import { More } from './more'
@@ -906,6 +906,8 @@ export function UpdateDialog({ api, version, found, beforeInstall, onFound, onCl
   const [now, setNow] = useState<UpdateFound | null>(found)
   const [error, setError] = useState('')
   const [isInstalling, setInstalling] = useState(false)
+  const [progress, setProgress] = useState<UpdateProgress | null>(null)
+  useEffect(() => (isInstalling ? api.onUpdateProgress(setProgress) : undefined), [api, isInstalling])
   const foundRef = useRef(onFound)
   foundRef.current = onFound
   useEffect(() => {
@@ -921,6 +923,7 @@ export function UpdateDialog({ api, version, found, beforeInstall, onFound, onCl
   }, [api, found, t])
   const install = async () => {
     setError('')
+    setProgress(null)
     setInstalling(true)
     try {
       await beforeInstall()
@@ -946,7 +949,16 @@ export function UpdateDialog({ api, version, found, beforeInstall, onFound, onCl
           {now.canInstall ? <More stays more={t.updateHowMore}>{t.updateHow}</More> : <p className="muted stays">{t.updateByHand}</p>}
         </>
       )}
-      {isInstalling && <Working>{t.updateInstalling}</Working>}
+      {isInstalling &&
+        (progress === null ? (
+          <Working>{t.updateInstalling}</Working>
+        ) : progress.isFetched ? (
+          <Working>{t.updateUnpacking}</Working>
+        ) : (
+          <Working done={progress.done} total={progress.total ?? undefined} count={t.updateProgress(progress.done, progress.total)}>
+            {t.updateFetching}
+          </Working>
+        ))}
       {error !== '' && <p className="error" role="alert">{error}</p>}
       <div className="row end">
         {(now?.state === 'newer' || error !== '') && releases}

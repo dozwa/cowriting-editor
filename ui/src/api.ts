@@ -298,6 +298,9 @@ export type GuidePage = (typeof GUIDE_PAGES)[number]
 /** A page the app opens in the browser: a guide, the project's page, or the page for a coffee. */
 export type Page = Guide | 'repository' | 'coffee' | 'releases' | `guide:${GuidePage}`
 
+/** How far the download of an update is: bytes fetched, of how many if the server said so; `isFetched` once all has come and it is being installed. */
+export type UpdateProgress = { done: number; total: number | null; isFetched: boolean }
+
 /** What a check for a newer version found: one, with what changed, or that this is the newest. */
 export type UpdateFound =
   | { state: 'newer'; version: string; /** what changed, in markdown */ notes: string; /** the day of the release, or '' */ date: string; /** the author was not told about it before */ isNews: boolean; /** this copy can fetch and install it by itself */ canInstall: boolean }
@@ -397,6 +400,11 @@ export const api = {
   checkForUpdate: () => invoke<UpdateFound>('check_for_update'),
   /** Fetches and installs the newer version the last check found, then starts the editor again. */
   installUpdate: () => invoke<void>('install_update'),
+  /** How far the download of an update is, while `installUpdate` runs. */
+  onUpdateProgress: (heard: (progress: UpdateProgress) => void): (() => void) => {
+    const listening = listen<UpdateProgress>('update-progress', event => heard(event.payload))
+    return () => void listening.then(stop => stop())
+  },
   /** The author's answer about usage figures: a sign of use at start, and a session's figures at closing, each a yes or a no. Returns the preferences as kept. */
   usageAnswered: (ping: boolean, figures: boolean) => invoke<Preferences>('usage_answered', { ping, figures }),
   /** The two messages as they would be sent now: the sign of use, and this session's figures so far. */
