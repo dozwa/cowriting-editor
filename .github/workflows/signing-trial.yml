@@ -1,0 +1,96 @@
+name: Signing trial
+
+# Builds the released app on the three systems exactly as the release does, with the signing
+# secrets and the key for updates, but makes no release, no tag and no latest.json: what it built
+# is kept as the run's artifacts for a few days, to be looked at (signature, notarisation, the
+# updater's signatures). Run it after changing a secret, before a release finds out.
+# Starts on a push to the branch `signing-trial` (`git push origin dev:signing-trial`), or by hand
+# once this file is on `main`.
+on:
+  push:
+    branches: [signing-trial]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux packages the window needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev libdbus-1-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+        working-directory: ui
+      - name: pandoc and Typst for the installer
+        run: python3 scripts/fetch-tools.py
+      - name: Build, signed as a release is
+        shell: bash
+        # the same step as in release.yml: a secret that is not set arrives empty and is left out
+        run: |
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "${!name}" ]; then echo "::warning::$name is not set"; unset "$name"; fi
+          done
+          configs=(--config src-tauri/tauri.release.conf.json)
+          python=$(command -v python3 || command -v python)
+          if [ "$("$python" scripts/latest-json.py key)" = yes ]; then
+            if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+              echo "::error::src-tauri/tauri.updater.conf.json holds a public key for updates, but the secret TAURI_SIGNING_PRIVATE_KEY is not set."
+              exit 1
+            fi
+            configs+=(--config src-tauri/tauri.updater.conf.json)
+          else
+            echo "::warning::No key for updates in src-tauri/tauri.updater.conf.json."
+          fi
+          ui/node_modules/.bin/tauri build "${configs[@]}"
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: What macOS says of the signature
+        if: runner.os == 'macOS'
+        run: |
+          app=target/release/bundle/macos/QuesKat.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -E "Authority|TeamIdentifier|Runtime"
+          # Apple notarises only if every program inside is signed: pandoc and Typst too
+          for tool in pandoc typst; do
+            codesign -dv "$app/Contents/Resources/tools/$tool" 2>&1 | grep -q "^Authority=Developer ID Application" || { echo "::error::$tool is not signed with the Developer ID"; exit 1; }
+          done
+          xcrun stapler validate "$app" || echo "::warning::the app carries no stapled ticket"
+          spctl -a -vv -t exec "$app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-${{ runner.os }}
+          retention-days: 5
+          if-no-files-found: error
+          path: |
+            target/release/bundle/dmg/*.dmg
+            target/release/bundle/macos/*.app.tar.gz
+            target/release/bundle/macos/*.app.tar.gz.sig
+            target/release/bundle/nsis/*.exe
+            target/release/bundle/nsis/*.exe.sig
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/appimage/*.AppImage.sig
+            target/release/bundle/deb/*.deb
+            target/release/bundle/deb/*.deb.sig
