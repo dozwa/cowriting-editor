@@ -40,6 +40,8 @@ let dragFiles: (at: { x: number; y: number } | null) => void = () => {}
 
 /** What the app does when the window is closed or the editor quit while changes are unsaved; set by the stand-in. */
 let askClose: () => void = () => {}
+/** "Check for Updates…" in the menu at the top of the screen. */
+let updateAsked: () => void = () => {}
 /** What the stand-in's download tells the window, while an update is installed. */
 let updateHeard: (progress: UpdateProgress) => void = () => {}
 /** The answers the author gives, one per closing, and what the window said about unsaved changes. */
@@ -246,6 +248,7 @@ function standIn(options: { /** Headings of the second level the document has. *
     pictureShown: async way => (way === 'images/cat.png' ? 'data:image/png;base64,iVBORw==' : null),
     setUnsaved: async is => void closing.unsaved.push(is),
     onCloseAsked: asked => ((askClose = asked), () => (askClose = () => {})),
+    onUpdateAsked: asked => ((updateAsked = asked), () => (updateAsked = () => {})),
     onUpdateProgress: heard => ((updateHeard = heard), () => (updateHeard = () => {})),
     askBeforeClosing: async () => closing.answers.shift() ?? 'stay',
     openDocument: async path => {
@@ -2851,6 +2854,18 @@ test('checking by hand says that this is the newest version, or why the server c
   const dialog = within(await screen.findByRole('dialog', { name: 'Updates' }))
   expect((await dialog.findByRole('alert')).textContent).toBe('The check did not work. The server could not be reached.')
   expect(dialog.getByRole('button', { name: 'Releases page' })).toBeTruthy()
+})
+
+test('"Check for Updates…" in the menu opens the same dialog, also over the settings', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ update: { state: 'newest' } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await screen.findByRole('textbox', { name: 'Document' })
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Settings…' }))
+  act(() => updateAsked())
+  expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
+  expect(await within(await screen.findByRole('dialog', { name: 'Updates' })).findByText('You have the newest version (0.1.0).')).toBeTruthy()
+  expect(calls.updates).toEqual(['start', 'check'])
 })
 
 test('with the check at start switched off nothing is asked, and a version that does not check shows nothing about updates', async () => {

@@ -728,6 +728,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
       }),
     [api],
   )
+  // "Check for Updates…" in the menu at the top of the screen: the same dialog as from the settings
+  useEffect(() => api.onUpdateAsked(() => (setDialog(null), setUpdating('check'))), [api])
   const format = (kind: Format) => (kind === 'image' ? void insertPicture() : editor.current?.format(kind))
 
   // the shortcuts, as the author set them; they rest while a dialog is open

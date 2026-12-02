@@ -400,6 +400,11 @@ export const api = {
   checkForUpdate: () => invoke<UpdateFound>('check_for_update'),
   /** Fetches and installs the newer version the last check found, then starts the editor again. */
   installUpdate: () => invoke<void>('install_update'),
+  /** "Check for Updates…" was chosen in the menu at the top of the screen (macOS). */
+  onUpdateAsked: (asked: () => void): (() => void) => {
+    const listening = listen('update-asked', () => asked())
+    return () => void listening.then(stop => stop())
+  },
   /** How far the download of an update is, while `installUpdate` runs. */
   onUpdateProgress: (heard: (progress: UpdateProgress) => void): (() => void) => {
     const listening = listen<UpdateProgress>('update-progress', event => heard(event.payload))

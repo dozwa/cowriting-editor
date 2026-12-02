@@ -120,6 +120,10 @@ fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> 
     use tauri::menu::{Menu, MenuItem, MenuItemKind};
     let menu = Menu::default(app)?;
     if let Some(MenuItemKind::Submenu(own)) = menu.items()?.first() {
+        // below "About": the same check as in Settings, only where this version asks at all
+        if update_server(app).is_some() {
+            own.insert(&MenuItem::with_id(app, "update", "Check for Updates…", true, None::<&str>)?, 1)?;
+        }
         // the system's "Quit" is the last item of the menu named after the app
         let items = own.items()?;
         if let Some(last) = items.last() {
@@ -1314,6 +1318,10 @@ fn main() {
         .on_menu_event(|app, event| {
             if event.id() == "quit" && may_close(app) {
                 app.exit(0);
+            }
+            if event.id() == "update" {
+                use tauri::Emitter;
+                let _ = app.emit("update-asked", ());
             }
         })
         .setup(|app| {

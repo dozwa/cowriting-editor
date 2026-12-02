@@ -18,6 +18,9 @@ to a new heading with its version and date; the release workflow does that (see 
 - **The update dialog shows how far the download is.** While a new version is fetched, a bar and
   the megabytes that have come stand in the dialog; once all is there, it says that the
   signature is checked and the version installed. (#33)
+- **"Check for Updates…" in the menu at the top of the screen** (macOS), below "About QuesKat".
+  It opens the same dialog as the button in Settings under About, which stays the way on Windows
+  and Linux. A version that does not check for updates has no such entry. (#33)
 
 #### Fixed
 
