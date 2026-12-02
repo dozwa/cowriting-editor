@@ -26,6 +26,10 @@ to a new heading with its version and date; the release workflow does that (see 
   is wanted. "Export hints" in the status bar switches the underlines off altogether; the count
   in the status bar stays as a quiet hint, and the export dialog no longer warns. (#72, first
   part)
+- **Line breaks inside a paragraph can be left out of the export hints.** Who breaks lines on
+  purpose, say after each sentence to keep the manuscript readable, switches "Show line breaks
+  inside a paragraph as an export hint" off in the settings (Text and look). Those lines are then
+  neither underlined nor counted; the other export hints stay. (#72)
 - **The icon is easier to make out in the dock.** The meerkat fills 70 % of the app icon instead
   of 42 %, on macOS, Windows and Linux.
 

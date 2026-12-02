@@ -103,6 +103,8 @@ export const settings: typeof pattern = {
   uiSizeHint: 'Alles um Ihren Text herum und die Dialoge. Ihr Text behält die oben eingestellte Größe.',
   uiFonts: { hanken: 'Hanken Grotesk (im Editor enthalten)', system: 'Die Schrift dieses Computers' },
   spellcheck: 'Rechtschreibfehler unterstreichen, wie dieser Computer sie findet',
+  checkLineBreaks: 'Zeilenumbrüche im Absatz als Export-Hinweis zeigen',
+  checkLineBreaksHint: 'Der Export setzt Zeilen ohne Leerzeile dazwischen als einen Absatz. Wer Zeilen bewusst umbricht, etwa nach jedem Satz, schaltet diesen Hinweis ab; die übrigen Export-Hinweise bleiben.',
   lookNote: 'Hier geht es nur darum, wie der Text beim Schreiben aussieht; eine exportierte Datei hat ihre eigene Schrift.',
   lookNoteMore: 'Markdown-Schaltflächen, Zeilennummern und die Quelltext-Ansicht werden unten im Fenster umgeschaltet.',
 

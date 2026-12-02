@@ -406,7 +406,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   }, [doc, makeEditor])
 
   useEffect(() => {
-    editor.current?.setView({ lineNumbers: look.lineNumbers, source: look.source, spellcheck: (preview ?? preferences).spellcheck, language: writing, exportMarks: look.exportMarks })
+    editor.current?.setView({ lineNumbers: look.lineNumbers, source: look.source, spellcheck: (preview ?? preferences).spellcheck, language: writing, exportMarks: look.exportMarks, checkLineBreaks: (preview ?? preferences).checkLineBreaks })
   }, [doc, look.lineNumbers, look.source, look.exportMarks, preview, preferences, writing])
 
   useEffect(() => {

@@ -102,6 +102,8 @@ export const settings = {
   uiSizeHint: 'Everything around your text, and the dialogs. Your text keeps the size set above.',
   uiFonts: { hanken: 'Hanken Grotesk (comes with the editor)', system: 'The one this computer uses' },
   spellcheck: 'Underline spelling mistakes, as this computer finds them',
+  checkLineBreaks: 'Show line breaks inside a paragraph as an export hint',
+  checkLineBreaksHint: 'The export sets lines with no empty line between them as one paragraph. If you break lines on purpose, say after each sentence, switch this hint off; the other export hints stay.',
   lookNote: 'This is only how you see the text while writing; an exported file has its own typeface.',
   lookNoteMore: 'Markdown buttons, line numbers and the source view are switched at the bottom of the window.',
 

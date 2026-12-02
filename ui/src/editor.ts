@@ -5,7 +5,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { yamlFrontmatter } from '@codemirror/lang-yaml'
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language'
-import { Compartment, EditorSelection, EditorState, type Range, StateEffect, StateField } from '@codemirror/state'
+import { Compartment, EditorSelection, EditorState, Facet, type Range, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, lineNumbers, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { exportCheck, type Finding, mended } from './exportcheck'
@@ -89,7 +89,8 @@ export type Format = 'title' | 'heading' | 'subheading' | 'bold' | 'italic' | 'b
 /** How the text is shown: with line numbers or without; styled in place, or as the markdown source it is. */
 /** `language` is the one the text is written in ('en', 'de'): the spelling check goes by it. */
 /** `exportMarks`: whether the places the export reads differently are underlined; they are found and counted either way. */
-export type View = { lineNumbers: boolean; source: boolean; spellcheck: boolean; language: string; exportMarks: boolean }
+/** `checkLineBreaks`: whether lines that the export runs together are among those places at all. */
+export type View = { lineNumbers: boolean; source: boolean; spellcheck: boolean; language: string; exportMarks: boolean; checkLineBreaks: boolean }
 
 const INLINE: Partial<Record<Format, [mark: string, placeholder: string]>> = { bold: ['**', 'bold text'], italic: ['*', 'italic text'] }
 const BLOCK: Partial<Record<Format, (n: number) => string>> = { title: () => '# ', heading: () => '## ', subheading: () => '### ', bullets: () => '- ', numbers: n => `${n}. `, quote: () => '> ' }
@@ -236,9 +237,12 @@ const dropPlace = StateField.define<number | null>({
 
 /** A place the export will read differently from what this view shows: marked, and said in the status bar. */
 const differs = Decoration.mark({ class: 'cm-export-differs' })
+/** Whether lines that run together are checked; an author who breaks lines on purpose switches that off. */
+const linesChecked = Facet.define<boolean, boolean>({ combine: values => values[0] ?? true })
+const checked = (state: EditorState) => exportCheck(state.doc.toString()).filter(finding => state.facet(linesChecked) || finding.rule !== 'linesRunTogether')
 const exportDifferences = StateField.define<Finding[]>({
-  create: state => exportCheck(state.doc.toString()),
-  update: (found, transaction) => (transaction.docChanged ? exportCheck(transaction.newDoc.toString()) : found),
+  create: checked,
+  update: (found, transaction) => (transaction.docChanged || transaction.startState.facet(linesChecked) !== transaction.state.facet(linesChecked) ? checked(transaction.state) : found),
 })
 /** The underlines of those places; the author can switch them off (#72). */
 const differsMarked = EditorView.decorations.from(exportDifferences, found => Decoration.set(found.filter(finding => finding.to > finding.from).map(finding => differs.range(finding.from, finding.to)), true))
@@ -285,7 +289,7 @@ export type EditorHandlers = {
 }
 
 export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Editor {
-  const [numbering, styling, spelling, marking] = [new Compartment(), new Compartment(), new Compartment(), new Compartment()]
+  const [numbering, styling, spelling, marking, lining] = [new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment()]
   const attributes = (spellcheck: boolean, language: string) => EditorView.contentAttributes.of({ spellcheck: String(spellcheck), lang: language, 'aria-label': 'Document' })
   const view = new EditorView({
     parent,
@@ -306,6 +310,7 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
         styling.of(livePreview),
         EditorView.lineWrapping,
         dropPlace,
+        lining.of(linesChecked.of(true)),
         exportDifferences,
         marking.of(differsMarked),
         // a picture from the clipboard or dropped as a file is no text: it is handed on, and nothing is typed here
@@ -330,9 +335,9 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
         spelling.of(attributes(true, 'en')),
         EditorView.updateListener.of(update => {
           if (update.selectionSet || update.docChanged) handlers.onSelect?.(update.state.selection.main.from, update.state.selection.main.to)
+          if (update.startState.field(exportDifferences) !== update.state.field(exportDifferences)) handlers.onChecked?.(update.state.field(exportDifferences))
           if (!update.docChanged) return
           handlers.onChange()
-          handlers.onChecked?.(update.state.field(exportDifferences))
           for (const transaction of update.transactions) {
             if (!transaction.isUserEvent('input.paste') && !transaction.isUserEvent('input.drop')) continue
             transaction.changes.iterChanges((_fromA, _toA, fromB, _toB, inserted) => {
@@ -359,9 +364,9 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
     },
     format: (kind, picture) => format(view, kind, picture),
     find: () => openSearch(view),
-    setView: ({ lineNumbers: isNumbered, source, spellcheck, language, exportMarks }) =>
+    setView: ({ lineNumbers: isNumbered, source, spellcheck, language, exportMarks, checkLineBreaks }) =>
       view.dispatch({
-        effects: [numbering.reconfigure(isNumbered ? lineNumbers() : []), styling.reconfigure(source ? EditorView.editorAttributes.of({ class: 'cm-source' }) : livePreview), spelling.reconfigure(attributes(spellcheck, language)), marking.reconfigure(exportMarks ? differsMarked : [])],
+        effects: [numbering.reconfigure(isNumbered ? lineNumbers() : []), styling.reconfigure(source ? EditorView.editorAttributes.of({ class: 'cm-source' }) : livePreview), spelling.reconfigure(attributes(spellcheck, language)), marking.reconfigure(exportMarks ? differsMarked : []), lining.reconfigure(linesChecked.of(checkLineBreaks))],
       }),
     cursorAt: (x, y) => {
       const at = view.posAtCoords({ x, y })

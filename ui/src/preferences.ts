@@ -14,6 +14,8 @@ export type Preferences = {
   /** How large buttons, panels and dialogs are drawn; the text has its own size. */
   uiSize: 'small' | 'standard' | 'large' | 'larger'
   spellcheck: boolean
+  /** The export check names lines of a paragraph that the export runs together; off for an author who breaks lines on purpose. */
+  checkLineBreaks: boolean
   /** Distraction-free: explanations and hints around the controls are hidden. */
   calm: boolean
   /** Tabs of the side panel the author took out of the row. */
@@ -57,6 +59,7 @@ export const STANDARD: Preferences = {
   uiFont: 'hanken',
   uiSize: 'standard',
   spellcheck: true,
+  checkLineBreaks: true,
   calm: false,
   // the four a first document needs are in the row; the others the author adds in the settings
   hiddenTabs: ['live', 'scope', 'project'],
