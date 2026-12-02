@@ -97,9 +97,16 @@ pub async fn check(server: &str, current: &str) -> Result<Option<Release>, Strin
 }
 
 /// Whether every file the answer names is one of the project's releases on GitHub. The updater
-/// fetches nothing from an answer that names another place.
-pub fn files_are_ours(answer: &Value) -> bool {
-    let is_ours = |file: &Value| file["url"].as_str().is_some_and(|url| url.starts_with(FILES) && !url.contains("/../"));
+/// fetches nothing from an answer that names another place. `trial` is the address of a trial
+/// (`QUESKAT_UPDATE_SERVER`, see `server`): only for a dress rehearsal on this computer are files
+/// from that same server taken as well. Their signature is checked as any other.
+pub fn files_are_ours(answer: &Value, trial: Option<&str>) -> bool {
+    let local = trial.and_then(|address| server(Some(address), "")).and_then(|address| {
+        let origin = address.splitn(4, '/').take(3).collect::<Vec<_>>().join("/");
+        (origin.len() > "http://".len()).then(|| format!("{origin}/"))
+    });
+    let is_ours =
+        |file: &Value| file["url"].as_str().is_some_and(|url| (url.starts_with(FILES) || local.as_deref().is_some_and(|local| url.starts_with(local))) && !url.contains("/../"));
     match answer["platforms"].as_object() {
         Some(platforms) => !platforms.is_empty() && platforms.values().all(is_ours),
         None => is_ours(answer),

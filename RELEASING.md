@@ -172,6 +172,13 @@ To try the check without a server: `QUESKAT_UPDATE_SERVER=http://127.0.0.1:<port
 makes the dev app and the bridge ask a server on this computer (only such an address is
 accepted). They show the notice and cannot install.
 
+To try the whole update, fetching and installing included, before a real release:
+`scripts/update-rehearsal.sh build` makes a throwaway key and builds two release apps signed with
+it (0.2.2-rc.1 and rc.2, in `target/rehearsal`); `scripts/update-rehearsal.sh run` serves rc.2's
+update on this computer and starts rc.1, which then offers "Install and restart". Only these two
+builds take an update over http, and only from the trial's own server on 127.0.0.1; the
+signature is checked as in a release. macOS only; the app is not signed with a Developer ID.
+
 Still to find out on the first signed releases:
 
 - **macOS** installs an update only from a signed and notarised build, and only where the app

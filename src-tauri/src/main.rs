@@ -193,6 +193,11 @@ fn send_session(app: &tauri::AppHandle) {
     }
 }
 
+/// The address of a trial on this computer (`QUESKAT_UPDATE_SERVER`), if one is set.
+fn trial_server() -> Option<String> {
+    std::env::var("QUESKAT_UPDATE_SERVER").ok()
+}
+
 /// Where the editor asks for a newer version, if it asks: see `update_check::server`. `QUESKAT_UPDATE_SERVER` names one on this computer, for tests and trials.
 fn update_server(app: &tauri::AppHandle) -> Option<String> {
     update_check::server(std::env::var("QUESKAT_UPDATE_SERVER").ok().as_deref(), &app.package_info().version.to_string())
@@ -230,7 +235,7 @@ async fn look_for_update(app: &tauri::AppHandle) -> Result<UpdateFound, String> 
                 update_check::told(&state, &release.version);
             }
             // a release built without the key names no files: it is shown, and installed by hand
-            let can_install = can_update_itself(app) && update_check::files_are_ours(&release.answer);
+            let can_install = can_update_itself(app) && update_check::files_are_ours(&release.answer, trial_server().as_deref());
             UpdateFound::Newer { version: release.version, notes: release.notes, date: release.date, is_news, can_install }
         }
         None => UpdateFound::Newest,
@@ -264,40 +269,56 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
         return Err(format!("This copy of the editor cannot update itself. {by_hand}"));
     }
     let release = app.state::<Editor>().newer.lock().unwrap().clone().ok_or("No newer version is known yet. Check for updates first.")?;
-    if !update_check::files_are_ours(&release.answer) {
+    if !update_check::files_are_ours(&release.answer, trial_server().as_deref()) {
         note("update", "refused: the answer names files outside the project's releases");
         return Err(format!("The server names files that are not among the project's releases on GitHub, so nothing was fetched. {by_hand}"));
     }
+    let failed_hard = || {
+        note("update", "update failed: the download broke down");
+        format!("The update stopped before it was installed. {by_hand}")
+    };
     let failed = |e: tauri_plugin_updater::Error| {
         note("update", &format!("update failed: {e}"));
         format!("The update could not be installed: {e}. {by_hand}")
     };
-    let update = app.updater().and_then(|updater| updater.restore_update(release.answer.clone())).map_err(failed)?.ok_or("The version found is not newer than this one.")?;
+    // the updater takes the answer the check got and asks nothing itself, but it is only built with
+    // an address to ask at: the check's own (the rehearsal found that it refuses to start without one)
+    let server = update_server(&app).and_then(|server| server.parse::<tauri::Url>().ok()).ok_or("This version does not check for updates.")?;
+    let update = app
+        .updater_builder()
+        .endpoints(vec![server])
+        .and_then(|builder| builder.build())
+        .and_then(|updater| updater.restore_update(release.answer.clone()))
+        .map_err(failed)?
+        .ok_or("The version found is not newer than this one.")?;
     note("update", "download started");
     // how far the download is, for the dialog: at most ten times a second, and once more when all has come
     let fetched = std::sync::Arc::new(std::sync::Mutex::new(UpdateProgress { done: 0, total: None, is_fetched: false }));
     let (so_far, at_end) = (fetched.clone(), fetched);
     let (progress, finished) = (app.clone(), app.clone());
     let mut told = std::time::Instant::now() - std::time::Duration::from_secs(1);
-    update
-        .download_and_install(
-            move |chunk, total| {
-                let mut now = so_far.lock().unwrap();
-                now.done += chunk as u64;
-                now.total = total;
-                if told.elapsed() >= std::time::Duration::from_millis(100) {
-                    told = std::time::Instant::now();
-                    let _ = progress.emit("update-progress", now.clone());
-                }
-            },
-            move || {
-                let mut now = at_end.lock().unwrap();
-                now.is_fetched = true;
-                let _ = finished.emit("update-progress", now.clone());
-            },
-        )
-        .await
-        .map_err(failed)?;
+    // in a task of its own: should it break down, the dialog hears of it instead of waiting for ever
+    let download = tauri::async_runtime::spawn(async move {
+        update
+            .download_and_install(
+                move |chunk, total| {
+                    let mut now = so_far.lock().unwrap();
+                    now.done += chunk as u64;
+                    now.total = total;
+                    if told.elapsed() >= std::time::Duration::from_millis(100) {
+                        told = std::time::Instant::now();
+                        let _ = progress.emit("update-progress", now.clone());
+                    }
+                },
+                move || {
+                    let mut now = at_end.lock().unwrap();
+                    now.is_fetched = true;
+                    let _ = finished.emit("update-progress", now.clone());
+                },
+            )
+            .await
+    });
+    download.await.map_err(|_| failed_hard())?.map_err(failed)?;
     note("update", "installed, starting again");
     // on Windows the installer has taken over by now and this is not reached
     app.restart()
@@ -1315,6 +1336,8 @@ fn let_spelling_be_marked() {
 }
 
 fn main() {
+    // without it, the updater's download stops at once (the dress rehearsal found it); the check and the AI bring their own
+    let _ = rustls::crypto::ring::default_provider().install_default();
     #[cfg(target_os = "macos")]
     let_spelling_be_marked();
     tauri::Builder::default()
@@ -1545,7 +1568,7 @@ mod update_tests {
         let release = update_check::read(&written, "0.1.1-alpha").unwrap().expect("0.1.2-alpha is newer than 0.1.1-alpha");
         assert_eq!((release.version.as_str(), release.notes.as_str()), ("0.1.2-alpha", "### Added\n\n- Something „new“."));
         assert_eq!(release.date.len(), 10, "the day of the release");
-        assert!(update_check::files_are_ours(&release.answer), "every file is named where the release has it on GitHub");
+        assert!(update_check::files_are_ours(&release.answer, None), "every file is named where the release has it on GitHub");
         let platforms = release.answer["platforms"].as_object().unwrap();
         assert_eq!(platforms.keys().map(String::as_str).collect::<Vec<_>>(), ["darwin-aarch64", "linux-x86_64", "linux-x86_64-deb", "windows-x86_64"]);
         assert_eq!(platforms["windows-x86_64"]["url"], "https://github.com/dozwa/queskat/releases/download/v0.1.2-alpha/QuesKat_0.1.2-alpha_x64-setup.exe");
@@ -1579,7 +1602,7 @@ mod update_tests {
         assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
         let release = update_check::read(&std::fs::read_to_string(&new).unwrap(), "0.2.0-alpha").unwrap().expect("0.3.0-alpha is newer");
         assert_eq!(release.notes, "- Something new.");
-        assert!(!update_check::files_are_ours(&release.answer), "nothing to install from: the author is sent to the releases page");
+        assert!(!update_check::files_are_ours(&release.answer, None), "nothing to install from: the author is sent to the releases page");
 
         let newer = |tag: &'static str, new: &std::path::Path, old: &std::path::Path| {
             let ran = script(&[os("newer"), os("--tag"), os(tag), os("--new"), new.as_os_str(), os("--old"), old.as_os_str()]);

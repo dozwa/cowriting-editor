@@ -27,6 +27,12 @@ to a new heading with its version and date; the release workflow does that (see 
 
 #### Fixed
 
+- **Installing an update from inside the app works.** Tried for the first time, in a dress
+  rehearsal on a Mac (`scripts/update-rehearsal.sh`, see `RELEASING.md`), it stopped twice: the
+  updater would not start without an address to ask at, and its download broke down at once,
+  leaving the dialog waiting. Both are mended, and a download that breaks down is now said in the
+  dialog. (#33)
+
 - **Closing with unsaved changes asks first.** Closing the window or quitting the editor (also
   with Cmd+Q) while the text has changes that are not saved asks whether to save them, not to
   save them, or to stay. Before, the editor closed at once and the last edits were lost. (#73)
