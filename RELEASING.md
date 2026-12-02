@@ -82,7 +82,8 @@ Secrets and variables → Actions, add:
 Apple notarises an app only if **every** program inside it is signed, and this app carries
 pandoc and Typst in `Contents/Resources/tools/`, which the bundler does not sign. The first
 signed build was refused for Typst, so the workflow signs both before bundling
-(`scripts/sign-macos-tools.sh`). The workflow `Signing trial` builds and checks all of it
+(`scripts/sign-macos-tools.sh`). The bundler notarises the app, not the disk image around it;
+`scripts/notarise-macos-dmg.sh` notarises the image as well and staples its ticket. The workflow `Signing trial` builds and checks all of it
 without releasing anything: `git push origin dev:signing-trial`.
 
 ### Until the secrets are set: signing the macOS image by hand

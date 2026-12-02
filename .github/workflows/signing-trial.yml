@@ -74,6 +74,13 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: macOS, the disk image notarised too
+        if: runner.os == 'macOS'
+        run: scripts/notarise-macos-dmg.sh
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       - uses: actions/upload-artifact@v4
         with:
           name: signed-${{ runner.os }}
@@ -101,3 +108,4 @@ jobs:
           done
           xcrun stapler validate "$app" || echo "::warning::the app carries no stapled ticket"
           spctl -a -vv -t exec "$app"
+          for image in target/release/bundle/dmg/*.dmg; do spctl -a -vv -t open --context context:primary-signature "$image"; xcrun stapler validate "$image"; done
