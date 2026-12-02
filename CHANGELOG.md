@@ -13,7 +13,13 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-#### Added
+Nothing yet.
+
+## Releases
+
+### 0.2.2, alpha (2026-12-02)
+
+##### Added
 
 - **The editor can update itself.** From this version on, the update dialog offers "Install and
   restart": the new version is fetched from the project's releases on GitHub, installed only if
@@ -30,7 +36,7 @@ to a new heading with its version and date; the release workflow does that (see 
   pointing to that version at start, as a notice or in the status bar. A newer one is shown
   again, and "Check for updates…" still finds the skipped one. (#33)
 
-#### Fixed
+##### Fixed
 
 - **Installing an update from inside the app works.** Tried for the first time, in a dress
   rehearsal on a Mac (`scripts/update-rehearsal.sh`, see `RELEASING.md`), it stopped twice: the
@@ -42,7 +48,7 @@ to a new heading with its version and date; the release workflow does that (see 
   with Cmd+Q) while the text has changes that are not saved asks whether to save them, not to
   save them, or to stay. Before, the editor closed at once and the last edits were lost. (#73)
 
-#### Changed
+##### Changed
 
 - **The privacy statement names the legal basis of the check for a newer version:** the
   legitimate interest in learning of fixes, with the right to object by switching the check off
@@ -76,8 +82,6 @@ to a new heading with its version and date; the release workflow does that (see 
   where figures stand are not shown. (#72)
 - **The icon is easier to make out in the dock.** The meerkat fills 70 % of the app icon instead
   of 42 %, on macOS, Windows and Linux.
-
-## Releases
 
 ### 0.2.1, alpha (2026-11-30)
 
