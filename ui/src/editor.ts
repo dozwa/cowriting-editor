@@ -88,7 +88,8 @@ export type Format = 'title' | 'heading' | 'subheading' | 'bold' | 'italic' | 'b
 
 /** How the text is shown: with line numbers or without; styled in place, or as the markdown source it is. */
 /** `language` is the one the text is written in ('en', 'de'): the spelling check goes by it. */
-export type View = { lineNumbers: boolean; source: boolean; spellcheck: boolean; language: string }
+/** `exportMarks`: whether the places the export reads differently are underlined; they are found and counted either way. */
+export type View = { lineNumbers: boolean; source: boolean; spellcheck: boolean; language: string; exportMarks: boolean }
 
 const INLINE: Partial<Record<Format, [mark: string, placeholder: string]>> = { bold: ['**', 'bold text'], italic: ['*', 'italic text'] }
 const BLOCK: Partial<Record<Format, (n: number) => string>> = { title: () => '# ', heading: () => '## ', subheading: () => '### ', bullets: () => '- ', numbers: n => `${n}. `, quote: () => '> ' }
@@ -238,8 +239,9 @@ const differs = Decoration.mark({ class: 'cm-export-differs' })
 const exportDifferences = StateField.define<Finding[]>({
   create: state => exportCheck(state.doc.toString()),
   update: (found, transaction) => (transaction.docChanged ? exportCheck(transaction.newDoc.toString()) : found),
-  provide: field => EditorView.decorations.from(field, found => Decoration.set(found.filter(finding => finding.to > finding.from).map(finding => differs.range(finding.from, finding.to)), true)),
 })
+/** The underlines of those places; the author can switch them off (#72). */
+const differsMarked = EditorView.decorations.from(exportDifferences, found => Decoration.set(found.filter(finding => finding.to > finding.from).map(finding => differs.range(finding.from, finding.to)), true))
 
 /** The picture in what was pasted or dropped, when that is a picture and not text that happens to come with one. */
 function pictureIn(carried: DataTransfer | null): File | null {
@@ -283,7 +285,7 @@ export type EditorHandlers = {
 }
 
 export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Editor {
-  const [numbering, styling, spelling] = [new Compartment(), new Compartment(), new Compartment()]
+  const [numbering, styling, spelling, marking] = [new Compartment(), new Compartment(), new Compartment(), new Compartment()]
   const attributes = (spellcheck: boolean, language: string) => EditorView.contentAttributes.of({ spellcheck: String(spellcheck), lang: language, 'aria-label': 'Document' })
   const view = new EditorView({
     parent,
@@ -305,6 +307,7 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
         EditorView.lineWrapping,
         dropPlace,
         exportDifferences,
+        marking.of(differsMarked),
         // a picture from the clipboard or dropped as a file is no text: it is handed on, and nothing is typed here
         EditorView.domEventHandlers({
           paste(event) {
@@ -356,9 +359,9 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
     },
     format: (kind, picture) => format(view, kind, picture),
     find: () => openSearch(view),
-    setView: ({ lineNumbers: isNumbered, source, spellcheck, language }) =>
+    setView: ({ lineNumbers: isNumbered, source, spellcheck, language, exportMarks }) =>
       view.dispatch({
-        effects: [numbering.reconfigure(isNumbered ? lineNumbers() : []), styling.reconfigure(source ? EditorView.editorAttributes.of({ class: 'cm-source' }) : livePreview), spelling.reconfigure(attributes(spellcheck, language))],
+        effects: [numbering.reconfigure(isNumbered ? lineNumbers() : []), styling.reconfigure(source ? EditorView.editorAttributes.of({ class: 'cm-source' }) : livePreview), spelling.reconfigure(attributes(spellcheck, language)), marking.reconfigure(exportMarks ? differsMarked : [])],
       }),
     cursorAt: (x, y) => {
       const at = view.posAtCoords({ x, y })

@@ -21,6 +21,11 @@ to a new heading with its version and date; the release workflow does that (see 
 
 #### Changed
 
+- **The export check is quieter.** A text written one sentence to a line is no longer underlined
+  line by line: where each line ends a sentence, the export running the lines together is what
+  is wanted. "Export hints" in the status bar switches the underlines off altogether; the count
+  in the status bar stays as a quiet hint, and the export dialog no longer warns. (#72, first
+  part)
 - **The icon is easier to make out in the dock.** The meerkat fills 70 % of the app icon instead
   of 42 %, on macOS, Windows and Linux.
 

@@ -142,6 +142,8 @@ export const app = {
   lineNumbersTitle: "Number the lines, as the AI's answers name them",
   source: 'Source',
   sourceTitle: 'Show the text as the markdown it is saved as, with every mark',
+  exportMarks: 'Export hints',
+  exportMarksTitle: 'Underline the places the export reads differently from how the editor shows them. Switched off, only the count in the status bar stays.',
   logged: (inputs: number, open: number, refused: number) =>
     `${inputs} ${inputs === 1 ? 'AI input' : 'AI inputs'} logged${open > 0 ? ` · ${open} to classify` : ''}${refused > 0 ? ` · ${refused} ${refused === 1 ? 'refused write' : 'refused writes'}` : ''}`,
   // the bug button and the version in the footer

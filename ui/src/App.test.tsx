@@ -1701,7 +1701,7 @@ test('markdown buttons, line numbers and the source view are the author\'s choic
   const first = render(<App api={standIn().api} makeEditor={plainEditor} />)
   // the buttons are there from the start, for someone new to markdown; the rest is off
   const bar = await screen.findByRole('toolbar', { name: 'Markdown' })
-  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: false, source: false, spellcheck: true, language: 'en' }))
+  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: false, source: false, spellcheck: true, language: 'en', exportMarks: true }))
   await user.click(within(bar).getByRole('button', { name: 'Bold' }))
   await user.click(within(bar).getByRole('button', { name: 'Table' }))
   expect(lastEditor.formats).toEqual(['bold', 'table'])
@@ -1709,14 +1709,14 @@ test('markdown buttons, line numbers and the source view are the author\'s choic
 
   await user.click(screen.getByRole('button', { name: 'Line numbers' }))
   await user.click(screen.getByRole('button', { name: 'Source' }))
-  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: true, source: true, spellcheck: true, language: 'en' }))
+  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: true, source: true, spellcheck: true, language: 'en', exportMarks: true }))
   await user.click(screen.getByRole('button', { name: 'Markdown buttons' }))
   expect(screen.queryByRole('toolbar', { name: 'Markdown' })).toBeNull()
   first.unmount()
 
   render(<App api={standIn().api} makeEditor={plainEditor} />)
   await documentOpened()
-  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: true, source: true, spellcheck: true, language: 'en' }))
+  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: true, source: true, spellcheck: true, language: 'en', exportMarks: true }))
   expect(screen.queryByRole('toolbar', { name: 'Markdown' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Source' }).getAttribute('aria-pressed')).toBe('true')
   vi.unstubAllGlobals()
@@ -2949,6 +2949,18 @@ test('places the export reads differently are counted in the status bar, listed 
   await user.click(dialog.getByRole('button', { name: 'Show them' }))
   expect(screen.queryByRole('dialog', { name: 'Export the document' })).toBeNull()
   expect(screen.getByRole('group', { name: 'What the export reads differently' })).toBeTruthy()
+  await user.keyboard('{Escape}')
+
+  // the author switches the hints off: the text is no longer underlined, the count stays as a quiet hint, and the export dialog says nothing (#72)
+  withStorage()
+  await user.click(screen.getByRole('button', { name: 'Export hints' }))
+  await waitFor(() => expect(lastEditor.view?.exportMarks).toBe(false))
+  expect(screen.getByRole('button', { name: 'Export hints' }).getAttribute('aria-pressed')).toBe('false')
+  expect(screen.getByRole('button', { name: '2 places the export reads differently' })).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Export…' }))
+  const quiet = within(await screen.findByRole('dialog', { name: 'Export the document' }))
+  expect(quiet.queryByText(/places of the text will come out differently/)).toBeNull()
+  vi.unstubAllGlobals()
 })
 
 const MORNING = { id: '2026-11-29T09-00-00-000Z', ts: '2026-11-29T09:00:00.000Z', words: 6, text: '# Thesis\n\nWe recruited 48 subjects.\n\nA paragraph of the morning.\n' }

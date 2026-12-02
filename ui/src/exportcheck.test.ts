@@ -65,6 +65,13 @@ test('lines right under each other are found once for a paragraph, with how many
   expect(found('A first paragraph that is long enough to say how wide the lines are.\n\nasd  \nas\\\ndas\n')).toEqual([])
 })
 
+test('a text written one sentence to a line is left alone: there the export running the lines together is what is wanted (#72)', () => {
+  const sentences = 'A first paragraph that is long enough to say how wide the lines are.\n\nWe asked them.\nThey said no!\nWhy?\nNobody knows: \u201eso it is.\u201c\nThe end (for now).\n'
+  expect(found(sentences)).toEqual([])
+  // a line in the middle of a sentence is still found, even among sentences
+  expect(exportCheck('A first paragraph that is long enough to say how wide the lines are.\n\nWe asked them.\nThey said\nno.\n')).toMatchObject([{ rule: 'linesRunTogether', line: 4, count: 2 }])
+})
+
 test('a text whose lines are wrapped by hand is left alone: a line ends where the next word had no room', () => {
   const wrapped = 'The quick brown fox jumps over the lazy dog and runs on through the\nmeadow until the evening comes, and nothing here is meant as a line\nbreak of its own.\n'
   expect(found(wrapped)).toEqual([])

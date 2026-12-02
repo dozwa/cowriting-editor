@@ -25,14 +25,14 @@ const PANEL_MIN = 300
 const TEXT_MIN = 320
 const PANEL_STANDARD = 400
 
-/** How the author likes the text shown: the markdown buttons, line numbers, styled or as source. */
-type Look = { buttons: boolean; lineNumbers: boolean; source: boolean }
+/** How the author likes the text shown: the markdown buttons, line numbers, styled or as source, the export check's underlines. */
+type Look = { buttons: boolean; lineNumbers: boolean; source: boolean; exportMarks: boolean }
 
 function rememberedLook(): Look {
-  const look: Look = { buttons: true, lineNumbers: false, source: false }
+  const look: Look = { buttons: true, lineNumbers: false, source: false, exportMarks: true }
   try {
     const kept = JSON.parse(localStorage.getItem('queskat.look') ?? 'null') as Partial<Look> | null
-    for (const key of ['buttons', 'lineNumbers', 'source'] as const) if (typeof kept?.[key] === 'boolean') look[key] = kept[key]
+    for (const key of ['buttons', 'lineNumbers', 'source', 'exportMarks'] as const) if (typeof kept?.[key] === 'boolean') look[key] = kept[key]
   } catch {
     // the standard look, then
   }
@@ -406,8 +406,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
   }, [doc, makeEditor])
 
   useEffect(() => {
-    editor.current?.setView({ lineNumbers: look.lineNumbers, source: look.source, spellcheck: (preview ?? preferences).spellcheck, language: writing })
-  }, [doc, look.lineNumbers, look.source, preview, preferences, writing])
+    editor.current?.setView({ lineNumbers: look.lineNumbers, source: look.source, spellcheck: (preview ?? preferences).spellcheck, language: writing, exportMarks: look.exportMarks })
+  }, [doc, look.lineNumbers, look.source, look.exportMarks, preview, preferences, writing])
 
   useEffect(() => {
     api
@@ -1083,6 +1083,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
           <button aria-pressed={look.buttons} onClick={() => turn('buttons')} title={m.app.markdownButtonsTitle}>{m.app.markdownButtons}</button>
           <button aria-pressed={look.lineNumbers} onClick={() => turn('lineNumbers')} title={m.app.lineNumbersTitle}>{m.app.lineNumbers}</button>
           <button aria-pressed={look.source} onClick={() => turn('source')} title={m.app.sourceTitle}>{m.app.source}</button>
+          <button aria-pressed={look.exportMarks} onClick={() => turn('exportMarks')} title={m.app.exportMarksTitle}>{m.app.exportMarks}</button>
           <button data-tour="around" aria-pressed={preferences.calm} onClick={() => void setCalm(!preferences.calm)} title={m.app.calmTitle}>{m.app.calm}</button>
         </span>
         {doc !== null && differs.length > 0 && (
@@ -1109,7 +1110,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {chosenPicture !== null && <PictureDialog name={chosenPicture.seen.name} linkedAs={chosenPicture.seen.path} folder={picturesFolder} onCopy={into => void copyPicture(chosenPicture.file, into)} onLink={() => (editor.current?.format('image', chosenPicture.seen.path), setChosenPicture(null))} onClose={() => setChosenPicture(null)} />}
       {dialog === 'states' && <StatesDialog api={api} getText={() => editor.current?.getText() ?? ''} isKeeping={preferences.keepStates} onRestored={text => (editor.current?.setText(text), setDirty(false), setError(''), void refreshLog())} onClose={() => setDialog(null)} />}
       {dialog === 'markdown' && <MarkdownHelp onOpen={which => void api.openGuide(which).catch(fail)} onClose={() => setDialog(null)} />}
-      {dialog === 'export' && <ExportDialog api={api} getText={() => editor.current?.getText() ?? ''} differs={differs.length} onShowDiffers={() => (setDialog(null), setDiffersOpened(n => n + 1))} onClose={() => setDialog(null)} />}
+      {dialog === 'export' && <ExportDialog api={api} getText={() => editor.current?.getText() ?? ''} differs={look.exportMarks ? differs.length : 0} onShowDiffers={() => (setDialog(null), setDiffersOpened(n => n + 1))} onClose={() => setDialog(null)} />}
       {dialog === 'disclosure' && <DisclosureDialog api={api} nothing={nothingToDisclose ? m.app.nothingToDisclose : ''} language={here.disclosureLanguage !== 'document' ? here.disclosureLanguage : writing} open={open_} hasOutside={log.external.some(stated => stated.attachments.length > 0)} project={files === null ? null : { name: files.name, files: files.files.length }} onClose={() => setDialog(null)} />}
     </div>
   )

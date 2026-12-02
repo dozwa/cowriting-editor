@@ -35,6 +35,9 @@ const PICTURE = /^\s*!\[[^\]]*\]\([^)]*\)(?:\{[^}]*\})?\s*$/
 const OTHER = /^\s*(?:#{1,6}(?:\s|$)|>|\||<|(?:[-*_]\s*){3,}$|:{3,}|\[\^[^\]]+\]:|\[[^\]]+\]:\s)/
 const FENCE = /^\s*(`{3,}|~{3,})/
 
+/** A line that ends a sentence: who writes one sentence to a line wants the export to run them together (#72). */
+const ENDS_SENTENCE = /[.!?…:;][\]"'”“’‘»«)*_]*\s*$/
+
 /** The first word of a line, as what a writer who wraps by hand would have had room for or not. */
 const firstWord = (line: string) => (/^\s*(\S*)/.exec(line)?.[1] ?? '').length
 
@@ -126,7 +129,7 @@ export function exportCheck(text: string): Finding[] {
         const isAboveText = after === 'text' || after === 'picture'
         endParagraph()
         if (isBelowText || isAboveText) at('pictureInText', n, { fix: [...(isBelowText ? [start(n)] : []), ...(isAboveText ? [start(n + 1)] : [])] })
-      } else if (kind(n + 1) === 'text' && !isIndented(n + 1) && !/( {2}|\\)$/.test(line(n)) && line(n).trimEnd().length + 1 + firstWord(line(n + 1)) <= longest) breaks.push(n)
+      } else if (kind(n + 1) === 'text' && !isIndented(n + 1) && !/( {2}|\\)$/.test(line(n)) && !ENDS_SENTENCE.test(line(n)) && line(n).trimEnd().length + 1 + firstWord(line(n + 1)) <= longest) breaks.push(n)
     }
   }
   endParagraph()
