@@ -44,6 +44,11 @@ to a new heading with its version and date; the release workflow does that (see 
 
 #### Changed
 
+- **The privacy statement names the legal basis of the check for a newer version:** the
+  legitimate interest in learning of fixes, with the right to object by switching the check off
+  in Settings under About, and GitHub's processing of the internet address in the USA under the
+  EU-US Data Privacy Framework. The statement is still a draft in its other open parts. (#33)
+
 - **The disclosure lies beside your document, and can be a Word file or a PDF.** "Write the
   disclosure" puts the register and its appendices into the folder of the document, named after
   it (`thesis.ai-register.en.md`, `thesis.ai-prompts.en.md`, …), and the disclosure of a whole

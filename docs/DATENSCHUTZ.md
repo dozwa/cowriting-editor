@@ -71,7 +71,15 @@ Version, keine Nummer, nichts über Ihr System oder Ihre Dokumente. Wie bei jede
 GitHub die Internetadresse, von der sie kommt; was GitHub dazu aufbewahrt, steht in GitHubs
 eigener Datenschutzerklärung. Wenn Sie selbst ein Update starten, wird die neue Version von den
 Releases des Projekts geholt, ebenfalls bei GitHub.
-[[Rechtsgrundlage für die Prüfung auf eine neuere Version]]
+Rechtsgrundlage der Prüfung ist das berechtigte Interesse (Art. 6 Abs. 1 lit. f DSGVO), dass ein
+installierter Editor von Fehlerbehebungen und Sicherheitskorrekturen erfährt, ohne dass Sie
+selbst nachsehen müssen. Für das Senden der Anfrage von Ihrem Computer gilt § 25 Abs. 2 Nr. 2
+TDDDG: Aus Ihrem Gerät wird dabei nichts ausgelesen, was für die Anfrage nicht unbedingt nötig
+ist. Sie können der Prüfung jederzeit widersprechen (Art. 21 DSGVO), indem Sie sie in den
+Einstellungen unter „Über“ abschalten; danach sendet der Editor beim Start nichts mehr. Der
+Hersteller erhält und speichert dabei keine Daten. GitHub verarbeitet die Internetadresse in den
+USA; die Übermittlung stützt sich auf den Angemessenheitsbeschluss der EU-Kommission zum EU-US
+Data Privacy Framework, unter dem GitHub zertifiziert ist.
 
 ## Rechtsgrundlage, Speicherung, Empfänger
 
