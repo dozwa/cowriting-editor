@@ -39,6 +39,13 @@ jobs:
         working-directory: ui
       - name: pandoc and Typst for the installer
         run: python3 scripts/fetch-tools.py
+      - name: macOS, pandoc and Typst signed with the Developer ID
+        if: runner.os == 'macOS'
+        run: scripts/sign-macos-tools.sh
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
       - name: Build, signed as a release is
         shell: bash
         # the same step as in release.yml: a secret that is not set arrives empty and is left out

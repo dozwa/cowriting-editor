@@ -79,10 +79,11 @@ Secrets and variables → Actions, add:
 | `APPLE_PASSWORD` | An app-specific password from appleid.apple.com |
 | `APPLE_TEAM_ID` | Your team id |
 
-To check on the first signed build: Apple notarises an app only if **every** program inside it is
-signed, and this app carries pandoc and Typst in `Contents/Resources/tools/`. If notarisation
-rejects them, they have to be signed in the workflow before bundling, or moved to Tauri's
-`externalBin`, which signs them.
+Apple notarises an app only if **every** program inside it is signed, and this app carries
+pandoc and Typst in `Contents/Resources/tools/`, which the bundler does not sign. The first
+signed build was refused for Typst, so the workflow signs both before bundling
+(`scripts/sign-macos-tools.sh`). The workflow `Signing trial` builds and checks all of it
+without releasing anything: `git push origin dev:signing-trial`.
 
 ### Until the secrets are set: signing the macOS image by hand
 
