@@ -1191,6 +1191,11 @@ impl Session {
         Ok(picture::seen_from(&self.workspace.sidecar.folder, path))
     }
 
+    /// A picture the text names, as the view draws it (`picture::shown`).
+    pub fn picture_shown(&self, way: &str) -> Option<String> {
+        picture::shown(&self.workspace.sidecar.folder, way)
+    }
+
     /// Copies a picture into `images/` beside the document; the picture itself stays where and as it is.
     pub fn copy_picture(&self, path: &str) -> Result<picture::Picture, String> {
         picture::copy_beside(&self.workspace.sidecar.folder, &self.pictures_folder(), path)

@@ -231,6 +231,7 @@ function standIn(options: { /** Headings of the second level the document has. *
     pickDocument: async folder => (calls.picked.push(`open in ${folder}`), null),
     pickNewDocument: async folder => (calls.picked.push(`new in ${folder}`), null),
     confirmLeave: async () => true,
+    pictureShown: async way => (way === 'images/cat.png' ? 'data:image/png;base64,iVBORw==' : null),
     setUnsaved: async is => void closing.unsaved.push(is),
     onCloseAsked: asked => ((askClose = asked), () => (askClose = () => {})),
     askBeforeClosing: async () => closing.answers.shift() ?? 'stay',
@@ -1701,7 +1702,7 @@ test('markdown buttons, line numbers and the source view are the author\'s choic
   const first = render(<App api={standIn().api} makeEditor={plainEditor} />)
   // the buttons are there from the start, for someone new to markdown; the rest is off
   const bar = await screen.findByRole('toolbar', { name: 'Markdown' })
-  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: false, source: false, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true }))
+  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: false, source: false, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true, joinLines: false }))
   await user.click(within(bar).getByRole('button', { name: 'Bold' }))
   await user.click(within(bar).getByRole('button', { name: 'Table' }))
   expect(lastEditor.formats).toEqual(['bold', 'table'])
@@ -1709,14 +1710,14 @@ test('markdown buttons, line numbers and the source view are the author\'s choic
 
   await user.click(screen.getByRole('button', { name: 'Line numbers' }))
   await user.click(screen.getByRole('button', { name: 'Source' }))
-  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: true, source: true, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true }))
+  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: true, source: true, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true, joinLines: false }))
   await user.click(screen.getByRole('button', { name: 'Markdown buttons' }))
   expect(screen.queryByRole('toolbar', { name: 'Markdown' })).toBeNull()
   first.unmount()
 
   render(<App api={standIn().api} makeEditor={plainEditor} />)
   await documentOpened()
-  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: true, source: true, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true }))
+  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: true, source: true, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true, joinLines: false }))
   expect(screen.queryByRole('toolbar', { name: 'Markdown' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Source' }).getAttribute('aria-pressed')).toBe('true')
   vi.unstubAllGlobals()
@@ -1770,6 +1771,7 @@ test('the settings change how the editor looks at once, keep it on Save, and put
   await user.selectOptions(dialog.getByLabelText(/^Length of a line/), 'wide')
   await user.click(dialog.getByRole('checkbox', { name: /spelling mistakes/ }))
   await user.click(dialog.getByRole('checkbox', { name: /line breaks inside a paragraph/ }))
+  await user.click(dialog.getByRole('checkbox', { name: /lines of a paragraph run together/ }))
   dialog = await openSection('Files')
   await user.click(dialog.getByRole('button', { name: 'Choose: Folder for documents' }))
   expect(await dialog.findByText('/work/exports')).toBeTruthy()
@@ -1785,13 +1787,14 @@ test('the settings change how the editor looks at once, keep it on Save, and put
   await user.click(dialog.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(calls.settings).toEqual([])
-  expect(calls.preferences).toEqual([{ ...EVERY_TAB, theme: 'dark', lineWidth: 'wide', spellcheck: false, checkLineBreaks: false, documentsFolder: '/work/exports', autosaveSeconds: 30, livePauseSeconds: 45, liveGapSeconds: 600, disclosureLanguage: 'de' }])
+  expect(calls.preferences).toEqual([{ ...EVERY_TAB, theme: 'dark', lineWidth: 'wide', spellcheck: false, checkLineBreaks: false, joinLines: true, documentsFolder: '/work/exports', autosaveSeconds: 30, livePauseSeconds: 45, liveGapSeconds: 600, disclosureLanguage: 'de' }])
 
   // and the window is as set: dark, wide lines, no spelling marks, "Open" starts in the folder, live review says its pace
   expect(root.dataset.theme).toBe('dark')
   expect(root.style.getPropertyValue('--measure')).toBe('920px')
   await waitFor(() => expect(lastEditor.view?.spellcheck).toBe(false))
   expect(lastEditor.view?.checkLineBreaks).toBe(false)
+  expect(lastEditor.view?.joinLines).toBe(true)
   await user.click(screen.getByRole('button', { name: 'Open…' }))
   await waitFor(() => expect(calls.picked).toEqual(['open in /work/exports']))
   await user.click(screen.getByRole('tab', { name: /Live review/ }))

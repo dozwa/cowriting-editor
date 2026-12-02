@@ -614,6 +614,12 @@ fn picture(editor: State<Editor>, path: String) -> Result<queskat_app::picture::
     editor.session()?.picture(&path)
 }
 
+/// A picture the text names, as the view draws it; null when it cannot be drawn.
+#[tauri::command]
+fn picture_shown(editor: State<Editor>, way: String) -> Result<Option<String>, String> {
+    Ok(editor.session()?.picture_shown(&way))
+}
+
 /// Copies a picture the author chose into `images/` beside the open document.
 #[tauri::command]
 fn copy_picture(editor: State<Editor>, path: String, into: Option<String>) -> Result<queskat_app::picture::Picture, String> {
@@ -1311,6 +1317,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             set_unsaved,
+            picture_shown,
             project_files,
             make_project,
             add_project_file,

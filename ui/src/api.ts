@@ -422,6 +422,8 @@ export const api = {
   },
   /** How the open document would name that picture. */
   picture: (path: string) => invoke<Picture>('picture', { path }),
+  /** A picture the text names, by the way it is written, as a `data:` address the view draws; null when it cannot be drawn. */
+  pictureShown: (way: string) => invoke<string | null>('picture_shown', { way }),
   /** Copies the picture into `images/` beside the document; the picture itself stays as it is. */
   copyPicture: (path: string, into?: string) => invoke<Picture>('copy_picture', { path, into: into ?? null }),
   /** Saves a picture that came without a file (from the clipboard) into the project's pictures folder. `kind` is its file ending. */

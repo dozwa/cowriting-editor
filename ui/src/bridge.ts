@@ -66,6 +66,7 @@ export const bridgeApi: Api = {
   pickLinkedFile: async () => null,
   pickPicture: () => Promise.reject('The bridge chooses no pictures. Type the path into the text.'),
   picture: path => call('picture', { path }),
+  pictureShown: async () => null,
   copyPicture: (path, into) => call('copy_picture', { path, into: into ?? null }),
   pastePicture: (kind, content) => call('paste_picture', { kind, content }),
   picturesFolder: () => call('pictures_folder'),

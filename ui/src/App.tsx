@@ -391,6 +391,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
       onPicture: file => void pastePictureRef.current(file),
       // what is selected is counted once the selection rests; a bare cursor shows the document's count again
       onChecked: setDiffers,
+      // the view draws the pictures the text names; the window reads no files itself
+      loadPicture: way => api.pictureShown(way),
       onSelect: (from, to) => {
         window.clearTimeout(selecting.current)
         if (from === to) return setSelected(null)
@@ -406,7 +408,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   }, [doc, makeEditor])
 
   useEffect(() => {
-    editor.current?.setView({ lineNumbers: look.lineNumbers, source: look.source, spellcheck: (preview ?? preferences).spellcheck, language: writing, exportMarks: look.exportMarks, checkLineBreaks: (preview ?? preferences).checkLineBreaks })
+    editor.current?.setView({ lineNumbers: look.lineNumbers, source: look.source, spellcheck: (preview ?? preferences).spellcheck, language: writing, exportMarks: look.exportMarks, checkLineBreaks: (preview ?? preferences).checkLineBreaks, joinLines: (preview ?? preferences).joinLines })
   }, [doc, look.lineNumbers, look.source, look.exportMarks, preview, preferences, writing])
 
   useEffect(() => {

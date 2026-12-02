@@ -30,6 +30,14 @@ to a new heading with its version and date; the release workflow does that (see 
   purpose, say after each sentence to keep the manuscript readable, switches "Show line breaks
   inside a paragraph as an export hint" off in the settings (Text and look). Those lines are then
   neither underlined nor counted; the other export hints stay. (#72)
+- **The view sets the text more as the export will.** Pictures on a paragraph of their own are
+  shown as pictures, at the width the text gives, with their description as a caption; tables
+  are drawn as tables; comments, which do not reach the export, are only a small hint; citations
+  and footnotes are marked; a numbered list is numbered as the export numbers it. Where the cursor
+  is, the markdown stays as written. Running the lines of a paragraph together, as the export
+  does, can be switched on in the settings (Text and look); it is off, so that line breaks the
+  author put in stay. It remains an approximation: page breaks, the template's typefaces and
+  where figures stand are not shown. (#72)
 - **The icon is easier to make out in the dock.** The meerkat fills 70 % of the app icon instead
   of 42 %, on macOS, Windows and Linux.
 

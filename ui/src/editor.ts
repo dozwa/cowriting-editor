@@ -9,6 +9,7 @@ import { Compartment, EditorSelection, EditorState, Facet, type Range, StateEffe
 import { Decoration, type DecorationSet, EditorView, keymap, lineNumbers, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { exportCheck, type Finding, mended } from './exportcheck'
+import { exportView, exportViewConfig } from './exportview'
 import { openSearch, searching } from './search'
 
 const styles = HighlightStyle.define([
@@ -90,7 +91,8 @@ export type Format = 'title' | 'heading' | 'subheading' | 'bold' | 'italic' | 'b
 /** `language` is the one the text is written in ('en', 'de'): the spelling check goes by it. */
 /** `exportMarks`: whether the places the export reads differently are underlined; they are found and counted either way. */
 /** `checkLineBreaks`: whether lines that the export runs together are among those places at all. */
-export type View = { lineNumbers: boolean; source: boolean; spellcheck: boolean; language: string; exportMarks: boolean; checkLineBreaks: boolean }
+/** `joinLines`: whether the styled view runs the lines of a paragraph together, as the export does. */
+export type View = { lineNumbers: boolean; source: boolean; spellcheck: boolean; language: string; exportMarks: boolean; checkLineBreaks: boolean; joinLines: boolean }
 
 const INLINE: Partial<Record<Format, [mark: string, placeholder: string]>> = { bold: ['**', 'bold text'], italic: ['*', 'italic text'] }
 const BLOCK: Partial<Record<Format, (n: number) => string>> = { title: () => '# ', heading: () => '## ', subheading: () => '### ', bullets: () => '- ', numbers: n => `${n}. `, quote: () => '> ' }
@@ -286,10 +288,24 @@ export type EditorHandlers = {
   onPicture?(file: File): void
   /** What is selected changed: from where to where, in the editor's positions; the same twice for a bare cursor. */
   onSelect?(from: number, to: number): void
+  /** A picture the text names, by the way it is written, as an address the view can draw; null when it cannot be drawn. */
+  loadPicture?(way: string): Promise<string | null>
 }
 
 export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Editor {
-  const [numbering, styling, spelling, marking, lining] = [new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment()]
+  const [numbering, styling, spelling, marking, lining, setting] = [new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment()]
+  // each picture is fetched once while the document is open; a changed file shows after it is opened again
+  const pictures = new Map<string, Promise<string | null>>()
+  const loadPicture =
+    handlers.loadPicture === undefined
+      ? null
+      : (way: string) => {
+          const known = pictures.get(way) ?? handlers.loadPicture!(way).catch(() => null)
+          pictures.set(way, known)
+          return known
+        }
+  const viewSetting = (joinLines: boolean) => exportViewConfig.of({ joinLines, loadPicture })
+  const styled = [livePreview, exportView]
   const attributes = (spellcheck: boolean, language: string) => EditorView.contentAttributes.of({ spellcheck: String(spellcheck), lang: language, 'aria-label': 'Document' })
   const view = new EditorView({
     parent,
@@ -307,7 +323,8 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
         yamlFrontmatter({ content: markdown({ base: markdownLanguage }) }),
         syntaxHighlighting(styles),
         numbering.of([]),
-        styling.of(livePreview),
+        styling.of(styled),
+        setting.of(viewSetting(false)),
         EditorView.lineWrapping,
         dropPlace,
         lining.of(linesChecked.of(true)),
@@ -364,9 +381,9 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
     },
     format: (kind, picture) => format(view, kind, picture),
     find: () => openSearch(view),
-    setView: ({ lineNumbers: isNumbered, source, spellcheck, language, exportMarks, checkLineBreaks }) =>
+    setView: ({ lineNumbers: isNumbered, source, spellcheck, language, exportMarks, checkLineBreaks, joinLines }) =>
       view.dispatch({
-        effects: [numbering.reconfigure(isNumbered ? lineNumbers() : []), styling.reconfigure(source ? EditorView.editorAttributes.of({ class: 'cm-source' }) : livePreview), spelling.reconfigure(attributes(spellcheck, language)), marking.reconfigure(exportMarks ? differsMarked : []), lining.reconfigure(linesChecked.of(checkLineBreaks))],
+        effects: [numbering.reconfigure(isNumbered ? lineNumbers() : []), styling.reconfigure(source ? EditorView.editorAttributes.of({ class: 'cm-source' }) : styled), spelling.reconfigure(attributes(spellcheck, language)), marking.reconfigure(exportMarks ? differsMarked : []), lining.reconfigure(linesChecked.of(checkLineBreaks)), setting.reconfigure(viewSetting(joinLines))],
       }),
     cursorAt: (x, y) => {
       const at = view.posAtCoords({ x, y })

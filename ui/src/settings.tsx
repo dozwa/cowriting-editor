@@ -427,6 +427,10 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                 <input type="checkbox" checked={draft.checkLineBreaks} onChange={e => set('checkLineBreaks', e.target.checked)} /> {m.settings.checkLineBreaks}
               </label>
               <p className="muted">{m.settings.checkLineBreaksHint}</p>
+              <label className="check">
+                <input type="checkbox" checked={draft.joinLines} onChange={e => set('joinLines', e.target.checked)} /> {m.settings.joinLines}
+              </label>
+              <p className="muted">{m.settings.joinLinesHint}</p>
               <More guide="Settings" more={m.settings.lookNoteMore}>{m.settings.lookNote}</More>
             </>
           )}
