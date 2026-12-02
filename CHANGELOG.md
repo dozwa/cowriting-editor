@@ -13,6 +13,12 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+#### Fixed
+
+- **Closing with unsaved changes asks first.** Closing the window or quitting the editor (also
+  with Cmd+Q) while the text has changes that are not saved asks whether to save them, not to
+  save them, or to stay. Before, the editor closed at once and the last edits were lost. (#73)
+
 #### Changed
 
 - **The icon is easier to make out in the dock.** The meerkat fills 70 % of the app icon instead

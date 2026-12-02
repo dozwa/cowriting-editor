@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "What the editor's window may ask of the app: its own commands and the file dialogs. It has no file or network access of its own.",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open", "dialog:allow-save", "dialog:allow-confirm"]
+  "permissions": ["core:default", "dialog:allow-open", "dialog:allow-save", "dialog:allow-confirm", "dialog:allow-message"]
 }

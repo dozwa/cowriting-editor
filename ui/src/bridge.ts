@@ -31,6 +31,10 @@ export const bridgeApi: Api = {
   setProjectGoal: (goal, words) => call('set_project_goal', { goal, words }),
   setProjectAiReadsFiles: may => call('set_project_ai_reads_files', { may }),
   confirmLeave: async () => true,
+  setUnsaved: async () => {},
+  // a browser's tab closes without the editor's word
+  onCloseAsked: () => () => {},
+  askBeforeClosing: async () => 'stay',
   openDocument: path => call('open_document', { path }),
   newDocument: path => call('new_document', { path }),
   adoptLog: name => call('adopt_log', { name }),

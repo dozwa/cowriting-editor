@@ -38,6 +38,11 @@ let dropFiles: (paths: string[], x: number, y: number) => void = () => {}
 /** What the app's window calls while files are held over it, and with null when they leave. */
 let dragFiles: (at: { x: number; y: number } | null) => void = () => {}
 
+/** What the app does when the window is closed or the editor quit while changes are unsaved; set by the stand-in. */
+let askClose: () => void = () => {}
+/** The answers the author gives, one per closing, and what the window said about unsaved changes. */
+const closing = { answers: [] as ('save' | 'discard' | 'stay')[], unsaved: [] as boolean[] }
+
 /** What the stand-in finds in an export of another tool. */
 const CHATS = { form: 'chatgpt', name: 'conversations.json', list: [{ index: 0, title: 'Mixed model in R', tool: 'ChatGPT', date: '2026-11-01', turns: 2 }, { index: 1, title: 'Holiday plans', tool: 'ChatGPT', date: '2026-11-02', turns: 1 }], canKeepAsFile: true }
 
@@ -226,6 +231,9 @@ function standIn(options: { /** Headings of the second level the document has. *
     pickDocument: async folder => (calls.picked.push(`open in ${folder}`), null),
     pickNewDocument: async folder => (calls.picked.push(`new in ${folder}`), null),
     confirmLeave: async () => true,
+    setUnsaved: async is => void closing.unsaved.push(is),
+    onCloseAsked: asked => ((askClose = asked), () => (askClose = () => {})),
+    askBeforeClosing: async () => closing.answers.shift() ?? 'stay',
     openDocument: async path => {
       openPath = path
       const other = book !== null && last(path) !== 'thesis.md'
@@ -3129,4 +3137,35 @@ test('an opened explanation leads on to its page of the user guide, and is close
   dialog = within(await screen.findByRole('dialog', { name: 'Settings' }))
   await user.click(dialog.getByRole('tab', { name: 'Files' }))
   expect(within(dialog.getByText(/^Both are only where the dialogs start/)).getByRole('button', { name: 'More' }).getAttribute('aria-expanded')).toBe('false')
+})
+
+test('closing with unsaved changes asks first: cancel keeps the editor open, saving saves before it closes, not saving closes at once', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  closing.answers = []
+  closing.unsaved = []
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  // nothing changed: the app is told so, and closes without a word to the window
+  await waitFor(() => expect(closing.unsaved.at(-1)).toBe(false))
+  await user.type(screen.getByLabelText('Document'), 'Mine.')
+  await waitFor(() => expect(closing.unsaved.at(-1)).toBe(true))
+
+  closing.answers.push('stay')
+  askClose()
+  await waitFor(() => expect(closing.answers).toEqual([]))
+  expect(calls.terms).toEqual([])
+  expect(calls.saved).toEqual([])
+
+  closing.answers.push('save')
+  askClose()
+  await waitFor(() => expect(calls.terms).toEqual(['quit']))
+  expect(calls.saved).toEqual(['# Thesis\n\nWe recruited 48 subjects.\nMine.'])
+  await waitFor(() => expect(closing.unsaved.at(-1)).toBe(false))
+
+  await user.type(screen.getByLabelText('Document'), ' More.')
+  closing.answers.push('discard')
+  askClose()
+  await waitFor(() => expect(calls.terms).toEqual(['quit', 'quit']))
+  expect(calls.saved).toHaveLength(1)
 })

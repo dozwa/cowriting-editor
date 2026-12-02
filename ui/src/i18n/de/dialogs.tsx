@@ -22,6 +22,10 @@ export const dialogs: typeof pattern = {
   movePicturesLeave: 'Liegen lassen, Wege umschreiben',
   leaveQuestion: 'Dieses Dokument hat Änderungen, die nicht gespeichert sind. Trotzdem verlassen?',
   leaveTitle: 'Nicht gespeicherte Änderungen',
+  closeQuestion: 'Dieses Dokument hat Änderungen, die nicht gespeichert sind. Ohne Speichern gehen sie verloren.',
+  closeSave: 'Speichern',
+  closeDiscard: 'Nicht speichern',
+  closeStay: 'Abbrechen',
 
   close: 'Schließen',
   format: 'Format',

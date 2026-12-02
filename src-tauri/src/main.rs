@@ -47,6 +47,8 @@ struct Editor {
     notices: Mutex<Vec<queskat_core::stored::Notice>>,
     /// The newer version the last check found, with the server's answer: the update is installed from it.
     newer: Mutex<Option<update_check::Release>>,
+    /// The window holds changes that are not saved: closing it, or quitting, asks the author first.
+    is_unsaved: std::sync::atomic::AtomicBool,
 }
 
 impl Editor {
@@ -88,6 +90,44 @@ fn terms_agreed(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn quit(app: tauri::AppHandle) {
     app.exit(0);
+}
+
+/// The window says whether it holds changes that are not saved.
+#[tauri::command]
+fn set_unsaved(editor: State<Editor>, is: bool) {
+    editor.is_unsaved.store(is, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The window was asked to close, or the editor to quit. With unsaved changes the window is asked
+/// what to do with them (`close-asked`) and the editor stays; it closes once the window calls `quit`.
+/// Returns whether the closing may go on now.
+fn may_close(app: &tauri::AppHandle) -> bool {
+    use tauri::Emitter;
+    if !app.state::<Editor>().is_unsaved.load(std::sync::atomic::Ordering::Relaxed) {
+        return true;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_focus();
+        let _ = window.emit("close-asked", ());
+    }
+    false
+}
+
+/// The app's menu on macOS, with "Quit" as an item of the editor's own: the system's would end the
+/// editor at once, without a word to the window, and unsaved changes would be lost (#73).
+#[cfg(target_os = "macos")]
+fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem, MenuItemKind};
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(own)) = menu.items()?.first() {
+        // the system's "Quit" is the last item of the menu named after the app
+        let items = own.items()?;
+        if let Some(last) = items.last() {
+            own.remove(last)?;
+        }
+        own.append(&MenuItem::with_id(app, "quit", format!("Quit {}", app.package_info().name), true, Some("CmdOrCtrl+Q"))?)?;
+    }
+    Ok(menu)
 }
 
 /// Where usage figures go, if anywhere: see `usage::server`. `QUESKAT_USAGE_SERVER` names one on this computer, for tests and trials.
@@ -1218,7 +1258,21 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Editor::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if !may_close(window.app_handle()) {
+                    api.prevent_close();
+                }
+            }
+        })
+        .on_menu_event(|app, event| {
+            if event.id() == "quit" && may_close(app) {
+                app.exit(0);
+            }
+        })
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.set_menu(menu(app.handle())?)?;
             let _ = KEY_SERVICE_NAME.set(app.config().identifier.clone());
             // before the settings are first read: those of the app as it was called before the rename come along
             if let Err(error) = bring_legacy_settings(app.handle()) {
@@ -1256,6 +1310,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            set_unsaved,
             project_files,
             make_project,
             add_project_file,

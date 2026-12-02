@@ -181,16 +181,19 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }, [api])
 
-  const save = useCallback(async () => {
-    if (editor.current === null) return
+  /** Saves the text; false when that failed and the changes are still unsaved. */
+  const save = useCallback(async (): Promise<boolean> => {
+    if (editor.current === null) return true
     try {
       const rows = await api.saveDocument(editor.current.getText())
       setDirty(false)
       setError('')
       if (rows.length > 0) setFound(foundNotice(rows))
       await refreshLog()
+      return true
     } catch (e) {
       fail(e)
+      return false
     }
   }, [api, refreshLog])
 
@@ -710,6 +713,17 @@ export function App({ api, makeEditor = createEditor }: Props) {
         (paths, x, y) => void dropFilesRef.current(paths, x, y),
         at => editor.current?.dropAt(dialogRef.current === null ? at : null),
       ),
+    [api],
+  )
+  // closing the window or quitting with unsaved changes: the app holds on and asks here first (#73)
+  useEffect(() => void api.setUnsaved(isDirty).catch(() => {}), [api, isDirty])
+  useEffect(
+    () =>
+      api.onCloseAsked(async () => {
+        const choice = await api.askBeforeClosing()
+        if (choice === 'stay' || (choice === 'save' && !(await saveRef.current()))) return
+        await api.quit()
+      }),
     [api],
   )
   const format = (kind: Format) => (kind === 'image' ? void insertPicture() : editor.current?.format(kind))

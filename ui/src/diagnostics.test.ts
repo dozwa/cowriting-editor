@@ -15,6 +15,7 @@ function standIn() {
     recordSeen: async (seen: Seen[]) => void recorded.push(seen),
     recentDiagnostics: async () => '',
     onFilesDropped: () => () => 'stopped',
+    onCloseAsked: () => () => 'stopped',
     saveDocument: async (_text: string) => ((time += 12), []),
     scope: async (_text: string) => ((time += 3), null),
     ask: async (_input: { text: string }) => {
@@ -71,10 +72,11 @@ test('without an app to hand it to, nothing is kept', () => {
   expect(recorded).toEqual([])
 })
 
-test('listening for dropped files answers at once with the way to end it, not with a promise of one', () => {
+test('listening for dropped files, or for the window being closed, answers at once with the way to end it, not with a promise of one', () => {
   const { api, recorded } = standIn()
-  const stop = api.onFilesDropped(() => {})
-  expect(typeof stop).toBe('function')
-  expect(stop()).toBe('stopped')
+  for (const stop of [api.onFilesDropped(() => {}), api.onCloseAsked(() => {})]) {
+    expect(typeof stop).toBe('function')
+    expect((stop as () => unknown)()).toBe('stopped')
+  }
   expect(recorded).toEqual([])
 })

@@ -2,7 +2,8 @@
 // the document, the log and the API key are only touched on the Rust side.
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
-import { confirm, open, save } from '@tauri-apps/plugin-dialog'
+import { listen } from '@tauri-apps/api/event'
+import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
 import { m } from './i18n'
 import type { Seen } from './diagnostics'
 import type { Preferences } from './preferences'
@@ -356,6 +357,19 @@ export const api = {
   pickNewDocument: (folder = '') => save({ filters: markdown(), defaultPath: folder === '' ? 'untitled.md' : `${folder}${folder.includes('\\') ? '\\' : '/'}untitled.md` }),
   /** Asks before unsaved changes are left behind. */
   confirmLeave: () => confirm(m.dialogs.leaveQuestion, { title: m.dialogs.leaveTitle, kind: 'warning' }),
+  /** Whether the window holds unsaved changes: the app then asks before it closes. */
+  setUnsaved: (is: boolean) => invoke<void>('set_unsaved', { is }),
+  /** The window or the editor is to close while changes are unsaved; the app waits for `quit`. */
+  onCloseAsked: (asked: () => void): (() => void) => {
+    const listening = listen('close-asked', () => asked())
+    return () => void listening.then(stop => stop())
+  },
+  /** What happens to unsaved changes when the editor closes: saved, thrown away, or the editor stays open. */
+  askBeforeClosing: async (): Promise<'save' | 'discard' | 'stay'> => {
+    const buttons = { yes: m.dialogs.closeSave, no: m.dialogs.closeDiscard, cancel: m.dialogs.closeStay }
+    const chosen = await message(m.dialogs.closeQuestion, { title: m.dialogs.leaveTitle, kind: 'warning', buttons })
+    return chosen === buttons.yes || chosen === 'Yes' ? 'save' : chosen === buttons.no || chosen === 'No' ? 'discard' : 'stay'
+  },
   openDocument: (path: string) => invoke<Opened>('open_document', { path }),
   newDocument: (path: string) => invoke<Opened>('new_document', { path }),
   /** The author says this document is the renamed one that log was kept for. */

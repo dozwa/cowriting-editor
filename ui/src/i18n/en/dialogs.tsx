@@ -25,6 +25,10 @@ export const dialogs = {
   movePicturesLeave: 'Leave them, rewrite the ways',
   leaveQuestion: 'This document has changes that are not saved. Leave it anyway?',
   leaveTitle: 'Unsaved changes',
+  closeQuestion: 'This document has changes that are not saved. Without saving, they are lost.',
+  closeSave: 'Save',
+  closeDiscard: "Don't save",
+  closeStay: 'Cancel',
 
   close: 'Close',
   format: 'Format',
