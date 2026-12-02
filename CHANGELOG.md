@@ -47,7 +47,8 @@ to a new heading with its version and date; the release workflow does that (see 
 - **The privacy statement names the legal basis of the check for a newer version:** the
   legitimate interest in learning of fixes, with the right to object by switching the check off
   in Settings under About, and GitHub's processing of the internet address in the USA under the
-  EU-US Data Privacy Framework. The statement is still a draft in its other open parts. (#33)
+  EU-US Data Privacy Framework. It also names who is responsible and how to reach him. Its parts
+  on the usage figures are still open, so it is still a draft there. (#33)
 
 - **The disclosure lies beside your document, and can be a Word file or a PDF.** "Write the
   disclosure" puts the register and its appendices into the folder of the document, named after

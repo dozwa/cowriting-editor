@@ -5,8 +5,11 @@ as long as one is open the editor asks for nothing and sends nothing.
 
 ## Who is responsible
 
-[[name and postal address of the person responsible]]
-Contact for questions, information and withdrawal: [[contact address]]
+Dorian Zwanzig\
+c/o Eberswalde University for Sustainable Development (HNEE)\
+Schicklerstraße 5, 16225 Eberswalde, Germany
+
+Contact for questions, information and withdrawal: dorianzwanzig@gmail.com
 
 ## What this is about
 

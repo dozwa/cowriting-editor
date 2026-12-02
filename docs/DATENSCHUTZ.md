@@ -5,8 +5,11 @@ solange eine offen ist, fragt der Editor nichts und sendet nichts.
 
 ## Verantwortlich
 
-[[Name und Postanschrift der verantwortlichen Person]]
-Kontakt für Fragen, Auskunft und Widerruf: [[Kontaktadresse]]
+Dorian Zwanzig\
+c/o Hochschule für nachhaltige Entwicklung Eberswalde (HNEE)\
+Schicklerstraße 5, 16225 Eberswalde, Deutschland
+
+Kontakt für Fragen, Auskunft und Widerruf: dorianzwanzig@gmail.com
 
 ## Worum es geht
 
