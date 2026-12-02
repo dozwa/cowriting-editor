@@ -1231,6 +1231,12 @@ fn add_expert(editor: State<Editor>, name: String, role: String, looks_at: Strin
     editor.session()?.add_expert(&name, &role, &looks_at)
 }
 
+/// Those of the disclosure's files that are there already, to ask before they are replaced.
+#[tauri::command]
+fn disclosure_existing(editor: State<Editor>, options: ExportOptions) -> Result<Vec<String>, String> {
+    editor.session()?.disclosure_existing(&options)
+}
+
 #[tauri::command]
 fn export_disclosure(editor: State<Editor>, options: ExportOptions) -> Result<Exported, String> {
     let exported = editor.session()?.export(&options)?;
@@ -1317,6 +1323,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             set_unsaved,
+            disclosure_existing,
             picture_shown,
             project_files,
             make_project,

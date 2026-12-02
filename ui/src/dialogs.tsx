@@ -77,8 +77,18 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, not
     }
   }
 
+  // Word and PDF are made with pandoc, a PDF with a program that sets it: the dialog says when they are missing
+  const [tools, setTools] = useState<ExportTools | undefined>(undefined)
+  useEffect(() => {
+    api.exportSetup().then(([found]) => setTools(found), () => {})
+  }, [api])
+  const cannot = tools === undefined || (options.format !== 'docx' && options.format !== 'pdf') ? '' : !tools.hasPandoc ? m.dialogs.disclosureNoPandoc : options.format === 'pdf' && tools.pdfEngines.length === 0 ? m.dialogs.disclosureNoPdfEngine : ''
+
   const write = async () => {
     try {
+      // beside the document: what is there already is replaced only when the author says so
+      const existing = await api.disclosureExisting(options)
+      if (existing.length > 0 && !(await api.confirmReplace(existing.map(fileName)))) return
       setExported(await api.exportDisclosure(options))
       setTold(true)
       setError('')
@@ -112,9 +122,11 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, not
         </label>
         <label>
           {t.format}
-          <select value={options.format} onChange={e => set({ format: e.target.value as 'md' | 'tex' })}>
+          <select value={options.format} onChange={e => set({ format: e.target.value as ExportOptions['format'] })}>
             <option value="md">Markdown</option>
             <option value="tex">LaTeX</option>
+            <option value="docx">{t.disclosureWord}</option>
+            <option value="pdf">{t.disclosurePdf}</option>
           </select>
         </label>
       </div>
@@ -130,6 +142,7 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, not
           <input type="checkbox" checked={options.withOutside} onChange={e => set({ withOutside: e.target.checked })} /> {t.withOutside}
         </label>
       )}
+      {cannot !== '' && <p className="hint">{cannot}</p>}
       {error !== '' && <p className="error" role="alert">{error}</p>}
       {exported !== null && isTold && (
         <Done title={t.disclosureWritten} onClose={() => setTold(false)} actions={<button onClick={() => void api.showWritten(exported.paths[0]!, 'folder').catch(e => setError(String(e)))}>{showInFolder()}</button>}>
@@ -151,13 +164,12 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, not
             <button onClick={() => void copy()}>{t.copyText}</button>
             {isCopied && <Confirmed onGone={() => setCopied(false)}>{t.copied}</Confirmed>}
           </div>
-          <p className="muted">{t.hiddenFolder}</p>
           <pre className="preview" ref={preview}>{exported.register}</pre>
         </>
       )}
       <div className="row end">
         <button onClick={onClose}>{exported === null ? t.pictureCancel : t.close}</button>
-        <button className="primary" disabled={nothing !== ''} onClick={() => void write()}>{exported === null ? t.writeDisclosure : t.writeAgain}</button>
+        <button className="primary" disabled={nothing !== '' || cannot !== ''} onClick={() => void write()}>{exported === null ? t.writeDisclosure : t.writeAgain}</button>
       </div>
     </Dialog>
   )

@@ -487,6 +487,23 @@ pub fn check_target(format: FileFormat, target: &str, document: &str) -> Result<
     Ok(())
 }
 
+/// Makes a Word file or a PDF of a markdown text that is not the document, such as the disclosure of AI
+/// use: no references, and what the text quotes (a prompt, an answer) is read as text, never as LaTeX
+/// or HTML. A PDF is set by the standard engine. `folder` is where pandoc runs.
+pub fn convert(text: &str, format: FileFormat, target: &str, folder: &str) -> Result<(), String> {
+    let tools = local_tools();
+    let engine = tools.pdf_engines.first().and_then(|name| find_program(name).map(|path| (name.clone(), path.to_string_lossy().into_owned())));
+    if format == FileFormat::Pdf && engine.is_none() && tools.has_pandoc {
+        return Err("A PDF needs a program that typesets it, and none is installed: a LaTeX distribution (TeX Live, MacTeX, MiKTeX) or Typst. Word works without.".into());
+    }
+    let mut args = pandoc_args(format, target, folder, &[], engine.as_ref().map(|(name, path)| (name.as_str(), path.as_str())), Paper::A4, None);
+    args.retain(|arg| arg != "--citeproc");
+    if let Some(from) = args.iter_mut().find(|arg| *arg == "markdown") {
+        *from = "markdown-raw_tex-raw_html-raw_attribute-citations".into();
+    }
+    run_pandoc(text, folder, &args).map(|_| ())
+}
+
 /// Runs pandoc. Returns what it remarked; an error says what pandoc said.
 pub fn run_pandoc(document_text: &str, folder: &str, args: &[String]) -> Result<Vec<String>, String> {
     let pandoc = find_program("pandoc").ok_or("pandoc is not installed. Install it from pandoc.org, then export again.")?;

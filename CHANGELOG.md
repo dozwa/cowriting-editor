@@ -21,6 +21,13 @@ to a new heading with its version and date; the release workflow does that (see 
 
 #### Changed
 
+- **The disclosure lies beside your document, and can be a Word file or a PDF.** "Write the
+  disclosure" puts the register and its appendices into the folder of the document, named after
+  it (`thesis.ai-register.en.md`, `thesis.ai-prompts.en.md`, …), and the disclosure of a whole
+  project beside the project's file. Before, they went into the editor's hidden folder. A file
+  that is there already is replaced only when you say so. Besides Markdown and LaTeX, the dialog
+  offers Word and PDF, made with pandoc as the export of the document is; where pandoc or a
+  program that sets a PDF is missing, it says so. (#74)
 - **The export check is quieter.** A text written one sentence to a line is no longer underlined
   line by line: where each line ends a sentence, the export running the lines together is what
   is wanted. "Export hints" in the status bar switches the underlines off altogether; the count

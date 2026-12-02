@@ -4,7 +4,7 @@ import type { Finding } from './exportcheck'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound } from './api'
+import type { CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, ExportOptions } from './api'
 import { App, shownVersion } from './App'
 import { layoutInFrontMatter } from './dialogs'
 import type { Editor, EditorHandlers, Format, View } from './editor'
@@ -43,6 +43,12 @@ let askClose: () => void = () => {}
 /** The answers the author gives, one per closing, and what the window said about unsaved changes. */
 const closing = { answers: [] as ('save' | 'discard' | 'stay')[], unsaved: [] as boolean[] }
 
+/** The disclosure's files as the app names them: beside the document, after it (#74). */
+const disclosurePaths = (o: ExportOptions) => ['register', ...(o.withPrompts ? ['prompts'] : []), ...(o.withOutside ? ['outside'] : [])].map(part => `/work/thesis.ai-${part}.${o.language}.${o.format}`)
+/** The disclosure's files written so far in a test, and the author's answers when asked whether to replace them. */
+const disclosureWritten = new Set<string>()
+const replacing = { answers: [] as boolean[] }
+
 /** What the stand-in finds in an export of another tool. */
 const CHATS = { form: 'chatgpt', name: 'conversations.json', list: [{ index: 0, title: 'Mixed model in R', tool: 'ChatGPT', date: '2026-11-01', turns: 2 }, { index: 1, title: 'Holiday plans', tool: 'ChatGPT', date: '2026-11-02', turns: 1 }], canKeepAsFile: true }
 
@@ -56,6 +62,8 @@ async function documentOpened(name = 'thesis.md') {
 }
 
 function standIn(options: { /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string } = {}) {
+  disclosureWritten.clear()
+  replacing.answers = []
   let exportChoice: PdfChoice | null = options.exportChoice ?? null
   let book: { goal: string; words?: number; files: string[]; aiReadsFiles?: boolean } | null = options.book === undefined ? null : { goal: '', files: [...options.book] }
   let openPath = ''
@@ -482,7 +490,14 @@ function standIn(options: { /** Headings of the second level the document has. *
       experts.push({ id: 'health-economist', name, short: name, role, category: 'content', isCustom: true, isMember: true, brief: '', ...figure })
       return 'health-economist'
     },
-    exportDisclosure: async o => (calls.exported.push(o), { paths: ['/work/.queskat/thesis.md/disclosure/ai-register.en.md'], register: '# AI register (disclosure of AI use)' }),
+    exportDisclosure: async o => {
+      calls.exported.push(o)
+      const paths = disclosurePaths(o)
+      paths.forEach(path => disclosureWritten.add(path))
+      return { paths, register: '# AI register (disclosure of AI use)' }
+    },
+    disclosureExisting: async o => disclosurePaths(o).filter(path => disclosureWritten.has(path)),
+    confirmReplace: async names => (calls.picked.push(`replace:${names.join(',')}`), replacing.answers.shift() ?? false),
   }
   return { api, calls }
 }
@@ -530,16 +545,16 @@ test('the author asks, reads the answer, classifies it, and the log shows the ch
   await user.click(screen.getByRole('button', { name: 'Disclosure…' }))
   expect(screen.getByText(/One AI input is not classified yet/)).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Write the disclosure' }))
-  await screen.findByText('/work/.queskat/thesis.md/disclosure/ai-register.en.md')
+  await screen.findByText('/work/thesis.ai-register.en.md')
   expect(calls.exported).toEqual([{ language: 'en', format: 'md', withPrompts: false, withAnswers: false, withOutside: false }])
-  // it lies in a hidden folder: it can be shown there, and its text copied
+  // it lies beside the document: it can be shown there, and its text copied
   const copied: string[] = []
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void copied.push(text) } })
   // the outcome is a message that names the file and where it lies; it can be shown there
   const message = within(screen.getByRole('dialog', { name: 'Disclosure written' }))
-  expect(message.getByText('ai-register.en.md')).toBeTruthy()
+  expect(message.getByText('thesis.ai-register.en.md')).toBeTruthy()
   await user.click(message.getByRole('button', { name: 'Show in its folder' }))
-  expect(calls.picked).toEqual(['folder:/work/.queskat/thesis.md/disclosure/ai-register.en.md'])
+  expect(calls.picked).toEqual(['folder:/work/thesis.ai-register.en.md'])
   // closed, the dialog behind it still holds the text, to read and to copy
   await user.click(message.getByRole('button', { name: 'Close' }))
   expect(screen.queryByRole('dialog', { name: 'Disclosure written' })).toBeNull()
@@ -3185,4 +3200,59 @@ test('closing with unsaved changes asks first: cancel keeps the editor open, sav
   askClose()
   await waitFor(() => expect(calls.terms).toEqual(['quit', 'quit']))
   expect(calls.saved).toHaveLength(1)
+})
+
+test('the disclosure can be a Word file or a PDF, beside the document, and what is there already is replaced only when the author says so (#74)', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  // something to disclose: one question put to the AI
+  await user.type(screen.getByLabelText('Ask the AI'), 'Any feedback?')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await screen.findByText(/why subjects and not participants/)
+  await user.click(screen.getByRole('tab', { name: /Log/ }))
+  await user.click(screen.getByRole('button', { name: 'Disclosure…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: /disclosure/i }))
+  await user.selectOptions(dialog.getByLabelText('Format'), 'docx')
+  await user.click(dialog.getByRole('checkbox', { name: /appendix with every prompt/ }))
+  await user.click(dialog.getByRole('button', { name: 'Write the disclosure' }))
+  await screen.findByText('/work/thesis.ai-prompts.en.docx')
+  expect(calls.exported.at(-1)).toMatchObject({ format: 'docx', withPrompts: true })
+  expect(calls.picked).toEqual([])
+  await user.click(within(screen.getByRole('dialog', { name: 'Disclosure written' })).getByRole('button', { name: 'Close' }))
+
+  // written again: the author is asked, and nothing is written when they say no
+  replacing.answers.push(false)
+  await user.click(dialog.getByRole('button', { name: 'Write again' }))
+  await waitFor(() => expect(calls.picked).toEqual(['replace:thesis.ai-register.en.docx,thesis.ai-prompts.en.docx']))
+  expect(calls.exported).toHaveLength(1)
+  replacing.answers.push(true)
+  await user.click(dialog.getByRole('button', { name: 'Write again' }))
+  await waitFor(() => expect(calls.exported).toHaveLength(2))
+
+  // a PDF is offered too
+  await user.selectOptions(dialog.getByLabelText('Format'), 'pdf')
+  await user.click(dialog.getByRole('button', { name: 'Write the disclosure' }))
+  await waitFor(() => expect(calls.exported.at(-1)).toMatchObject({ format: 'pdf' }))
+})
+
+test('without pandoc the disclosure dialog says why Word and PDF cannot be made, and Markdown still can (#74)', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn({ hasPandoc: false })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  // something to disclose: one question put to the AI
+  await user.type(screen.getByLabelText('Ask the AI'), 'Any feedback?')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await screen.findByText(/why subjects and not participants/)
+  await user.click(screen.getByRole('tab', { name: /Log/ }))
+  await user.click(screen.getByRole('button', { name: 'Disclosure…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: /disclosure/i }))
+  await user.selectOptions(dialog.getByLabelText('Format'), 'pdf')
+  expect(await dialog.findByText(/Word and PDF are made with pandoc, which was not found/)).toBeTruthy()
+  expect((dialog.getByRole('button', { name: 'Write the disclosure' }) as HTMLButtonElement).disabled).toBe(true)
+  await user.selectOptions(dialog.getByLabelText('Format'), 'md')
+  expect(dialog.queryByText(/Word and PDF are made with pandoc/)).toBeNull()
+  expect((dialog.getByRole('button', { name: 'Write the disclosure' }) as HTMLButtonElement).disabled).toBe(false)
 })

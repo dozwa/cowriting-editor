@@ -204,6 +204,7 @@ impl Bridge {
                 Ok(json!(queskat_core::words::count_selection(&text("text"), args["from"].as_u64().unwrap_or(0) as usize, args["to"].as_u64().unwrap_or(0) as usize)))
             }
             "picture" => self.session()?.picture(&text("path")).map(|picture| json!(picture)),
+            "picture_shown" => self.session().map(|session| json!(session.picture_shown(&text("way")))),
             "copy_picture" => {
                 let session = self.session()?;
                 if let Some(into) = args["into"].as_str().filter(|into| *into != session.pictures_folder()) {
@@ -315,6 +316,10 @@ impl Bridge {
             "export_disclosure" => {
                 let options: ExportOptions = serde_json::from_value(args["options"].clone()).map_err(|e| e.to_string())?;
                 self.session()?.export(&options).map(|exported| json!(exported))
+            }
+            "disclosure_existing" => {
+                let options: ExportOptions = serde_json::from_value(args["options"].clone()).map_err(|e| e.to_string())?;
+                self.session()?.disclosure_existing(&options).map(|existing| json!(existing))
             }
             other => Err(format!("The bridge has no command {other}.")),
         }

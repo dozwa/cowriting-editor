@@ -234,7 +234,8 @@ export type ModelStatus = 'tested' | 'failed' | 'untested'
 export type SettingsView = Settings & { /** The general AI settings; the fields above are what holds for the open document, which can have its own. */ general: Settings; isAiOwn: boolean; hasKey: boolean; isReady: boolean; modelStatus: ModelStatus; isFirstRun: boolean; openAtStart: string | null; preferences: Preferences; version: string; settingsFolder: string; system: string; feedbackByMail: boolean; contact: string; repository: string; asking: { isDue: boolean; withStar: boolean }; showTour: boolean; usage: { isAvailable: boolean; isAsked: boolean; installation: string | null }; /** The terms of use: whether the author has to agree before anything else, and whether they agreed to an earlier version. */ terms: { isDue: boolean; isChange: boolean; version: string }; /** This version can ask whether a newer one exists. */ canCheckForUpdate: boolean; notices: StoredNotice[] }
 export type ModelChoice = { id: string; name: string; status: ModelStatus }
 
-export type ExportOptions = { language: 'en' | 'de'; format: 'md' | 'tex'; withPrompts: boolean; withAnswers: boolean; withOutside: boolean; /** For a file of a project: the disclosure of the whole project. */ wholeProject?: boolean }
+/** Where the disclosure goes: beside the document (or the project's file), named after it. */
+export type ExportOptions = { language: 'en' | 'de'; format: 'md' | 'tex' | 'docx' | 'pdf'; withPrompts: boolean; withAnswers: boolean; withOutside: boolean; /** For a file of a project: the disclosure of the whole project. */ wholeProject?: boolean }
 export type Exported = { paths: string[]; register: string }
 
 /** Read when a file dialog opens, so the name is in the language shown now. */
@@ -556,6 +557,10 @@ export const api = {
   /** Shows a file the editor has just written: marked in its folder, or opened with the system's program. */
   showWritten: (path: string, how: 'folder' | 'open') => invoke<void>('show_written', { path, how }),
   exportDisclosure: (options: ExportOptions) => invoke<Exported>('export_disclosure', { options }),
+  /** Those of the disclosure's files that are there already. */
+  disclosureExisting: (options: ExportOptions) => invoke<string[]>('disclosure_existing', { options }),
+  /** Asks before files of the disclosure that are there already are replaced. */
+  confirmReplace: (names: string[]) => confirm(m.dialogs.disclosureReplace(names), { title: m.dialogs.disclosureReplaceTitle, kind: 'warning' }),
   party: () => invoke<PartyView>('party'),
   setBrief: (key: string, body: string) => invoke<void>('set_brief', { key, body }),
   setMember: (id: string, isMember: boolean) => invoke<void>('set_member', { id, isMember }),

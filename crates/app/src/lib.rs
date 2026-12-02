@@ -210,7 +210,7 @@ pub struct AiTextRow {
 pub struct ExportOptions {
     /// 'en' or 'de'.
     pub language: String,
-    /// 'md' or 'tex'.
+    /// 'md', 'tex', 'docx' or 'pdf'.
     pub format: String,
     /// Also write the prompts appendix.
     pub with_prompts: bool,
@@ -1780,29 +1780,73 @@ impl Session {
         }
     }
 
-    /// Writes the AI register, and the appendices asked for, into the sidecar's `disclosure/`.
+    /// The files the disclosure is written to with these options, the register first: beside the
+    /// document, or beside the project's file for the whole project, named after it, e.g.
+    /// `thesis.ai-register.en.md`, `thesis.ai-prompts.en.md` and `thesis.ai-outside.en.md`.
+    pub fn disclosure_targets(&self, options: &ExportOptions) -> Result<Vec<String>, String> {
+        let extension = match options.format.as_str() {
+            "tex" => "tex",
+            "docx" => "docx",
+            "pdf" => "pdf",
+            _ => "md",
+        };
+        let language = if options.language == "de" { "de" } else { "en" };
+        let beside = if options.whole_project { self.in_project()?.to_string() } else { self.workspace.sidecar.document.clone() };
+        let path = std::path::Path::new(&beside);
+        let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        let lower = name.to_lowercase();
+        let stem = [".queskat.json", ".json", ".markdown", ".md"].iter().find(|ending| lower.ends_with(*ending)).map_or(name.as_str(), |ending| &name[..name.len() - ending.len()]);
+        let folder = path.parent().unwrap_or(std::path::Path::new(""));
+        let named = |part: &str| folder.join(format!("{stem}.ai-{part}.{language}.{extension}")).to_string_lossy().into_owned();
+        let mut paths = vec![named("register")];
+        if options.with_prompts {
+            paths.push(named("prompts"));
+        }
+        if options.with_outside {
+            paths.push(named("outside"));
+        }
+        Ok(paths)
+    }
+
+    /// Those of the disclosure's files that are there already: the window asks before they are replaced.
+    pub fn disclosure_existing(&self, options: &ExportOptions) -> Result<Vec<String>, String> {
+        let host = self.workspace.host.as_ref();
+        Ok(self.disclosure_targets(options)?.into_iter().filter(|path| host.exists(path)).collect())
+    }
+
+    /// Writes the AI register, and the appendices asked for, beside the document (`disclosure_targets`):
+    /// as markdown or LaTeX, or through pandoc as a Word file or a PDF.
     pub fn export(&self, options: &ExportOptions) -> Result<Exported, String> {
         let lang = if options.language == "de" { Lang::De } else { Lang::En };
-        let (format, extension) = if options.format == "tex" { (DocFormat::Tex, "tex") } else { (DocFormat::Md, "md") };
-        let language = if lang == Lang::De { "de" } else { "en" };
+        let made = match options.format.as_str() {
+            "docx" => Some(FileFormat::Docx),
+            "pdf" => Some(FileFormat::Pdf),
+            _ => None,
+        };
+        let format = if options.format == "tex" { DocFormat::Tex } else { DocFormat::Md };
         let host = self.workspace.host.as_ref();
+        let paths = self.disclosure_targets(options)?;
+        let folder = std::path::Path::new(&paths[0]).parent().map(|folder| folder.to_string_lossy().into_owned()).unwrap_or_default();
         let whole = if options.whole_project { Some(self.whole_record()?) } else { None };
-        let (entries, name, folder, document, kept) = match whole {
-            Some(whole) => (whole.entries, whole.name, whole.folder, whole.text, whole.kept),
+        let (entries, name, document, kept) = match whole {
+            Some(whole) => (whole.entries, whole.name, whole.text, whole.kept),
             None => {
                 // the saved document says which logged passages of AI text are still in it
                 let sidecar = &self.workspace.sidecar;
-                (self.workspace.log.read().map_err(error)?, sidecar.name.clone(), sidecar.disclosure_dir(), host.read(&sidecar.document).ok(), vec![sidecar.external_dir()])
+                (self.workspace.log.read().map_err(error)?, sidecar.name.clone(), host.read(&sidecar.document).ok(), vec![sidecar.external_dir()])
             }
         };
         let name = &name;
+        let write = |path: &str, text: &str, what: &str| match made {
+            Some(made) => export::convert(text, made, path, &folder).map_err(|e| format!("{what} could not be written: {e}")),
+            None => host.write(path, text).map_err(|e| format!("{what} could not be written: {e}")),
+        };
         let register = disclosure_with_document(&entries, name, lang, format, Profile::Editor, document.as_deref());
-        let mut paths = vec![format!("{folder}/ai-register.{language}.{extension}")];
-        host.write(&paths[0], &register).map_err(|e| format!("The disclosure could not be written: {e}"))?;
+        write(&paths[0], &register, "The disclosure")?;
+        let mut next = paths.iter().skip(1);
         if options.with_prompts {
             let appendix = prompts_appendix(&entries, name, lang, format, options.with_answers, Profile::Editor);
-            paths.push(format!("{folder}/ai-prompts.{language}.{extension}"));
-            host.write(&paths[1], &appendix).map_err(|e| format!("The prompts appendix could not be written: {e}"))?;
+            write(next.next().expect("a path for each appendix"), &appendix, "The prompts appendix")?;
         }
         if options.with_outside {
             // a kept chat is in the folder of the file it was stated in
@@ -1811,9 +1855,7 @@ impl Session {
                 all.reduce(|best, next| if matches!(best, queskat_core::disclosure::Kept::Missing) { next } else { best }).unwrap_or(queskat_core::disclosure::Kept::Missing)
             };
             let appendix = outside_appendix(&entries, &found, name, lang, format);
-            let path = format!("{folder}/ai-outside.{language}.{extension}");
-            host.write(&path, &appendix).map_err(|e| format!("The appendix of outside AI use could not be written: {e}"))?;
-            paths.push(path);
+            write(next.next().expect("a path for each appendix"), &appendix, "The appendix of outside AI use")?;
         }
         Ok(Exported { paths, register })
     }
@@ -1825,8 +1867,6 @@ struct WholeRecord {
     entries: Vec<LogEntry>,
     /// The project with its files, as the disclosure names what it is about.
     name: String,
-    /// Where the disclosure is written: the project's file has a folder in `.queskat` as a document has.
-    folder: String,
     /// The saved files as one text; None when one of them is not there.
     text: Option<String>,
     /// The folders of kept chats, one per file.
@@ -1851,7 +1891,7 @@ impl Session {
         let names: Vec<&str> = members.iter().map(|(name, _)| name.as_str()).collect();
         let name = format!("{} ({})", queskat_core::project_file::ProjectFile::name_of(project), names.join(", "));
         let text = project_files::whole(host, project, None).ok().map(|whole| whole.text);
-        Ok(WholeRecord { entries, name, folder: project_files::own_sidecar(project).disclosure_dir(), text, kept })
+        Ok(WholeRecord { entries, name, text, kept })
     }
 }
 
