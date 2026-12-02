@@ -1,4 +1,5 @@
 import { EditorView } from '@codemirror/view'
+import { waitFor } from '@testing-library/react'
 import { afterAll, expect, test } from 'vitest'
 import { createEditor, type Format } from './editor'
 
@@ -27,7 +28,7 @@ function editing(marked: string) {
     const text = editor.getText()
     return `${text.slice(0, from)}[${text.slice(from, to)}]${text.slice(to)}`
   }
-  return { editor, parent, after, changes }
+  return { editor, parent, after, changes, view }
 }
 
 test('bold and italic go around what is selected, and come off again', () => {
@@ -113,13 +114,13 @@ test('line numbers and the source view are switched on and off, and neither chan
   expect(shown()).not.toContain('# Title')
   expect(parent.querySelector('.cm-lineNumbers')).toBeNull()
 
-  editor.setView({ lineNumbers: true, source: true, spellcheck: false, language: 'de' })
+  editor.setView({ lineNumbers: true, source: true, spellcheck: false, language: 'de', exportMarks: true, checkLineBreaks: true, joinLines: false })
   expect(parent.querySelector('.cm-content')!.getAttribute('spellcheck')).toBe('false')
   expect(shown()).toContain('# Title')
   expect(parent.querySelector('.cm-lineNumbers')).not.toBeNull()
   expect(parent.querySelector('.cm-editor')!.classList.contains('cm-source')).toBe(true)
 
-  editor.setView({ lineNumbers: false, source: false, spellcheck: true, language: 'en' })
+  editor.setView({ lineNumbers: false, source: false, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true, joinLines: false })
   expect(parent.querySelector('.cm-content')!.getAttribute('spellcheck')).toBe('true')
   expect(shown()).not.toContain('# Title')
   expect(parent.querySelector('.cm-lineNumbers')).toBeNull()
@@ -127,10 +128,59 @@ test('line numbers and the source view are switched on and off, and neither chan
   expect(changes.length).toBe(before)
 })
 
-test('the lines of a table are set in one width, and only those', () => {
-  const { parent } = editing('Before.\n\n| Group | n |\n|---|---|\n| A | 24 |\n\nAfter.[]')
+test('a table is drawn as a table, and while the cursor is in it its lines are set in one width, and only those', () => {
+  const { parent, view } = editing('Before.\n\n| Group | n |\n|---|--:|\n| **A** | 24 |\n\nAfter.[]')
+  const table = parent.querySelector('table.cm-table-view')!
+  expect([...table.querySelectorAll('th')].map(cell => cell.textContent)).toEqual(['Group', 'n'])
+  expect([...table.querySelectorAll('td')].map(cell => [cell.textContent, (cell as HTMLElement).style.textAlign])).toEqual([['A', 'left'], ['24', 'right']])
+  view.dispatch({ selection: { anchor: 12 } })
+  expect(parent.querySelector('table.cm-table-view')).toBeNull()
   const lines = [...parent.querySelectorAll('.cm-line')].map(line => [line.textContent, line.classList.contains('md-table')])
-  expect(lines).toEqual([['Before.', false], ['', false], ['| Group | n |', true], ['|---|---|', true], ['| A | 24 |', true], ['', false], ['After.', false]])
+  expect(lines).toEqual([['Before.', false], ['', false], ['| Group | n |', true], ['|---|--:|', true], ['| A | 24 |', true], ['', false], ['After.', false]])
+})
+
+test('the view sets the text as the export will: a picture with its caption, comments as a hint, citations and footnotes marked, lists numbered as the export numbers them (#72)', async () => {
+  const parent = document.createElement('div')
+  document.body.append(parent)
+  const asked: string[] = []
+  const editor = createEditor(parent, { onChange: () => {}, onPaste: () => {}, loadPicture: async way => (asked.push(way), way === 'images/cat.png' ? 'data:image/png;base64,iVBORw==' : null) })
+  editor.setText('Start.\n\n![A cat](images/cat.png){width=60%}\n\n![](plan.pdf)\n\nAs [@smith2020, p. 3] says, @doe2019 agrees.[^1] Mail me@example.org.\n\n<!-- to do:\ncheck this -->\n\nInline <!-- later --> here.\n\n3. three\n1. four\n1. five\n\n[^1]: The note.\n')
+  const view = EditorView.findFromDOM(parent.querySelector<HTMLElement>('.cm-editor')!)!
+  view.dispatch({ selection: { anchor: 0 } })
+  const figures = [...parent.querySelectorAll('figure.cm-figure')]
+  expect(figures.map(figure => figure.querySelector('figcaption')?.textContent ?? null)).toEqual(['A cat', null])
+  await waitFor(() => expect(figures[0]!.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,iVBORw=='))
+  expect(figures[0]!.querySelector('img')!.style.width).toBe('60%')
+  // what cannot be drawn is named
+  expect(figures[1]!.textContent).toContain('plan.pdf')
+  expect(asked.sort()).toEqual(['images/cat.png', 'plan.pdf'])
+  expect([...parent.querySelectorAll('.md-cite')].map(mark => mark.textContent)).toEqual(['[@smith2020, p. 3]', '@doe2019'])
+  expect([...parent.querySelectorAll('.md-footref')].map(mark => mark.textContent)).toEqual(['[^1]'])
+  expect(parent.querySelector('.cm-line.md-footdef')?.textContent).toBe('[^1]: The note.')
+  expect([...parent.querySelectorAll('.cm-comment-block, .cm-comment-chip')].map(mark => [mark.className, (mark as HTMLElement).title])).toEqual([['cm-comment-block', 'to do:\ncheck this'], ['cm-comment-chip', 'later']])
+  expect([...parent.querySelectorAll('.cm-list-number')].map(mark => mark.textContent)).toEqual(['4.', '5.'])
+  // the cursor in a block brings its markdown back, and nothing of the text is changed by the view
+  view.dispatch({ selection: { anchor: editor.getText().indexOf('cat.png') } })
+  expect(parent.querySelectorAll('figure.cm-figure').length).toBe(1)
+  expect(parent.textContent).toContain('![A cat](images/cat.png){width=60%}')
+  expect(editor.getText()).toContain('![A cat](images/cat.png){width=60%}')
+})
+
+test('the lines of a paragraph run together in the view only when the author wants it, and a break written as one stays (#72)', () => {
+  const parent = document.createElement('div')
+  document.body.append(parent)
+  const editor = createEditor(parent, { onChange: () => {}, onPaste: () => {} })
+  editor.setText('Start.\n\nOne sentence.\nAnother one.  \nA third.\n')
+  const view = EditorView.findFromDOM(parent.querySelector<HTMLElement>('.cm-editor')!)!
+  view.dispatch({ selection: { anchor: 0 } })
+  const lines = () => [...parent.querySelectorAll('.cm-line')].map(line => line.textContent)
+  expect(lines()).toEqual(['Start.', '', 'One sentence.', 'Another one.  ', 'A third.', ''])
+  editor.setView({ lineNumbers: false, source: false, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true, joinLines: true })
+  expect(lines()).toEqual(['Start.', '', 'One sentence. Another one.  ', 'A third.', ''])
+  expect(editor.getText()).toBe('Start.\n\nOne sentence.\nAnother one.  \nA third.\n')
+  // where the cursor is, the lines are as written
+  view.dispatch({ selection: { anchor: 10 } })
+  expect(lines()).toEqual(['Start.', '', 'One sentence.', 'Another one.  ', 'A third.', ''])
 })
 
 /** The find bar of an editor, opened, and what a test does in it. */
@@ -272,6 +322,14 @@ test('what the export will read differently is marked in the text and told whene
   editor.setText('Some text.\n- one\n- two\n')
   expect(told[told.length - 1]).toEqual(['listNeedsEmptyLine'])
   expect(parent.querySelector('.cm-export-differs')!.textContent).toBe('- one')
+  // the author switched the underlines off: the place is still found and told, only not marked (#72)
+  editor.setView({ lineNumbers: false, source: false, spellcheck: true, language: 'en', exportMarks: false, checkLineBreaks: true, joinLines: false })
+  expect(parent.querySelector('.cm-export-differs')).toBeNull()
+  editor.setText('Some text.\n- one\n- two\n')
+  expect(told[told.length - 1]).toEqual(['listNeedsEmptyLine'])
+  expect(parent.querySelector('.cm-export-differs')).toBeNull()
+  editor.setView({ lineNumbers: false, source: false, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true, joinLines: false })
+  expect(parent.querySelector('.cm-export-differs')!.textContent).toBe('- one')
   const view = EditorView.findFromDOM(parent.querySelector<HTMLElement>('.cm-editor')!)!
   editor.mend({ rule: 'listNeedsEmptyLine', line: 2, from: 11, to: 16, fix: [11] })
   expect(editor.getText()).toBe('Some text.\n\n- one\n- two\n')
@@ -279,4 +337,18 @@ test('what the export will read differently is marked in the text and told whene
   expect(parent.querySelector('.cm-export-differs')).toBeNull()
   expect(pasted).toEqual([])
   expect(view.state.doc.lines).toBe(5)
+})
+
+test('lines that run together are no export hint for an author who switched that off: neither marked nor told, and the other hints stay (#72)', () => {
+  const told: string[][] = []
+  const parent = document.createElement('div')
+  document.body.append(parent)
+  const editor = createEditor(parent, { onChange: () => {}, onPaste: () => {}, onChecked: found => void told.push(found.map(finding => finding.rule)) })
+  editor.setText('A first paragraph that is long enough to say how wide the lines are.\n\nHere the line\nbreaks.\nSome text.\n- one\n')
+  expect(told.at(-1)).toEqual(['linesRunTogether', 'listNeedsEmptyLine'])
+  editor.setView({ lineNumbers: false, source: false, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: false, joinLines: false })
+  expect(told.at(-1)).toEqual(['listNeedsEmptyLine'])
+  expect([...parent.querySelectorAll('.cm-export-differs')].map(mark => mark.textContent)).toEqual(['- one'])
+  editor.setView({ lineNumbers: false, source: false, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true, joinLines: false })
+  expect(told.at(-1)).toEqual(['linesRunTogether', 'listNeedsEmptyLine'])
 })

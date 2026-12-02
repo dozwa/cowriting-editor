@@ -94,6 +94,34 @@ pub fn check(file: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The most a picture shown in the view may weigh; a larger one is named, not drawn.
+const MOST_SHOWN: u64 = 20 * 1024 * 1024;
+
+/// A picture the text names, as the view draws it: a `data:` address, since the window reads no
+/// files of its own. `way` is as the text writes it, from the document's folder (`folder`), in
+/// angle brackets or not; an address on the web is not fetched. None for what cannot be drawn: a
+/// PDF, a file that is not there or not a picture, or one too large.
+pub fn shown(folder: &str, way: &str) -> Option<String> {
+    use base64::Engine;
+    let way = way.trim().trim_start_matches('<').trim_end_matches('>');
+    if way.is_empty() || way.contains("://") {
+        return None;
+    }
+    let file = Path::new(folder).join(way);
+    let kind = file.extension().and_then(|kind| kind.to_str()).unwrap_or("").to_ascii_lowercase();
+    let media = match kind.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        _ => return None,
+    };
+    std::fs::metadata(&file).ok().filter(|meta| meta.is_file() && meta.len() <= MOST_SHOWN)?;
+    let bytes = std::fs::read(&file).ok()?;
+    Some(format!("data:{media};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
 /// Copies the picture into the folder `into` beside the document (`images`, unless the project names another)
 /// and returns it as the document names it then. A file of that name with other content is kept: the copy
 /// gets a number. The same picture is not copied twice.
@@ -283,4 +311,23 @@ pub fn copy_all(copies: &[(String, String)]) -> Result<(), String> {
         std::fs::copy(from, to).map_err(|e| format!("The picture {from} could not be copied to {to}: {e}"))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod shown_tests {
+    use super::shown;
+
+    #[test]
+    fn a_picture_the_text_names_is_drawn_from_its_file_and_what_cannot_be_drawn_is_not() {
+        let folder = std::env::temp_dir().join(format!("queskat-shown-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("images")).unwrap();
+        std::fs::write(folder.join("images/a cat.png"), [137, 80, 78, 71]).unwrap();
+        std::fs::write(folder.join("images/plan.pdf"), b"%PDF").unwrap();
+        let folder_text = folder.to_string_lossy().into_owned();
+        assert_eq!(shown(&folder_text, "<images/a cat.png>").as_deref(), Some("data:image/png;base64,iVBORw=="));
+        assert_eq!(shown(&folder_text, "images/plan.pdf"), None, "a PDF is named, not drawn");
+        assert_eq!(shown(&folder_text, "images/gone.png"), None);
+        assert_eq!(shown(&folder_text, "https://example.org/cat.png"), None, "nothing is fetched");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 }

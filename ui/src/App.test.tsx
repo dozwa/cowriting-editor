@@ -4,7 +4,7 @@ import type { Finding } from './exportcheck'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound } from './api'
+import type { CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions } from './api'
 import { App, shownVersion } from './App'
 import { layoutInFrontMatter } from './dialogs'
 import type { Editor, EditorHandlers, Format, View } from './editor'
@@ -38,6 +38,21 @@ let dropFiles: (paths: string[], x: number, y: number) => void = () => {}
 /** What the app's window calls while files are held over it, and with null when they leave. */
 let dragFiles: (at: { x: number; y: number } | null) => void = () => {}
 
+/** What the app does when the window is closed or the editor quit while changes are unsaved; set by the stand-in. */
+let askClose: () => void = () => {}
+/** "Check for Updates…" in the menu at the top of the screen. */
+let updateAsked: () => void = () => {}
+/** What the stand-in's download tells the window, while an update is installed. */
+let updateHeard: (progress: UpdateProgress) => void = () => {}
+/** The answers the author gives, one per closing, and what the window said about unsaved changes. */
+const closing = { answers: [] as ('save' | 'discard' | 'stay')[], unsaved: [] as boolean[] }
+
+/** The disclosure's files as the app names them: beside the document, after it (#74). */
+const disclosurePaths = (o: ExportOptions) => ['register', ...(o.withPrompts ? ['prompts'] : []), ...(o.withOutside ? ['outside'] : [])].map(part => `/work/thesis.ai-${part}.${o.language}.${o.format}`)
+/** The disclosure's files written so far in a test, and the author's answers when asked whether to replace them. */
+const disclosureWritten = new Set<string>()
+const replacing = { answers: [] as boolean[] }
+
 /** What the stand-in finds in an export of another tool. */
 const CHATS = { form: 'chatgpt', name: 'conversations.json', list: [{ index: 0, title: 'Mixed model in R', tool: 'ChatGPT', date: '2026-11-01', turns: 2 }, { index: 1, title: 'Holiday plans', tool: 'ChatGPT', date: '2026-11-02', turns: 1 }], canKeepAsFile: true }
 
@@ -50,7 +65,9 @@ async function documentOpened(name = 'thesis.md') {
   await screen.findByLabelText('Document')
 }
 
-function standIn(options: { /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string } = {}) {
+function standIn(options: { /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string; /** The download of an update waits for this. */ installWaits?: () => Promise<void> } = {}) {
+  disclosureWritten.clear()
+  replacing.answers = []
   let exportChoice: PdfChoice | null = options.exportChoice ?? null
   let book: { goal: string; words?: number; files: string[]; aiReadsFiles?: boolean } | null = options.book === undefined ? null : { goal: '', files: [...options.book] }
   let openPath = ''
@@ -122,9 +139,12 @@ function standIn(options: { /** Headings of the second level the document has. *
       if (options.update === undefined || typeof options.update === 'string') throw options.update ?? 'This version does not check for updates.'
       return options.update
     },
+    skipUpdate: async version => void calls.updates.push(`skip ${version}`),
     installUpdate: async () => {
       calls.updates.push('install')
       if (options.installFails !== undefined) throw options.installFails
+      // the download goes on until the test lets it end
+      await options.installWaits?.()
     },
     usageAnswered: async (ping, figures) => {
       calls.usage.push([ping, figures])
@@ -226,6 +246,12 @@ function standIn(options: { /** Headings of the second level the document has. *
     pickDocument: async folder => (calls.picked.push(`open in ${folder}`), null),
     pickNewDocument: async folder => (calls.picked.push(`new in ${folder}`), null),
     confirmLeave: async () => true,
+    pictureShown: async way => (way === 'images/cat.png' ? 'data:image/png;base64,iVBORw==' : null),
+    setUnsaved: async is => void closing.unsaved.push(is),
+    onCloseAsked: asked => ((askClose = asked), () => (askClose = () => {})),
+    onUpdateAsked: asked => ((updateAsked = asked), () => (updateAsked = () => {})),
+    onUpdateProgress: heard => ((updateHeard = heard), () => (updateHeard = () => {})),
+    askBeforeClosing: async () => closing.answers.shift() ?? 'stay',
     openDocument: async path => {
       openPath = path
       const other = book !== null && last(path) !== 'thesis.md'
@@ -473,7 +499,14 @@ function standIn(options: { /** Headings of the second level the document has. *
       experts.push({ id: 'health-economist', name, short: name, role, category: 'content', isCustom: true, isMember: true, brief: '', ...figure })
       return 'health-economist'
     },
-    exportDisclosure: async o => (calls.exported.push(o), { paths: ['/work/.queskat/thesis.md/disclosure/ai-register.en.md'], register: '# AI register (disclosure of AI use)' }),
+    exportDisclosure: async o => {
+      calls.exported.push(o)
+      const paths = disclosurePaths(o)
+      paths.forEach(path => disclosureWritten.add(path))
+      return { paths, register: '# AI register (disclosure of AI use)' }
+    },
+    disclosureExisting: async o => disclosurePaths(o).filter(path => disclosureWritten.has(path)),
+    confirmReplace: async names => (calls.picked.push(`replace:${names.join(',')}`), replacing.answers.shift() ?? false),
   }
   return { api, calls }
 }
@@ -521,16 +554,16 @@ test('the author asks, reads the answer, classifies it, and the log shows the ch
   await user.click(screen.getByRole('button', { name: 'Disclosure…' }))
   expect(screen.getByText(/One AI input is not classified yet/)).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Write the disclosure' }))
-  await screen.findByText('/work/.queskat/thesis.md/disclosure/ai-register.en.md')
+  await screen.findByText('/work/thesis.ai-register.en.md')
   expect(calls.exported).toEqual([{ language: 'en', format: 'md', withPrompts: false, withAnswers: false, withOutside: false }])
-  // it lies in a hidden folder: it can be shown there, and its text copied
+  // it lies beside the document: it can be shown there, and its text copied
   const copied: string[] = []
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void copied.push(text) } })
   // the outcome is a message that names the file and where it lies; it can be shown there
   const message = within(screen.getByRole('dialog', { name: 'Disclosure written' }))
-  expect(message.getByText('ai-register.en.md')).toBeTruthy()
+  expect(message.getByText('thesis.ai-register.en.md')).toBeTruthy()
   await user.click(message.getByRole('button', { name: 'Show in its folder' }))
-  expect(calls.picked).toEqual(['folder:/work/.queskat/thesis.md/disclosure/ai-register.en.md'])
+  expect(calls.picked).toEqual(['folder:/work/thesis.ai-register.en.md'])
   // closed, the dialog behind it still holds the text, to read and to copy
   await user.click(message.getByRole('button', { name: 'Close' }))
   expect(screen.queryByRole('dialog', { name: 'Disclosure written' })).toBeNull()
@@ -1693,7 +1726,7 @@ test('markdown buttons, line numbers and the source view are the author\'s choic
   const first = render(<App api={standIn().api} makeEditor={plainEditor} />)
   // the buttons are there from the start, for someone new to markdown; the rest is off
   const bar = await screen.findByRole('toolbar', { name: 'Markdown' })
-  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: false, source: false, spellcheck: true, language: 'en' }))
+  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: false, source: false, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true, joinLines: false }))
   await user.click(within(bar).getByRole('button', { name: 'Bold' }))
   await user.click(within(bar).getByRole('button', { name: 'Table' }))
   expect(lastEditor.formats).toEqual(['bold', 'table'])
@@ -1701,14 +1734,14 @@ test('markdown buttons, line numbers and the source view are the author\'s choic
 
   await user.click(screen.getByRole('button', { name: 'Line numbers' }))
   await user.click(screen.getByRole('button', { name: 'Source' }))
-  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: true, source: true, spellcheck: true, language: 'en' }))
+  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: true, source: true, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true, joinLines: false }))
   await user.click(screen.getByRole('button', { name: 'Markdown buttons' }))
   expect(screen.queryByRole('toolbar', { name: 'Markdown' })).toBeNull()
   first.unmount()
 
   render(<App api={standIn().api} makeEditor={plainEditor} />)
   await documentOpened()
-  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: true, source: true, spellcheck: true, language: 'en' }))
+  await waitFor(() => expect(lastEditor.view).toEqual({ lineNumbers: true, source: true, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true, joinLines: false }))
   expect(screen.queryByRole('toolbar', { name: 'Markdown' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Source' }).getAttribute('aria-pressed')).toBe('true')
   vi.unstubAllGlobals()
@@ -1761,6 +1794,8 @@ test('the settings change how the editor looks at once, keep it on Save, and put
   await user.click(dialog.getByRole('radio', { name: 'Dark' }))
   await user.selectOptions(dialog.getByLabelText(/^Length of a line/), 'wide')
   await user.click(dialog.getByRole('checkbox', { name: /spelling mistakes/ }))
+  await user.click(dialog.getByRole('checkbox', { name: /line breaks inside a paragraph/ }))
+  await user.click(dialog.getByRole('checkbox', { name: /lines of a paragraph run together/ }))
   dialog = await openSection('Files')
   await user.click(dialog.getByRole('button', { name: 'Choose: Folder for documents' }))
   expect(await dialog.findByText('/work/exports')).toBeTruthy()
@@ -1776,12 +1811,14 @@ test('the settings change how the editor looks at once, keep it on Save, and put
   await user.click(dialog.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(calls.settings).toEqual([])
-  expect(calls.preferences).toEqual([{ ...EVERY_TAB, theme: 'dark', lineWidth: 'wide', spellcheck: false, documentsFolder: '/work/exports', autosaveSeconds: 30, livePauseSeconds: 45, liveGapSeconds: 600, disclosureLanguage: 'de' }])
+  expect(calls.preferences).toEqual([{ ...EVERY_TAB, theme: 'dark', lineWidth: 'wide', spellcheck: false, checkLineBreaks: false, joinLines: true, documentsFolder: '/work/exports', autosaveSeconds: 30, livePauseSeconds: 45, liveGapSeconds: 600, disclosureLanguage: 'de' }])
 
   // and the window is as set: dark, wide lines, no spelling marks, "Open" starts in the folder, live review says its pace
   expect(root.dataset.theme).toBe('dark')
   expect(root.style.getPropertyValue('--measure')).toBe('920px')
   await waitFor(() => expect(lastEditor.view?.spellcheck).toBe(false))
+  expect(lastEditor.view?.checkLineBreaks).toBe(false)
+  expect(lastEditor.view?.joinLines).toBe(true)
   await user.click(screen.getByRole('button', { name: 'Open…' }))
   await waitFor(() => expect(calls.picked).toEqual(['open in /work/exports']))
   await user.click(screen.getByRole('tab', { name: /Live review/ }))
@@ -2820,6 +2857,30 @@ test('checking by hand says that this is the newest version, or why the server c
   expect(dialog.getByRole('button', { name: 'Releases page' })).toBeTruthy()
 })
 
+test('a skipped version leaves the status bar', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ update: NEWER })
+  render(<App api={api} makeEditor={plainEditor} />)
+  const dialog = within(await screen.findByRole('dialog', { name: 'Updates' }))
+  expect(screen.getByRole('button', { name: '0.2.0-alpha is available' })).toBeTruthy()
+  await user.click(dialog.getByRole('button', { name: 'Skip this version' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Updates' })).toBeNull())
+  expect(screen.queryByRole('button', { name: '0.2.0-alpha is available' })).toBeNull()
+  expect(calls.updates).toEqual(['start', 'skip 0.2.0-alpha'])
+})
+
+test('"Check for Updates…" in the menu opens the same dialog, also over the settings', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ update: { state: 'newest' } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await screen.findByRole('textbox', { name: 'Document' })
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Settings…' }))
+  act(() => updateAsked())
+  expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
+  expect(await within(await screen.findByRole('dialog', { name: 'Updates' })).findByText('You have the newest version (0.1.0).')).toBeTruthy()
+  expect(calls.updates).toEqual(['start', 'check'])
+})
+
 test('with the check at start switched off nothing is asked, and a version that does not check shows nothing about updates', async () => {
   const user = userEvent.setup()
   const off = standIn({ update: NEWER, settings: { preferences: { ...STANDARD, updateCheck: false } } })
@@ -2848,6 +2909,27 @@ test('with the check at start switched off nothing is asked, and a version that 
   expect(none.queryByRole('button', { name: 'Check for updates…' })).toBeNull()
   expect(none.queryByText(/one request to GitHub/)).toBeNull()
   expect(without.calls.updates).toEqual([])
+})
+
+test('while an update is fetched the dialog shows how far it is, and then that it is installed', async () => {
+  const user = userEvent.setup()
+  let arrive = () => {}
+  const { api } = standIn({ update: NEWER, installWaits: () => new Promise<void>(resolve => (arrive = resolve)) })
+  render(<App api={api} makeEditor={plainEditor} />)
+  const dialog = within(await screen.findByRole('dialog', { name: 'Updates' }))
+  await user.click(dialog.getByRole('button', { name: 'Install and restart' }))
+  expect(await dialog.findByText(/Fetching and installing/)).toBeTruthy()
+  act(() => updateHeard({ done: 4_200_000, total: 12_000_000, isFetched: false }))
+  expect(dialog.getByText('4.2 of 12.0 MB')).toBeTruthy()
+  expect((dialog.getByRole('progressbar') as HTMLProgressElement).value).toBe(4_200_000)
+  // a server that does not say how large the file is: only what has come
+  act(() => updateHeard({ done: 5_000_000, total: null, isFetched: false }))
+  expect(dialog.getByText('5.0 MB')).toBeTruthy()
+  act(() => updateHeard({ done: 12_000_000, total: 12_000_000, isFetched: true }))
+  expect(dialog.getByText(/Checking the signature and installing/)).toBeTruthy()
+  // the window cannot be closed meanwhile
+  expect((dialog.getByRole('button', { name: 'Later' }) as HTMLButtonElement).disabled).toBe(true)
+  arrive()
 })
 
 test('an update that fails says why and leaves the editor as it is', async () => {
@@ -2941,6 +3023,18 @@ test('places the export reads differently are counted in the status bar, listed 
   await user.click(dialog.getByRole('button', { name: 'Show them' }))
   expect(screen.queryByRole('dialog', { name: 'Export the document' })).toBeNull()
   expect(screen.getByRole('group', { name: 'What the export reads differently' })).toBeTruthy()
+  await user.keyboard('{Escape}')
+
+  // the author switches the hints off: the text is no longer underlined, the count stays as a quiet hint, and the export dialog says nothing (#72)
+  withStorage()
+  await user.click(screen.getByRole('button', { name: 'Export hints' }))
+  await waitFor(() => expect(lastEditor.view?.exportMarks).toBe(false))
+  expect(screen.getByRole('button', { name: 'Export hints' }).getAttribute('aria-pressed')).toBe('false')
+  expect(screen.getByRole('button', { name: '2 places the export reads differently' })).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Export…' }))
+  const quiet = within(await screen.findByRole('dialog', { name: 'Export the document' }))
+  expect(quiet.queryByText(/places of the text will come out differently/)).toBeNull()
+  vi.unstubAllGlobals()
 })
 
 const MORNING = { id: '2026-11-29T09-00-00-000Z', ts: '2026-11-29T09:00:00.000Z', words: 6, text: '# Thesis\n\nWe recruited 48 subjects.\n\nA paragraph of the morning.\n' }
@@ -3129,4 +3223,90 @@ test('an opened explanation leads on to its page of the user guide, and is close
   dialog = within(await screen.findByRole('dialog', { name: 'Settings' }))
   await user.click(dialog.getByRole('tab', { name: 'Files' }))
   expect(within(dialog.getByText(/^Both are only where the dialogs start/)).getByRole('button', { name: 'More' }).getAttribute('aria-expanded')).toBe('false')
+})
+
+test('closing with unsaved changes asks first: cancel keeps the editor open, saving saves before it closes, not saving closes at once', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  closing.answers = []
+  closing.unsaved = []
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  // nothing changed: the app is told so, and closes without a word to the window
+  await waitFor(() => expect(closing.unsaved.at(-1)).toBe(false))
+  await user.type(screen.getByLabelText('Document'), 'Mine.')
+  await waitFor(() => expect(closing.unsaved.at(-1)).toBe(true))
+
+  closing.answers.push('stay')
+  askClose()
+  await waitFor(() => expect(closing.answers).toEqual([]))
+  expect(calls.terms).toEqual([])
+  expect(calls.saved).toEqual([])
+
+  closing.answers.push('save')
+  askClose()
+  await waitFor(() => expect(calls.terms).toEqual(['quit']))
+  expect(calls.saved).toEqual(['# Thesis\n\nWe recruited 48 subjects.\nMine.'])
+  await waitFor(() => expect(closing.unsaved.at(-1)).toBe(false))
+
+  await user.type(screen.getByLabelText('Document'), ' More.')
+  closing.answers.push('discard')
+  askClose()
+  await waitFor(() => expect(calls.terms).toEqual(['quit', 'quit']))
+  expect(calls.saved).toHaveLength(1)
+})
+
+test('the disclosure can be a Word file or a PDF, beside the document, and what is there already is replaced only when the author says so (#74)', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  // something to disclose: one question put to the AI
+  await user.type(screen.getByLabelText('Ask the AI'), 'Any feedback?')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await screen.findByText(/why subjects and not participants/)
+  await user.click(screen.getByRole('tab', { name: /Log/ }))
+  await user.click(screen.getByRole('button', { name: 'Disclosure…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: /disclosure/i }))
+  await user.selectOptions(dialog.getByLabelText('Format'), 'docx')
+  await user.click(dialog.getByRole('checkbox', { name: /appendix with every prompt/ }))
+  await user.click(dialog.getByRole('button', { name: 'Write the disclosure' }))
+  await screen.findByText('/work/thesis.ai-prompts.en.docx')
+  expect(calls.exported.at(-1)).toMatchObject({ format: 'docx', withPrompts: true })
+  expect(calls.picked).toEqual([])
+  await user.click(within(screen.getByRole('dialog', { name: 'Disclosure written' })).getByRole('button', { name: 'Close' }))
+
+  // written again: the author is asked, and nothing is written when they say no
+  replacing.answers.push(false)
+  await user.click(dialog.getByRole('button', { name: 'Write again' }))
+  await waitFor(() => expect(calls.picked).toEqual(['replace:thesis.ai-register.en.docx,thesis.ai-prompts.en.docx']))
+  expect(calls.exported).toHaveLength(1)
+  replacing.answers.push(true)
+  await user.click(dialog.getByRole('button', { name: 'Write again' }))
+  await waitFor(() => expect(calls.exported).toHaveLength(2))
+
+  // a PDF is offered too
+  await user.selectOptions(dialog.getByLabelText('Format'), 'pdf')
+  await user.click(dialog.getByRole('button', { name: 'Write the disclosure' }))
+  await waitFor(() => expect(calls.exported.at(-1)).toMatchObject({ format: 'pdf' }))
+})
+
+test('without pandoc the disclosure dialog says why Word and PDF cannot be made, and Markdown still can (#74)', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn({ hasPandoc: false })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  // something to disclose: one question put to the AI
+  await user.type(screen.getByLabelText('Ask the AI'), 'Any feedback?')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await screen.findByText(/why subjects and not participants/)
+  await user.click(screen.getByRole('tab', { name: /Log/ }))
+  await user.click(screen.getByRole('button', { name: 'Disclosure…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: /disclosure/i }))
+  await user.selectOptions(dialog.getByLabelText('Format'), 'pdf')
+  expect(await dialog.findByText(/Word and PDF are made with pandoc, which was not found/)).toBeTruthy()
+  expect((dialog.getByRole('button', { name: 'Write the disclosure' }) as HTMLButtonElement).disabled).toBe(true)
+  await user.selectOptions(dialog.getByLabelText('Format'), 'md')
+  expect(dialog.queryByText(/Word and PDF are made with pandoc/)).toBeNull()
+  expect((dialog.getByRole('button', { name: 'Write the disclosure' }) as HTMLButtonElement).disabled).toBe(false)
 })

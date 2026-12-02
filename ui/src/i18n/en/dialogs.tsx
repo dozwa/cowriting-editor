@@ -25,6 +25,10 @@ export const dialogs = {
   movePicturesLeave: 'Leave them, rewrite the ways',
   leaveQuestion: 'This document has changes that are not saved. Leave it anyway?',
   leaveTitle: 'Unsaved changes',
+  closeQuestion: 'This document has changes that are not saved. Without saving, they are lost.',
+  closeSave: 'Save',
+  closeDiscard: "Don't save",
+  closeStay: 'Cancel',
 
   close: 'Close',
   format: 'Format',
@@ -47,10 +51,15 @@ export const dialogs = {
   openFile: 'Open',
   copyText: 'Copy the text',
   copied: 'Copied.',
-  hiddenFolder: 'The folder is a hidden one beside your document, so your file manager may not list it; “Show in its folder” takes you there.',
   /** The message after the disclosure was written. */
   disclosureWritten: 'Disclosure written',
-  disclosureWrittenTo: (folder: ReactNode) => <>In {folder}, a hidden folder beside your document.</>,
+  disclosureWrittenTo: (folder: ReactNode) => <>Beside your document, in {folder}.</>,
+  disclosureReplaceTitle: 'Replace the disclosure?',
+  disclosureReplace: (names: string[]) => `${names.length === 1 ? 'This file is there already' : 'These files are there already'}: ${names.join(', ')}. Replace ${names.length === 1 ? 'it' : 'them'} with the disclosure as it is now?`,
+  disclosureWord: 'Word (.docx)',
+  disclosurePdf: 'PDF',
+  disclosureNoPandoc: 'Word and PDF are made with pandoc, which was not found: it comes with the editor’s installer, so this copy is incomplete. Installing pandoc from pandoc.org also works. Markdown and LaTeX work without.',
+  disclosureNoPdfEngine: 'A PDF needs a program that typesets it (Typst, or a LaTeX such as TeX Live, MacTeX or MiKTeX), and none was found. Word, Markdown and LaTeX work without.',
   disclosureTextBehind: 'Its text is in the dialog behind this message, to read and to copy.',
   writeDisclosure: 'Write the disclosure',
   writeAgain: 'Write again',
@@ -185,7 +194,16 @@ export const dialogs = {
   updateNotChecked: (reason: string) => `The check did not work. ${reason}`,
   updateInstalling: 'Fetching and installing the new version. The editor starts again when it is done…',
   updateReleases: 'Releases page',
+  updateFetching: 'Fetching the new version…',
+  /** Bytes of the download, in megabytes with one place. */
+  updateProgress: (done: number, total: number | null) => {
+    const mb = (bytes: number) => (bytes / 1_000_000).toLocaleString('en', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+    return total === null ? `${mb(done)} MB` : `${mb(done)} of ${mb(total)} MB`
+  },
+  updateUnpacking: 'Checking the signature and installing. The editor starts again when it is done…',
   updateLater: 'Later',
+  updateSkip: 'Skip this version',
+  updateSkipTitle: 'The editor no longer tells you about this version at start. A newer one is shown again, and “Check for updates…” still finds this one.',
   updateClose: 'Close',
   updateInstall: 'Install and restart',
   usageTitle: 'May the editor say that it is used?',

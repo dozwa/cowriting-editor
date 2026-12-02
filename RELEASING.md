@@ -59,10 +59,10 @@ protected one day, that bot has to be allowed to push, or the workflow needs a t
 - **Signing is prepared, not tried.** Without the secrets below the installers are unsigned:
   macOS says the app is from an unidentified developer (right-click → Open gets past it), Windows
   shows a SmartScreen warning.
-- **Updates from inside the app are built and switched off.** The check for a newer version, its
-  dialog, the updater and the release workflow's part are there; what is missing is the key for
-  updates and the server's address (below). Until both are set, no version asks or updates
-  itself. Fetching and installing an update was never run: that needs two signed releases.
+- **Updates from inside the app are switched on from 0.2.2.** The key for updates is set (its
+  public half in `src-tauri/tauri.updater.conf.json`, the private half and its password as
+  secrets; the maintainer keeps both outside GitHub too). Fetching and installing ran in the
+  dress rehearsal on a Mac (below), not yet between two published releases.
 - **The Windows certificate is not wired in**, because how depends on what you buy (see below).
 
 ## macOS: Developer ID and notarisation
@@ -79,10 +79,38 @@ Secrets and variables → Actions, add:
 | `APPLE_PASSWORD` | An app-specific password from appleid.apple.com |
 | `APPLE_TEAM_ID` | Your team id |
 
-To check on the first signed build: Apple notarises an app only if **every** program inside it is
-signed, and this app carries pandoc and Typst in `Contents/Resources/tools/`. If notarisation
-rejects them, they have to be signed in the workflow before bundling, or moved to Tauri's
-`externalBin`, which signs them.
+Apple notarises an app only if **every** program inside it is signed, and this app carries
+pandoc and Typst in `Contents/Resources/tools/`, which the bundler does not sign. The first
+signed build was refused for Typst, so the workflow signs both before bundling
+(`scripts/sign-macos-tools.sh`). The bundler notarises the app, not the disk image around it;
+`scripts/notarise-macos-dmg.sh` notarises the image as well and staples its ticket. The workflow `Signing trial` builds and checks all of it
+without releasing anything: `git push origin dev:signing-trial`.
+
+### Until the secrets are set: signing the macOS image by hand
+
+The release workflow then puts an image into the draft whose app has no Developer ID. v0.1.0 and
+v0.2.1 were signed and notarised by hand on a Mac that holds the certificate, with the app from
+the draft, so that what is shipped is what CI built:
+
+```
+ID="Developer ID Application: Dorian Zwanzig (6FU5VYZU97)"
+gh release download v0.2.1-alpha --pattern '*.dmg'            # the image from the draft
+hdiutil attach -nobrowse -readonly QuesKat_*.dmg && ditto /Volumes/QuesKat/QuesKat.app work/QuesKat.app && hdiutil detach /Volumes/QuesKat
+codesign --force --options runtime --timestamp --sign "$ID" work/QuesKat.app/Contents/Resources/tools/{pandoc,typst}
+codesign --force --options runtime --timestamp --sign "$ID" work/QuesKat.app
+mkdir stage && ditto work/QuesKat.app stage/QuesKat.app && ln -s /Applications stage/Applications
+hdiutil create -volname QuesKat -srcfolder stage -fs HFS+ -format UDZO QuesKat_0.2.1-alpha_aarch64.dmg
+codesign --timestamp --sign "$ID" QuesKat_0.2.1-alpha_aarch64.dmg
+xcrun notarytool submit QuesKat_0.2.1-alpha_aarch64.dmg --keychain-profile queskat --wait
+xcrun stapler staple QuesKat_0.2.1-alpha_aarch64.dmg
+spctl -a -vv -t open --context context:primary-signature QuesKat_0.2.1-alpha_aarch64.dmg   # "Notarized Developer ID"
+gh release upload v0.2.1-alpha QuesKat_0.2.1-alpha_aarch64.dmg --clobber
+```
+
+`queskat` is a profile in the keychain, made once with `xcrun notarytool store-credentials`
+(the Apple ID of the developer account, team `6FU5VYZU97`, and an app-specific password); run
+that in Terminal, since its password prompt needs one. pandoc and Typst under the hardened
+runtime were notarised without complaint.
 
 ## Windows: code signing
 
@@ -145,6 +173,13 @@ file stays for every version that was released with its address.
 To try the check without a server: `QUESKAT_UPDATE_SERVER=http://127.0.0.1:<port>/latest.json`
 makes the dev app and the bridge ask a server on this computer (only such an address is
 accepted). They show the notice and cannot install.
+
+To try the whole update, fetching and installing included, before a real release:
+`scripts/update-rehearsal.sh build` makes a throwaway key and builds two release apps signed with
+it (0.2.2-rc.1 and rc.2, in `target/rehearsal`); `scripts/update-rehearsal.sh run` serves rc.2's
+update on this computer and starts rc.1, which then offers "Install and restart". Only these two
+builds take an update over http, and only from the trial's own server on 127.0.0.1; the
+signature is checked as in a release. macOS only; the app is not signed with a Developer ID.
 
 Still to find out on the first signed releases:
 

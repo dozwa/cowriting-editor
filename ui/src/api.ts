@@ -2,7 +2,8 @@
 // the document, the log and the API key are only touched on the Rust side.
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
-import { confirm, open, save } from '@tauri-apps/plugin-dialog'
+import { listen } from '@tauri-apps/api/event'
+import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
 import { m } from './i18n'
 import type { Seen } from './diagnostics'
 import type { Preferences } from './preferences'
@@ -233,7 +234,8 @@ export type ModelStatus = 'tested' | 'failed' | 'untested'
 export type SettingsView = Settings & { /** The general AI settings; the fields above are what holds for the open document, which can have its own. */ general: Settings; isAiOwn: boolean; hasKey: boolean; isReady: boolean; modelStatus: ModelStatus; isFirstRun: boolean; openAtStart: string | null; preferences: Preferences; version: string; settingsFolder: string; system: string; feedbackByMail: boolean; contact: string; repository: string; asking: { isDue: boolean; withStar: boolean }; showTour: boolean; usage: { isAvailable: boolean; isAsked: boolean; installation: string | null }; /** The terms of use: whether the author has to agree before anything else, and whether they agreed to an earlier version. */ terms: { isDue: boolean; isChange: boolean; version: string }; /** This version can ask whether a newer one exists. */ canCheckForUpdate: boolean; notices: StoredNotice[] }
 export type ModelChoice = { id: string; name: string; status: ModelStatus }
 
-export type ExportOptions = { language: 'en' | 'de'; format: 'md' | 'tex'; withPrompts: boolean; withAnswers: boolean; withOutside: boolean; /** For a file of a project: the disclosure of the whole project. */ wholeProject?: boolean }
+/** Where the disclosure goes: beside the document (or the project's file), named after it. */
+export type ExportOptions = { language: 'en' | 'de'; format: 'md' | 'tex' | 'docx' | 'pdf'; withPrompts: boolean; withAnswers: boolean; withOutside: boolean; /** For a file of a project: the disclosure of the whole project. */ wholeProject?: boolean }
 export type Exported = { paths: string[]; register: string }
 
 /** Read when a file dialog opens, so the name is in the language shown now. */
@@ -296,6 +298,9 @@ export type GuidePage = (typeof GUIDE_PAGES)[number]
 /** A page the app opens in the browser: a guide, the project's page, or the page for a coffee. */
 export type Page = Guide | 'repository' | 'coffee' | 'releases' | `guide:${GuidePage}`
 
+/** How far the download of an update is: bytes fetched, of how many if the server said so; `isFetched` once all has come and it is being installed. */
+export type UpdateProgress = { done: number; total: number | null; isFetched: boolean }
+
 /** What a check for a newer version found: one, with what changed, or that this is the newest. */
 export type UpdateFound =
   | { state: 'newer'; version: string; /** what changed, in markdown */ notes: string; /** the day of the release, or '' */ date: string; /** the author was not told about it before */ isNews: boolean; /** this copy can fetch and install it by itself */ canInstall: boolean }
@@ -356,6 +361,19 @@ export const api = {
   pickNewDocument: (folder = '') => save({ filters: markdown(), defaultPath: folder === '' ? 'untitled.md' : `${folder}${folder.includes('\\') ? '\\' : '/'}untitled.md` }),
   /** Asks before unsaved changes are left behind. */
   confirmLeave: () => confirm(m.dialogs.leaveQuestion, { title: m.dialogs.leaveTitle, kind: 'warning' }),
+  /** Whether the window holds unsaved changes: the app then asks before it closes. */
+  setUnsaved: (is: boolean) => invoke<void>('set_unsaved', { is }),
+  /** The window or the editor is to close while changes are unsaved; the app waits for `quit`. */
+  onCloseAsked: (asked: () => void): (() => void) => {
+    const listening = listen('close-asked', () => asked())
+    return () => void listening.then(stop => stop())
+  },
+  /** What happens to unsaved changes when the editor closes: saved, thrown away, or the editor stays open. */
+  askBeforeClosing: async (): Promise<'save' | 'discard' | 'stay'> => {
+    const buttons = { yes: m.dialogs.closeSave, no: m.dialogs.closeDiscard, cancel: m.dialogs.closeStay }
+    const chosen = await message(m.dialogs.closeQuestion, { title: m.dialogs.leaveTitle, kind: 'warning', buttons })
+    return chosen === buttons.yes || chosen === 'Yes' ? 'save' : chosen === buttons.no || chosen === 'No' ? 'discard' : 'stay'
+  },
   openDocument: (path: string) => invoke<Opened>('open_document', { path }),
   newDocument: (path: string) => invoke<Opened>('new_document', { path }),
   /** The author says this document is the renamed one that log was kept for. */
@@ -382,6 +400,18 @@ export const api = {
   checkForUpdate: () => invoke<UpdateFound>('check_for_update'),
   /** Fetches and installs the newer version the last check found, then starts the editor again. */
   installUpdate: () => invoke<void>('install_update'),
+  /** The author skips this version: the check at start says nothing more about it, until a newer one comes. */
+  skipUpdate: (version: string) => invoke<void>('skip_update', { version }),
+  /** "Check for Updates…" was chosen in the menu at the top of the screen (macOS). */
+  onUpdateAsked: (asked: () => void): (() => void) => {
+    const listening = listen('update-asked', () => asked())
+    return () => void listening.then(stop => stop())
+  },
+  /** How far the download of an update is, while `installUpdate` runs. */
+  onUpdateProgress: (heard: (progress: UpdateProgress) => void): (() => void) => {
+    const listening = listen<UpdateProgress>('update-progress', event => heard(event.payload))
+    return () => void listening.then(stop => stop())
+  },
   /** The author's answer about usage figures: a sign of use at start, and a session's figures at closing, each a yes or a no. Returns the preferences as kept. */
   usageAnswered: (ping: boolean, figures: boolean) => invoke<Preferences>('usage_answered', { ping, figures }),
   /** The two messages as they would be sent now: the sign of use, and this session's figures so far. */
@@ -408,6 +438,8 @@ export const api = {
   },
   /** How the open document would name that picture. */
   picture: (path: string) => invoke<Picture>('picture', { path }),
+  /** A picture the text names, by the way it is written, as a `data:` address the view draws; null when it cannot be drawn. */
+  pictureShown: (way: string) => invoke<string | null>('picture_shown', { way }),
   /** Copies the picture into `images/` beside the document; the picture itself stays as it is. */
   copyPicture: (path: string, into?: string) => invoke<Picture>('copy_picture', { path, into: into ?? null }),
   /** Saves a picture that came without a file (from the clipboard) into the project's pictures folder. `kind` is its file ending. */
@@ -540,6 +572,10 @@ export const api = {
   /** Shows a file the editor has just written: marked in its folder, or opened with the system's program. */
   showWritten: (path: string, how: 'folder' | 'open') => invoke<void>('show_written', { path, how }),
   exportDisclosure: (options: ExportOptions) => invoke<Exported>('export_disclosure', { options }),
+  /** Those of the disclosure's files that are there already. */
+  disclosureExisting: (options: ExportOptions) => invoke<string[]>('disclosure_existing', { options }),
+  /** Asks before files of the disclosure that are there already are replaced. */
+  confirmReplace: (names: string[]) => confirm(m.dialogs.disclosureReplace(names), { title: m.dialogs.disclosureReplaceTitle, kind: 'warning' }),
   party: () => invoke<PartyView>('party'),
   setBrief: (key: string, body: string) => invoke<void>('set_brief', { key, body }),
   setMember: (id: string, isMember: boolean) => invoke<void>('set_member', { id, isMember }),

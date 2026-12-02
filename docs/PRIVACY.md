@@ -5,8 +5,11 @@ as long as one is open the editor asks for nothing and sends nothing.
 
 ## Who is responsible
 
-[[name and postal address of the person responsible]]
-Contact for questions, information and withdrawal: [[contact address]]
+Dorian Zwanzig\
+c/o Eberswalde University for Sustainable Development (HNEE)\
+Schicklerstraße 5, 16225 Eberswalde, Germany
+
+Contact for questions, information and withdrawal: dorianzwanzig@gmail.com
 
 ## What this is about
 
@@ -67,7 +70,14 @@ request names nothing: no version, no number, nothing about your system or your 
 with every request, GitHub sees the internet address it comes from; what GitHub keeps about it
 is in GitHub's own privacy statement. When you start an update yourself, the new version is
 fetched from the project's releases, on GitHub too.
-[[legal basis for the check for a newer version]]
+The legal basis of the check is the legitimate interest (Art. 6 (1) (f) GDPR) in an installed
+editor learning of fixes and security corrections without you having to look for them yourself.
+For sending the request from your computer, § 25 (2) no. 2 TDDDG applies: nothing is read from
+your device beyond what the request strictly needs. You can object to the check at any time
+(Art. 21 GDPR) by switching it off in Settings under About; from then on the editor sends nothing
+at start. The maker receives and stores no data from it. GitHub processes the internet address
+in the USA; the transfer rests on the EU Commission's adequacy decision on the EU-US Data Privacy
+Framework, under which GitHub is certified.
 
 ## Legal basis, storage, recipients
 

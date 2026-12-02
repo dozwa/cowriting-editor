@@ -11,7 +11,7 @@ export type Seen = { kind: 'call' | 'view' | 'error'; name: string; ok: boolean;
  * is no command but a listening that answers at once with the way to end it. Wrapped like a command,
  * that answer would come as a promise, and the window that waits for a function would not come up.
  */
-const UNSEEN = new Set(['recordSeen', 'recentDiagnostics', 'onFilesDropped'])
+const UNSEEN = new Set(['recordSeen', 'recentDiagnostics', 'onFilesDropped', 'onCloseAsked', 'onUpdateProgress', 'onUpdateAsked'])
 /** What waits is handed over this long after the first entry; a failure at once. */
 const WAIT_MS = 5000
 const MOST_WAITING = 50

@@ -13,7 +13,69 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-Nothing yet.
+#### Added
+
+- **The editor can update itself.** From this version on, the update dialog offers "Install and
+  restart": the new version is fetched from the project's releases on GitHub, installed only if
+  its signature fits the key built into the editor, and the editor starts again. This version
+  itself is installed by hand once; the ones after it come from inside the app. (#33)
+
+- **The update dialog shows how far the download is.** While a new version is fetched, a bar and
+  the megabytes that have come stand in the dialog; once all is there, it says that the
+  signature is checked and the version installed. (#33)
+- **"Check for Updates…" in the menu at the top of the screen** (macOS), below "About QuesKat".
+  It opens the same dialog as the button in Settings under About, which stays the way on Windows
+  and Linux. A version that does not check for updates has no such entry. (#33)
+- **A version can be skipped.** "Skip this version" in the update dialog stops the editor from
+  pointing to that version at start, as a notice or in the status bar. A newer one is shown
+  again, and "Check for updates…" still finds the skipped one. (#33)
+
+#### Fixed
+
+- **Installing an update from inside the app works.** Tried for the first time, in a dress
+  rehearsal on a Mac (`scripts/update-rehearsal.sh`, see `RELEASING.md`), it stopped twice: the
+  updater would not start without an address to ask at, and its download broke down at once,
+  leaving the dialog waiting. Both are mended, and a download that breaks down is now said in the
+  dialog. (#33)
+
+- **Closing with unsaved changes asks first.** Closing the window or quitting the editor (also
+  with Cmd+Q) while the text has changes that are not saved asks whether to save them, not to
+  save them, or to stay. Before, the editor closed at once and the last edits were lost. (#73)
+
+#### Changed
+
+- **The privacy statement names the legal basis of the check for a newer version:** the
+  legitimate interest in learning of fixes, with the right to object by switching the check off
+  in Settings under About, and GitHub's processing of the internet address in the USA under the
+  EU-US Data Privacy Framework. It also names who is responsible and how to reach him. Its parts
+  on the usage figures are still open, so it is still a draft there. (#33)
+
+- **The disclosure lies beside your document, and can be a Word file or a PDF.** "Write the
+  disclosure" puts the register and its appendices into the folder of the document, named after
+  it (`thesis.ai-register.en.md`, `thesis.ai-prompts.en.md`, …), and the disclosure of a whole
+  project beside the project's file. Before, they went into the editor's hidden folder. A file
+  that is there already is replaced only when you say so. Besides Markdown and LaTeX, the dialog
+  offers Word and PDF, made with pandoc as the export of the document is; where pandoc or a
+  program that sets a PDF is missing, it says so. (#74)
+- **The export check is quieter.** A text written one sentence to a line is no longer underlined
+  line by line: where each line ends a sentence, the export running the lines together is what
+  is wanted. "Export hints" in the status bar switches the underlines off altogether; the count
+  in the status bar stays as a quiet hint, and the export dialog no longer warns. (#72, first
+  part)
+- **Line breaks inside a paragraph can be left out of the export hints.** Who breaks lines on
+  purpose, say after each sentence to keep the manuscript readable, switches "Show line breaks
+  inside a paragraph as an export hint" off in the settings (Text and look). Those lines are then
+  neither underlined nor counted; the other export hints stay. (#72)
+- **The view sets the text more as the export will.** Pictures on a paragraph of their own are
+  shown as pictures, at the width the text gives, with their description as a caption; tables
+  are drawn as tables; comments, which do not reach the export, are only a small hint; citations
+  and footnotes are marked; a numbered list is numbered as the export numbers it. Where the cursor
+  is, the markdown stays as written. Running the lines of a paragraph together, as the export
+  does, can be switched on in the settings (Text and look); it is off, so that line breaks the
+  author put in stay. It remains an approximation: page breaks, the template's typefaces and
+  where figures stand are not shown. (#72)
+- **The icon is easier to make out in the dock.** The meerkat fills 70 % of the app icon instead
+  of 42 %, on macOS, Windows and Linux.
 
 ## Releases
 

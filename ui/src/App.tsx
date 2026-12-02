@@ -25,14 +25,14 @@ const PANEL_MIN = 300
 const TEXT_MIN = 320
 const PANEL_STANDARD = 400
 
-/** How the author likes the text shown: the markdown buttons, line numbers, styled or as source. */
-type Look = { buttons: boolean; lineNumbers: boolean; source: boolean }
+/** How the author likes the text shown: the markdown buttons, line numbers, styled or as source, the export check's underlines. */
+type Look = { buttons: boolean; lineNumbers: boolean; source: boolean; exportMarks: boolean }
 
 function rememberedLook(): Look {
-  const look: Look = { buttons: true, lineNumbers: false, source: false }
+  const look: Look = { buttons: true, lineNumbers: false, source: false, exportMarks: true }
   try {
     const kept = JSON.parse(localStorage.getItem('queskat.look') ?? 'null') as Partial<Look> | null
-    for (const key of ['buttons', 'lineNumbers', 'source'] as const) if (typeof kept?.[key] === 'boolean') look[key] = kept[key]
+    for (const key of ['buttons', 'lineNumbers', 'source', 'exportMarks'] as const) if (typeof kept?.[key] === 'boolean') look[key] = kept[key]
   } catch {
     // the standard look, then
   }
@@ -181,16 +181,19 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }, [api])
 
-  const save = useCallback(async () => {
-    if (editor.current === null) return
+  /** Saves the text; false when that failed and the changes are still unsaved. */
+  const save = useCallback(async (): Promise<boolean> => {
+    if (editor.current === null) return true
     try {
       const rows = await api.saveDocument(editor.current.getText())
       setDirty(false)
       setError('')
       if (rows.length > 0) setFound(foundNotice(rows))
       await refreshLog()
+      return true
     } catch (e) {
       fail(e)
+      return false
     }
   }, [api, refreshLog])
 
@@ -388,6 +391,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
       onPicture: file => void pastePictureRef.current(file),
       // what is selected is counted once the selection rests; a bare cursor shows the document's count again
       onChecked: setDiffers,
+      // the view draws the pictures the text names; the window reads no files itself
+      loadPicture: way => api.pictureShown(way),
       onSelect: (from, to) => {
         window.clearTimeout(selecting.current)
         if (from === to) return setSelected(null)
@@ -403,8 +408,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
   }, [doc, makeEditor])
 
   useEffect(() => {
-    editor.current?.setView({ lineNumbers: look.lineNumbers, source: look.source, spellcheck: (preview ?? preferences).spellcheck, language: writing })
-  }, [doc, look.lineNumbers, look.source, preview, preferences, writing])
+    editor.current?.setView({ lineNumbers: look.lineNumbers, source: look.source, spellcheck: (preview ?? preferences).spellcheck, language: writing, exportMarks: look.exportMarks, checkLineBreaks: (preview ?? preferences).checkLineBreaks, joinLines: (preview ?? preferences).joinLines })
+  }, [doc, look.lineNumbers, look.source, look.exportMarks, preview, preferences, writing])
 
   useEffect(() => {
     api
@@ -712,6 +717,19 @@ export function App({ api, makeEditor = createEditor }: Props) {
       ),
     [api],
   )
+  // closing the window or quitting with unsaved changes: the app holds on and asks here first (#73)
+  useEffect(() => void api.setUnsaved(isDirty).catch(() => {}), [api, isDirty])
+  useEffect(
+    () =>
+      api.onCloseAsked(async () => {
+        const choice = await api.askBeforeClosing()
+        if (choice === 'stay' || (choice === 'save' && !(await saveRef.current()))) return
+        await api.quit()
+      }),
+    [api],
+  )
+  // "Check for Updates…" in the menu at the top of the screen: the same dialog as from the settings
+  useEffect(() => api.onUpdateAsked(() => (setDialog(null), setUpdating('check'))), [api])
   const format = (kind: Format) => (kind === 'image' ? void insertPicture() : editor.current?.format(kind))
 
   // the shortcuts, as the author set them; they rest while a dialog is open
@@ -797,7 +815,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {tourStep !== null && dialog === null && <Tour step={tourStep} hasDocument={doc !== null} isReady={settings.isReady} onStep={toStep} onSettings={() => setDialog('settings')} onEnd={endTour} />}
       {isUsageDue && <UsageDialog api={api} onAnswered={saved => (setSettings({ ...settings, preferences: saved ?? settings.preferences, usage: { ...settings.usage, isAsked: true } }), void api.getSettings().then(now => setSettings({ ...now, usage: { ...now.usage, isAsked: true } }), () => {}))} />}
       {updating !== null && dialog === null && tourStep === null && !isUsageDue && !settings.isFirstRun && (
-        <UpdateDialog api={api} version={settings.version} found={updating === 'known' ? newer : null} beforeInstall={saveIfChanged} onFound={found => setNewer(found.state === 'newer' ? found : null)} onClose={() => setUpdating(null)} />
+        <UpdateDialog api={api} version={settings.version} found={updating === 'known' ? newer : null} beforeInstall={saveIfChanged} onFound={found => setNewer(found.state === 'newer' ? found : null)} onSkipped={() => setNewer(null)} onClose={() => setUpdating(null)} />
       )}
       {isSupportDue && <SupportDialog api={api} withStar={settings.asking.withStar} onFeedback={() => (setAsked(true), setDialog('feedback'))} onClose={() => setAsked(true)} />}
     </>
@@ -1069,6 +1087,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
           <button aria-pressed={look.buttons} onClick={() => turn('buttons')} title={m.app.markdownButtonsTitle}>{m.app.markdownButtons}</button>
           <button aria-pressed={look.lineNumbers} onClick={() => turn('lineNumbers')} title={m.app.lineNumbersTitle}>{m.app.lineNumbers}</button>
           <button aria-pressed={look.source} onClick={() => turn('source')} title={m.app.sourceTitle}>{m.app.source}</button>
+          <button aria-pressed={look.exportMarks} onClick={() => turn('exportMarks')} title={m.app.exportMarksTitle}>{m.app.exportMarks}</button>
           <button data-tour="around" aria-pressed={preferences.calm} onClick={() => void setCalm(!preferences.calm)} title={m.app.calmTitle}>{m.app.calm}</button>
         </span>
         {doc !== null && differs.length > 0 && (
@@ -1095,7 +1114,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {chosenPicture !== null && <PictureDialog name={chosenPicture.seen.name} linkedAs={chosenPicture.seen.path} folder={picturesFolder} onCopy={into => void copyPicture(chosenPicture.file, into)} onLink={() => (editor.current?.format('image', chosenPicture.seen.path), setChosenPicture(null))} onClose={() => setChosenPicture(null)} />}
       {dialog === 'states' && <StatesDialog api={api} getText={() => editor.current?.getText() ?? ''} isKeeping={preferences.keepStates} onRestored={text => (editor.current?.setText(text), setDirty(false), setError(''), void refreshLog())} onClose={() => setDialog(null)} />}
       {dialog === 'markdown' && <MarkdownHelp onOpen={which => void api.openGuide(which).catch(fail)} onClose={() => setDialog(null)} />}
-      {dialog === 'export' && <ExportDialog api={api} getText={() => editor.current?.getText() ?? ''} differs={differs.length} onShowDiffers={() => (setDialog(null), setDiffersOpened(n => n + 1))} onClose={() => setDialog(null)} />}
+      {dialog === 'export' && <ExportDialog api={api} getText={() => editor.current?.getText() ?? ''} differs={look.exportMarks ? differs.length : 0} onShowDiffers={() => (setDialog(null), setDiffersOpened(n => n + 1))} onClose={() => setDialog(null)} />}
       {dialog === 'disclosure' && <DisclosureDialog api={api} nothing={nothingToDisclose ? m.app.nothingToDisclose : ''} language={here.disclosureLanguage !== 'document' ? here.disclosureLanguage : writing} open={open_} hasOutside={log.external.some(stated => stated.attachments.length > 0)} project={files === null ? null : { name: files.name, files: files.files.length }} onClose={() => setDialog(null)} />}
     </div>
   )

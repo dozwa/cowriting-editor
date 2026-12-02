@@ -266,6 +266,20 @@ dialog:has(.syntax) { width: min(44rem, calc(94vw / var(--ui-zoom, 1))); }
 .page .cm-line.md-table { font-family: var(--mono); font-size: 0.8em; line-height: 2.1; }
 .page .cm-source .cm-line.md-table { font-size: inherit; line-height: inherit; }
 .page .cm-line.md-front { font: var(--size-aside)/1.9 var(--mono); color: var(--soft); }
+/* the view as the export sets it (exportview.ts): pictures, tables, comments, citations, footnotes */
+.page .cm-figure { margin: 0.6em 0; text-align: center; cursor: text; }
+.page .cm-figure img { max-width: 100%; height: auto; }
+.page .cm-figure figcaption { margin-top: 0.3em; font-size: 0.85em; color: var(--soft); }
+.page .cm-figure-missing { display: inline-block; padding: 0.4em 0.8em; border: 1px dashed var(--rule); border-radius: var(--radius-small); font: var(--size-aside)/1.4 var(--ui); color: var(--soft); }
+.page .cm-table-frame { overflow-x: auto; margin: 0.4em 0; cursor: text; }
+.page .cm-table-view { border-collapse: collapse; font-size: 0.9em; line-height: 1.45; }
+.page .cm-table-view :is(th, td) { padding: 0.25em 0.7em; border-bottom: 1px solid var(--rule); }
+.page .cm-table-view th { font-weight: 650; border-bottom-color: var(--soft); }
+.page .cm-comment-chip, .page .cm-comment-block { font: var(--size-aside)/1.4 var(--ui); color: var(--soft); border: 1px dashed var(--rule); border-radius: var(--radius-small); padding: 0 0.4em; cursor: text; }
+.page .cm-comment-block { display: inline-block; margin: 0.2em 0; }
+.page .md-cite { color: var(--soft); background: var(--desk); border-radius: var(--radius-small); }
+.page .md-footref { font-size: 0.75em; vertical-align: super; line-height: 0; color: var(--soft); }
+.page .cm-line.md-footdef { font-size: 0.85em; color: var(--soft); }
 
 /* the margin: where the AI speaks */
 .divider { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 2; touch-action: none; }

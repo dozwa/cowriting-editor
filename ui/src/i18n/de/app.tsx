@@ -132,6 +132,10 @@ export const app: typeof pattern = {
   lineNumbersTitle: 'Die Zeilen nummerieren, so wie die Antworten der KI sie nennen',
   source: 'Quelltext',
   sourceTitle: 'Den Text als das Markdown zeigen, als das er gespeichert wird, mit jedem Zeichen',
+  exportMarks: 'Export-Hinweise',
+  pictureNotShown: (way: string) => `Bild: ${way} (kann hier nicht gezeigt werden)`,
+  commentShown: 'Kommentar',
+  exportMarksTitle: 'Stellen unterstreichen, die der Export anders liest, als der Editor sie zeigt. Ausgeschaltet bleibt nur die Zahl in der Statusleiste.',
   logged: (inputs: number, open: number, refused: number) =>
     `${inputs} ${inputs === 1 ? 'KI-Eingabe' : 'KI-Eingaben'} protokolliert${open > 0 ? ` · ${open} einzuordnen` : ''}${refused > 0 ? ` · ${refused} ${refused === 1 ? 'abgelehnter Schreibversuch' : 'abgelehnte Schreibversuche'}` : ''}`,
   reportBug: 'Fehler melden',

@@ -85,6 +85,13 @@ jobs:
         working-directory: ui
       - name: pandoc and Typst for the installer
         run: python3 scripts/fetch-tools.py
+      - name: macOS, pandoc and Typst signed with the Developer ID
+        if: runner.os == 'macOS'
+        run: scripts/sign-macos-tools.sh
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
       - name: Build, signed where the secrets are set
         shell: bash
         # a secret that is not set arrives as an empty value, and the bundler would try to sign with it
@@ -114,6 +121,13 @@ jobs:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: macOS, the disk image notarised too
+        if: runner.os == 'macOS'
+        run: scripts/notarise-macos-dmg.sh
+        env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}

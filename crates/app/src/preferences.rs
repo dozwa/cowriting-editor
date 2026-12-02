@@ -34,6 +34,10 @@ pub struct Preferences {
     /// How large buttons, panels and dialogs are drawn: 'small', 'standard', 'large' or 'larger'.
     pub ui_size: String,
     pub spellcheck: bool,
+    /// The export check names lines of a paragraph that the export runs together. Off for an author who breaks lines on purpose, say after each sentence.
+    pub check_line_breaks: bool,
+    /// The styled view runs the lines of a paragraph together, as the export does. Off, the author's own line breaks stay.
+    pub join_lines: bool,
     /// Distraction-free: the explanations and hints around the controls are hidden.
     pub calm: bool,
     /// Tabs of the side panel the author does not want in the row: 'experts', 'live', 'scope', 'sources', 'log'.
@@ -88,6 +92,8 @@ impl Default for Preferences {
             ui_font: "hanken".into(),
             ui_size: "standard".into(),
             spellcheck: true,
+            check_line_breaks: true,
+            join_lines: false,
             calm: false,
             // the four a first document needs are in the row; the others the author adds in the settings
             hidden_tabs: vec!["live".into(), "scope".into(), "project".into()],

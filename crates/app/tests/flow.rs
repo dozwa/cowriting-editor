@@ -118,7 +118,10 @@ async fn open_ask_classify_export_and_everything_is_on_disk() {
         session.export(&ExportOptions { language: "en".into(), format: "md".into(), with_prompts: true, with_answers: true, with_outside: false, ..Default::default() }).unwrap();
     assert_eq!(exported.paths.len(), 2);
     let register = std::fs::read_to_string(&exported.paths[0]).unwrap();
-    assert!(exported.paths[0].ends_with(".queskat/thesis.md/disclosure/ai-register.en.md"));
+    // beside the document, named after it, not in the editor's own folder (#74)
+    assert_eq!(exported.paths, [folder.path("thesis.ai-register.en.md"), folder.path("thesis.ai-prompts.en.md")].map(|path| path.to_string()));
+    let options = ExportOptions { language: "en".into(), format: "md".into(), with_prompts: true, with_outside: true, ..Default::default() };
+    assert_eq!(session.disclosure_existing(&options).unwrap(), exported.paths, "the window asks before these are replaced");
     assert!(register.contains("For “thesis.md”, generative AI was used through QuesKat in an assisting role only"));
     assert!(register
         .contains(&format!("The version used was QuesKat {}, and the models were served by a script (no model); they are named in the table.", queskat_app::EDITOR_VERSION)));

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
-import type { Api, UpdateFound, SettingsView, ExportOptions, Exported, DocumentExport, ExportTools, FileFormat, KeptLayout, PageNumbers, PdfChoice, PdfLayout, WholeExport } from './api'
+import type { Api, UpdateFound, UpdateProgress, SettingsView, ExportOptions, Exported, DocumentExport, ExportTools, FileFormat, KeptLayout, PageNumbers, PdfChoice, PdfLayout, WholeExport } from './api'
 import { language, m } from './i18n'
 import type { Preferences } from './preferences'
 import { More } from './more'
@@ -77,8 +77,18 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, not
     }
   }
 
+  // Word and PDF are made with pandoc, a PDF with a program that sets it: the dialog says when they are missing
+  const [tools, setTools] = useState<ExportTools | undefined>(undefined)
+  useEffect(() => {
+    api.exportSetup().then(([found]) => setTools(found), () => {})
+  }, [api])
+  const cannot = tools === undefined || (options.format !== 'docx' && options.format !== 'pdf') ? '' : !tools.hasPandoc ? m.dialogs.disclosureNoPandoc : options.format === 'pdf' && tools.pdfEngines.length === 0 ? m.dialogs.disclosureNoPdfEngine : ''
+
   const write = async () => {
     try {
+      // beside the document: what is there already is replaced only when the author says so
+      const existing = await api.disclosureExisting(options)
+      if (existing.length > 0 && !(await api.confirmReplace(existing.map(fileName)))) return
       setExported(await api.exportDisclosure(options))
       setTold(true)
       setError('')
@@ -112,9 +122,11 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, not
         </label>
         <label>
           {t.format}
-          <select value={options.format} onChange={e => set({ format: e.target.value as 'md' | 'tex' })}>
+          <select value={options.format} onChange={e => set({ format: e.target.value as ExportOptions['format'] })}>
             <option value="md">Markdown</option>
             <option value="tex">LaTeX</option>
+            <option value="docx">{t.disclosureWord}</option>
+            <option value="pdf">{t.disclosurePdf}</option>
           </select>
         </label>
       </div>
@@ -130,6 +142,7 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, not
           <input type="checkbox" checked={options.withOutside} onChange={e => set({ withOutside: e.target.checked })} /> {t.withOutside}
         </label>
       )}
+      {cannot !== '' && <p className="hint">{cannot}</p>}
       {error !== '' && <p className="error" role="alert">{error}</p>}
       {exported !== null && isTold && (
         <Done title={t.disclosureWritten} onClose={() => setTold(false)} actions={<button onClick={() => void api.showWritten(exported.paths[0]!, 'folder').catch(e => setError(String(e)))}>{showInFolder()}</button>}>
@@ -151,13 +164,12 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, not
             <button onClick={() => void copy()}>{t.copyText}</button>
             {isCopied && <Confirmed onGone={() => setCopied(false)}>{t.copied}</Confirmed>}
           </div>
-          <p className="muted">{t.hiddenFolder}</p>
           <pre className="preview" ref={preview}>{exported.register}</pre>
         </>
       )}
       <div className="row end">
         <button onClick={onClose}>{exported === null ? t.pictureCancel : t.close}</button>
-        <button className="primary" disabled={nothing !== ''} onClick={() => void write()}>{exported === null ? t.writeDisclosure : t.writeAgain}</button>
+        <button className="primary" disabled={nothing !== '' || cannot !== ''} onClick={() => void write()}>{exported === null ? t.writeDisclosure : t.writeAgain}</button>
       </div>
     </Dialog>
   )
@@ -889,11 +901,13 @@ const NOTES_PARTS: Components = { a: ({ children }) => <span>{children}</span>, 
  * it asks the server itself and says what it found: a newer version, that this is the newest, or
  * why it could not ask. Nothing is fetched until the author says so here.
  */
-export function UpdateDialog({ api, version, found, beforeInstall, onFound, onClose }: { api: Api; version: string; found: UpdateFound | null; /** What has to be safe before the editor starts again: the open document is saved. */ beforeInstall(): Promise<void>; onFound?(found: UpdateFound): void; onClose(): void }) {
+export function UpdateDialog({ api, version, found, beforeInstall, onFound, onSkipped, onClose }: { api: Api; version: string; found: UpdateFound | null; /** What has to be safe before the editor starts again: the open document is saved. */ beforeInstall(): Promise<void>; onFound?(found: UpdateFound): void; /** The author skipped the version shown: the window forgets it. */ onSkipped?(): void; onClose(): void }) {
   const t = m.dialogs
   const [now, setNow] = useState<UpdateFound | null>(found)
   const [error, setError] = useState('')
   const [isInstalling, setInstalling] = useState(false)
+  const [progress, setProgress] = useState<UpdateProgress | null>(null)
+  useEffect(() => (isInstalling ? api.onUpdateProgress(setProgress) : undefined), [api, isInstalling])
   const foundRef = useRef(onFound)
   foundRef.current = onFound
   useEffect(() => {
@@ -909,6 +923,7 @@ export function UpdateDialog({ api, version, found, beforeInstall, onFound, onCl
   }, [api, found, t])
   const install = async () => {
     setError('')
+    setProgress(null)
     setInstalling(true)
     try {
       await beforeInstall()
@@ -918,6 +933,11 @@ export function UpdateDialog({ api, version, found, beforeInstall, onFound, onCl
     }
     setInstalling(false)
   }
+  const skip = (skipped: string) =>
+    api.skipUpdate(skipped).then(
+      () => (onSkipped?.(), onClose()),
+      e => setError(String(e)),
+    )
   const releases = <button onClick={() => void api.openGuide('releases').catch(e => setError(String(e)))}>{t.updateReleases}</button>
   return (
     <Dialog title={t.updateTitle} onClose={onClose} mayClose={() => !isInstalling}>
@@ -934,11 +954,21 @@ export function UpdateDialog({ api, version, found, beforeInstall, onFound, onCl
           {now.canInstall ? <More stays more={t.updateHowMore}>{t.updateHow}</More> : <p className="muted stays">{t.updateByHand}</p>}
         </>
       )}
-      {isInstalling && <Working>{t.updateInstalling}</Working>}
+      {isInstalling &&
+        (progress === null ? (
+          <Working>{t.updateInstalling}</Working>
+        ) : progress.isFetched ? (
+          <Working>{t.updateUnpacking}</Working>
+        ) : (
+          <Working done={progress.done} total={progress.total ?? undefined} count={t.updateProgress(progress.done, progress.total)}>
+            {t.updateFetching}
+          </Working>
+        ))}
       {error !== '' && <p className="error" role="alert">{error}</p>}
       <div className="row end">
         {(now?.state === 'newer' || error !== '') && releases}
         <span className="spacer" />
+        {now?.state === 'newer' && <button onClick={() => void skip(now.version)} disabled={isInstalling} title={t.updateSkipTitle}>{t.updateSkip}</button>}
         <button onClick={onClose} disabled={isInstalling}>{now?.state === 'newer' ? t.updateLater : t.updateClose}</button>
         {now?.state === 'newer' && now.canInstall && <button className="primary" disabled={isInstalling} onClick={() => void install()}>{t.updateInstall}</button>}
       </div>

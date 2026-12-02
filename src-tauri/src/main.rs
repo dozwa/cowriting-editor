@@ -47,6 +47,8 @@ struct Editor {
     notices: Mutex<Vec<queskat_core::stored::Notice>>,
     /// The newer version the last check found, with the server's answer: the update is installed from it.
     newer: Mutex<Option<update_check::Release>>,
+    /// The window holds changes that are not saved: closing it, or quitting, asks the author first.
+    is_unsaved: std::sync::atomic::AtomicBool,
 }
 
 impl Editor {
@@ -88,6 +90,48 @@ fn terms_agreed(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn quit(app: tauri::AppHandle) {
     app.exit(0);
+}
+
+/// The window says whether it holds changes that are not saved.
+#[tauri::command]
+fn set_unsaved(editor: State<Editor>, is: bool) {
+    editor.is_unsaved.store(is, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The window was asked to close, or the editor to quit. With unsaved changes the window is asked
+/// what to do with them (`close-asked`) and the editor stays; it closes once the window calls `quit`.
+/// Returns whether the closing may go on now.
+fn may_close(app: &tauri::AppHandle) -> bool {
+    use tauri::Emitter;
+    if !app.state::<Editor>().is_unsaved.load(std::sync::atomic::Ordering::Relaxed) {
+        return true;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_focus();
+        let _ = window.emit("close-asked", ());
+    }
+    false
+}
+
+/// The app's menu on macOS, with "Quit" as an item of the editor's own: the system's would end the
+/// editor at once, without a word to the window, and unsaved changes would be lost (#73).
+#[cfg(target_os = "macos")]
+fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem, MenuItemKind};
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(own)) = menu.items()?.first() {
+        // below "About": the same check as in Settings, only where this version asks at all
+        if update_server(app).is_some() {
+            own.insert(&MenuItem::with_id(app, "update", "Check for Updates…", true, None::<&str>)?, 1)?;
+        }
+        // the system's "Quit" is the last item of the menu named after the app
+        let items = own.items()?;
+        if let Some(last) = items.last() {
+            own.remove(last)?;
+        }
+        own.append(&MenuItem::with_id(app, "quit", format!("Quit {}", app.package_info().name), true, Some("CmdOrCtrl+Q"))?)?;
+    }
+    Ok(menu)
 }
 
 /// Where usage figures go, if anywhere: see `usage::server`. `QUESKAT_USAGE_SERVER` names one on this computer, for tests and trials.
@@ -149,6 +193,11 @@ fn send_session(app: &tauri::AppHandle) {
     }
 }
 
+/// The address of a trial on this computer (`QUESKAT_UPDATE_SERVER`), if one is set.
+fn trial_server() -> Option<String> {
+    std::env::var("QUESKAT_UPDATE_SERVER").ok()
+}
+
 /// Where the editor asks for a newer version, if it asks: see `update_check::server`. `QUESKAT_UPDATE_SERVER` names one on this computer, for tests and trials.
 fn update_server(app: &tauri::AppHandle) -> Option<String> {
     update_check::server(std::env::var("QUESKAT_UPDATE_SERVER").ok().as_deref(), &app.package_info().version.to_string())
@@ -186,7 +235,7 @@ async fn look_for_update(app: &tauri::AppHandle) -> Result<UpdateFound, String> 
                 update_check::told(&state, &release.version);
             }
             // a release built without the key names no files: it is shown, and installed by hand
-            let can_install = can_update_itself(app) && update_check::files_are_ours(&release.answer);
+            let can_install = can_update_itself(app) && update_check::files_are_ours(&release.answer, trial_server().as_deref());
             UpdateFound::Newer { version: release.version, notes: release.notes, date: release.date, is_news, can_install }
         }
         None => UpdateFound::Newest,
@@ -198,28 +247,78 @@ fn can_update_itself(app: &tauri::AppHandle) -> bool {
     app.config().plugins.0.contains_key("updater")
 }
 
+/// How far the download of an update is: bytes fetched, of how many if the server said so.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateProgress {
+    done: u64,
+    total: Option<u64>,
+    /// All has come; the update is being installed.
+    is_fetched: bool,
+}
+
 /// Fetches the newer version the last check found from the project's releases on GitHub, installs
 /// it and starts the editor again. Only the author starts this. The updater installs a file only
 /// if it carries the signature of the editor's own key, for exactly the version announced.
 #[tauri::command]
 async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Emitter;
     use tauri_plugin_updater::UpdaterExt;
     let by_hand = format!("The installer is on {}.", update_check::RELEASES);
     if !can_update_itself(&app) {
         return Err(format!("This copy of the editor cannot update itself. {by_hand}"));
     }
     let release = app.state::<Editor>().newer.lock().unwrap().clone().ok_or("No newer version is known yet. Check for updates first.")?;
-    if !update_check::files_are_ours(&release.answer) {
+    if !update_check::files_are_ours(&release.answer, trial_server().as_deref()) {
         note("update", "refused: the answer names files outside the project's releases");
         return Err(format!("The server names files that are not among the project's releases on GitHub, so nothing was fetched. {by_hand}"));
     }
+    let failed_hard = || {
+        note("update", "update failed: the download broke down");
+        format!("The update stopped before it was installed. {by_hand}")
+    };
     let failed = |e: tauri_plugin_updater::Error| {
         note("update", &format!("update failed: {e}"));
         format!("The update could not be installed: {e}. {by_hand}")
     };
-    let update = app.updater().and_then(|updater| updater.restore_update(release.answer.clone())).map_err(failed)?.ok_or("The version found is not newer than this one.")?;
+    // the updater takes the answer the check got and asks nothing itself, but it is only built with
+    // an address to ask at: the check's own (the rehearsal found that it refuses to start without one)
+    let server = update_server(&app).and_then(|server| server.parse::<tauri::Url>().ok()).ok_or("This version does not check for updates.")?;
+    let update = app
+        .updater_builder()
+        .endpoints(vec![server])
+        .and_then(|builder| builder.build())
+        .and_then(|updater| updater.restore_update(release.answer.clone()))
+        .map_err(failed)?
+        .ok_or("The version found is not newer than this one.")?;
     note("update", "download started");
-    update.download_and_install(|_, _| {}, || {}).await.map_err(failed)?;
+    // how far the download is, for the dialog: at most ten times a second, and once more when all has come
+    let fetched = std::sync::Arc::new(std::sync::Mutex::new(UpdateProgress { done: 0, total: None, is_fetched: false }));
+    let (so_far, at_end) = (fetched.clone(), fetched);
+    let (progress, finished) = (app.clone(), app.clone());
+    let mut told = std::time::Instant::now() - std::time::Duration::from_secs(1);
+    // in a task of its own: should it break down, the dialog hears of it instead of waiting for ever
+    let download = tauri::async_runtime::spawn(async move {
+        update
+            .download_and_install(
+                move |chunk, total| {
+                    let mut now = so_far.lock().unwrap();
+                    now.done += chunk as u64;
+                    now.total = total;
+                    if told.elapsed() >= std::time::Duration::from_millis(100) {
+                        told = std::time::Instant::now();
+                        let _ = progress.emit("update-progress", now.clone());
+                    }
+                },
+                move || {
+                    let mut now = at_end.lock().unwrap();
+                    now.is_fetched = true;
+                    let _ = finished.emit("update-progress", now.clone());
+                },
+            )
+            .await
+    });
+    download.await.map_err(|_| failed_hard())?.map_err(failed)?;
     note("update", "installed, starting again");
     // on Windows the installer has taken over by now and this is not reached
     app.restart()
@@ -231,7 +330,19 @@ async fn update_at_start(app: tauri::AppHandle) -> Result<Option<UpdateFound>, S
     if terms_asking(&app).is_due || !read_file(&app).preferences.update_check || update_server(&app).is_none() {
         return Ok(None);
     }
-    Ok(look_for_update(&app).await.ok())
+    // a version the author skipped is not shown at start, neither as a notice nor in the status bar
+    Ok(look_for_update(&app).await.ok().filter(|found| match found {
+        UpdateFound::Newer { version, .. } => !state_file(&app).is_some_and(|state| update_check::is_skipped(&state, version)),
+        UpdateFound::Newest => true,
+    }))
+}
+
+/// The author skips this version: the check at start says nothing more about it, until a newer one comes.
+#[tauri::command]
+fn skip_update(app: tauri::AppHandle, version: String) -> Result<(), String> {
+    note("update", "a version was skipped");
+    update_check::skip(&state_file(&app).ok_or("The settings folder could not be found.")?, &version);
+    Ok(())
 }
 
 /// The check the author asks for: it says what it found, or why it could not ask.
@@ -572,6 +683,12 @@ fn figures(text: String) -> queskat_core::words::Figures {
 #[tauri::command]
 fn picture(editor: State<Editor>, path: String) -> Result<queskat_app::picture::Picture, String> {
     editor.session()?.picture(&path)
+}
+
+/// A picture the text names, as the view draws it; null when it cannot be drawn.
+#[tauri::command]
+fn picture_shown(editor: State<Editor>, way: String) -> Result<Option<String>, String> {
+    Ok(editor.session()?.picture_shown(&way))
 }
 
 /// Copies a picture the author chose into `images/` beside the open document.
@@ -1185,6 +1302,12 @@ fn add_expert(editor: State<Editor>, name: String, role: String, looks_at: Strin
     editor.session()?.add_expert(&name, &role, &looks_at)
 }
 
+/// Those of the disclosure's files that are there already, to ask before they are replaced.
+#[tauri::command]
+fn disclosure_existing(editor: State<Editor>, options: ExportOptions) -> Result<Vec<String>, String> {
+    editor.session()?.disclosure_existing(&options)
+}
+
 #[tauri::command]
 fn export_disclosure(editor: State<Editor>, options: ExportOptions) -> Result<Exported, String> {
     let exported = editor.session()?.export(&options)?;
@@ -1213,12 +1336,32 @@ fn let_spelling_be_marked() {
 }
 
 fn main() {
+    // without it, the updater's download stops at once (the dress rehearsal found it); the check and the AI bring their own
+    let _ = rustls::crypto::ring::default_provider().install_default();
     #[cfg(target_os = "macos")]
     let_spelling_be_marked();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Editor::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if !may_close(window.app_handle()) {
+                    api.prevent_close();
+                }
+            }
+        })
+        .on_menu_event(|app, event| {
+            if event.id() == "quit" && may_close(app) {
+                app.exit(0);
+            }
+            if event.id() == "update" {
+                use tauri::Emitter;
+                let _ = app.emit("update-asked", ());
+            }
+        })
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.set_menu(menu(app.handle())?)?;
             let _ = KEY_SERVICE_NAME.set(app.config().identifier.clone());
             // before the settings are first read: those of the app as it was called before the rename come along
             if let Err(error) = bring_legacy_settings(app.handle()) {
@@ -1256,6 +1399,9 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            set_unsaved,
+            disclosure_existing,
+            picture_shown,
             project_files,
             make_project,
             add_project_file,
@@ -1297,6 +1443,7 @@ fn main() {
             update_at_start,
             check_for_update,
             install_update,
+            skip_update,
             usage_answered,
             usage_preview,
             privacy_statement,
@@ -1421,7 +1568,7 @@ mod update_tests {
         let release = update_check::read(&written, "0.1.1-alpha").unwrap().expect("0.1.2-alpha is newer than 0.1.1-alpha");
         assert_eq!((release.version.as_str(), release.notes.as_str()), ("0.1.2-alpha", "### Added\n\n- Something „new“."));
         assert_eq!(release.date.len(), 10, "the day of the release");
-        assert!(update_check::files_are_ours(&release.answer), "every file is named where the release has it on GitHub");
+        assert!(update_check::files_are_ours(&release.answer, None), "every file is named where the release has it on GitHub");
         let platforms = release.answer["platforms"].as_object().unwrap();
         assert_eq!(platforms.keys().map(String::as_str).collect::<Vec<_>>(), ["darwin-aarch64", "linux-x86_64", "linux-x86_64-deb", "windows-x86_64"]);
         assert_eq!(platforms["windows-x86_64"]["url"], "https://github.com/dozwa/queskat/releases/download/v0.1.2-alpha/QuesKat_0.1.2-alpha_x64-setup.exe");
@@ -1455,7 +1602,7 @@ mod update_tests {
         assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
         let release = update_check::read(&std::fs::read_to_string(&new).unwrap(), "0.2.0-alpha").unwrap().expect("0.3.0-alpha is newer");
         assert_eq!(release.notes, "- Something new.");
-        assert!(!update_check::files_are_ours(&release.answer), "nothing to install from: the author is sent to the releases page");
+        assert!(!update_check::files_are_ours(&release.answer, None), "nothing to install from: the author is sent to the releases page");
 
         let newer = |tag: &'static str, new: &std::path::Path, old: &std::path::Path| {
             let ran = script(&[os("newer"), os("--tag"), os(tag), os("--new"), new.as_os_str(), os("--old"), old.as_os_str()]);

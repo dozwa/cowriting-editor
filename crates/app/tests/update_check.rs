@@ -77,16 +77,28 @@ fn an_answer_that_is_no_release_is_an_error_and_never_a_newer_version() {
 
 #[test]
 fn only_files_of_the_projects_releases_on_github_are_ours() {
-    assert!(update_check::files_are_ours(&answer("0.1.2-alpha")));
+    assert!(update_check::files_are_ours(&answer("0.1.2-alpha"), None));
     let mut elsewhere = answer("0.1.2-alpha");
     elsewhere["platforms"]["windows-x86_64"]["url"] = json!("https://example.org/QuesKat_x64-setup.exe");
-    assert!(!update_check::files_are_ours(&elsewhere), "one file from another place is enough to refuse");
+    assert!(!update_check::files_are_ours(&elsewhere, None), "one file from another place is enough to refuse");
     let mut other_project = answer("0.1.2-alpha");
     other_project["platforms"]["darwin-aarch64"]["url"] = json!("https://github.com/dozwa/queskat/releases/download/../../../other/project/releases/download/v1/app.tar.gz");
-    assert!(!update_check::files_are_ours(&other_project));
-    assert!(!update_check::files_are_ours(&json!({"version": "0.3.0"})), "an answer that names no file has none of ours");
-    assert!(!update_check::files_are_ours(&json!({"version": "0.3.0", "platforms": {}})));
-    assert!(update_check::files_are_ours(&json!({"version": "0.3.0", "url": "https://github.com/dozwa/queskat/releases/download/v0.3.0/app.tar.gz", "signature": "sig"})));
+    assert!(!update_check::files_are_ours(&other_project, None));
+    assert!(!update_check::files_are_ours(&json!({"version": "0.3.0"}), None), "an answer that names no file has none of ours");
+    assert!(!update_check::files_are_ours(&json!({"version": "0.3.0", "platforms": {}}), None));
+    assert!(update_check::files_are_ours(&json!({"version": "0.3.0", "url": "https://github.com/dozwa/queskat/releases/download/v0.3.0/app.tar.gz", "signature": "sig"}), None));
+}
+
+#[test]
+fn files_from_this_computer_are_taken_only_in_a_dress_rehearsal_and_only_from_its_server() {
+    let local = json!({"version": "0.3.0", "url": "http://127.0.0.1:8765/QuesKat.app.tar.gz", "signature": "sig"});
+    assert!(!update_check::files_are_ours(&local, None), "without the trial, a file on this computer is not ours");
+    assert!(update_check::files_are_ours(&local, Some("http://127.0.0.1:8765/latest.json")));
+    assert!(!update_check::files_are_ours(&local, Some("http://127.0.0.1:9999/latest.json")), "another port is another server");
+    let elsewhere = json!({"version": "0.3.0", "url": "https://example.org/QuesKat.app.tar.gz", "signature": "sig"});
+    assert!(!update_check::files_are_ours(&elsewhere, Some("http://127.0.0.1:8765/latest.json")));
+    assert!(!update_check::files_are_ours(&elsewhere, Some("https://example.org/latest.json")), "a trial address that is not on this computer is no trial");
+    assert!(update_check::files_are_ours(&answer("0.1.2-alpha"), Some("http://127.0.0.1:8765/latest.json")), "the releases on GitHub stay ours");
 }
 
 #[test]
@@ -147,5 +159,22 @@ fn the_author_is_told_about_a_version_by_itself_once() {
     assert!(!update_check::was_told(&state, "0.1.3-alpha"), "the next version is news again");
     let kept: Value = serde_json::from_str(&std::fs::read_to_string(&state).unwrap()).unwrap();
     assert_eq!(kept["lastDocument"], "/somewhere/thesis.md", "what else the file holds stays");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_skipped_version_is_skipped_until_a_newer_one_comes() {
+    let folder = std::env::temp_dir().join(format!("queskat-update-skip-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let state = folder.join("state.json");
+    assert!(!update_check::is_skipped(&state, "0.2.3-alpha"));
+    update_check::told(&state, "0.2.3-alpha");
+    update_check::skip(&state, "0.2.3-alpha");
+    assert!(update_check::is_skipped(&state, "0.2.3-alpha"));
+    assert!(update_check::was_told(&state, "0.2.3-alpha"), "skipping keeps what the author was told");
+    assert!(!update_check::is_skipped(&state, "0.2.4-alpha"), "the next version is shown again");
+    update_check::told(&state, "0.2.4-alpha");
+    assert!(update_check::is_skipped(&state, "0.2.3-alpha"), "being told of another keeps the skipped one");
     let _ = std::fs::remove_dir_all(&folder);
 }
