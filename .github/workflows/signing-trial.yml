@@ -74,18 +74,6 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      - name: What macOS says of the signature
-        if: runner.os == 'macOS'
-        run: |
-          app=target/release/bundle/macos/QuesKat.app
-          codesign --verify --deep --strict --verbose=2 "$app"
-          codesign -dv "$app" 2>&1 | grep -E "Authority|TeamIdentifier|Runtime"
-          # Apple notarises only if every program inside is signed: pandoc and Typst too
-          for tool in pandoc typst; do
-            codesign -dv "$app/Contents/Resources/tools/$tool" 2>&1 | grep -q "^Authority=Developer ID Application" || { echo "::error::$tool is not signed with the Developer ID"; exit 1; }
-          done
-          xcrun stapler validate "$app" || echo "::warning::the app carries no stapled ticket"
-          spctl -a -vv -t exec "$app"
       - uses: actions/upload-artifact@v4
         with:
           name: signed-${{ runner.os }}
@@ -101,3 +89,15 @@ jobs:
             target/release/bundle/appimage/*.AppImage.sig
             target/release/bundle/deb/*.deb
             target/release/bundle/deb/*.deb.sig
+      - name: What macOS says of the signature
+        if: runner.os == 'macOS'
+        run: |
+          app=target/release/bundle/macos/QuesKat.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dvv "$app" 2>&1 | grep -E "Authority|TeamIdentifier|Runtime|Timestamp"
+          # Apple notarises only if every program inside is signed: pandoc and Typst too
+          for tool in pandoc typst; do
+            codesign -dvv "$app/Contents/Resources/tools/$tool" 2>&1 | grep -q "^Authority=Developer ID Application" || { echo "::error::$tool is not signed with the Developer ID"; exit 1; }
+          done
+          xcrun stapler validate "$app" || echo "::warning::the app carries no stapled ticket"
+          spctl -a -vv -t exec "$app"
