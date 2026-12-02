@@ -295,13 +295,13 @@ fn the_disclosure_of_the_whole_project_is_made_of_the_logs_of_all_its_files() {
     let options = |whole_project| ExportOptions { language: "en".into(), format: "md".into(), with_prompts: true, with_answers: false, with_outside: true, whole_project };
     let made = method.export(&options(true)).unwrap();
     // beside the project's file, under the project's name (#74)
-    assert_eq!(made.paths, ["register", "prompts", "outside"].map(|part| folder.path(&format!("book/book.ai-{part}.en.md"))));
+    assert_eq!(made.paths, ["register", "prompts", "outside"].map(|part| project_files::native(&folder.path(&format!("book/book.ai-{part}.en.md")))));
     assert!(made.register.contains("book (intro.md, chapters/method.md)"), "it names the project and its files:\n{}", made.register);
     assert!(made.register.contains("ChatGPT") && made.register.contains("DeepL"), "the use stated in either file is in it");
 
     let one = method.export(&options(false)).unwrap();
     assert!(one.register.contains("DeepL") && !one.register.contains("ChatGPT"), "one file's disclosure is that file's");
-    assert_eq!(one.paths[0], folder.path("book/chapters/method.ai-register.en.md"), "beside the file, under its name");
+    assert_eq!(one.paths[0], project_files::native(&folder.path("book/chapters/method.ai-register.en.md")), "beside the file, under its name");
 
     folder.write("alone.md", "# Alone\n");
     assert!(folder.open("alone.md").export(&options(true)).is_err(), "a document on its own has no project to disclose");
@@ -316,7 +316,7 @@ fn the_disclosure_of_the_whole_project_is_made_of_the_logs_of_all_its_files() {
     assert!(word.paths.iter().all(|path| path.ends_with(".en.docx") && std::fs::read(path).unwrap().starts_with(b"PK")), "{:?}", word.paths);
     if !queskat_app::export::local_tools().pdf_engines.is_empty() {
         let pdf = method.export(&ExportOptions { format: "pdf".into(), with_prompts: false, with_outside: false, ..options(false) }).unwrap();
-        assert_eq!(pdf.paths, [folder.path("book/chapters/method.ai-register.en.pdf")]);
+        assert_eq!(pdf.paths, [project_files::native(&folder.path("book/chapters/method.ai-register.en.pdf"))]);
         assert!(std::fs::read(&pdf.paths[0]).unwrap().starts_with(b"%PDF-"));
     }
 }
