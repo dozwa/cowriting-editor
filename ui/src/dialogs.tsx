@@ -901,7 +901,7 @@ const NOTES_PARTS: Components = { a: ({ children }) => <span>{children}</span>, 
  * it asks the server itself and says what it found: a newer version, that this is the newest, or
  * why it could not ask. Nothing is fetched until the author says so here.
  */
-export function UpdateDialog({ api, version, found, beforeInstall, onFound, onClose }: { api: Api; version: string; found: UpdateFound | null; /** What has to be safe before the editor starts again: the open document is saved. */ beforeInstall(): Promise<void>; onFound?(found: UpdateFound): void; onClose(): void }) {
+export function UpdateDialog({ api, version, found, beforeInstall, onFound, onSkipped, onClose }: { api: Api; version: string; found: UpdateFound | null; /** What has to be safe before the editor starts again: the open document is saved. */ beforeInstall(): Promise<void>; onFound?(found: UpdateFound): void; /** The author skipped the version shown: the window forgets it. */ onSkipped?(): void; onClose(): void }) {
   const t = m.dialogs
   const [now, setNow] = useState<UpdateFound | null>(found)
   const [error, setError] = useState('')
@@ -933,6 +933,11 @@ export function UpdateDialog({ api, version, found, beforeInstall, onFound, onCl
     }
     setInstalling(false)
   }
+  const skip = (skipped: string) =>
+    api.skipUpdate(skipped).then(
+      () => (onSkipped?.(), onClose()),
+      e => setError(String(e)),
+    )
   const releases = <button onClick={() => void api.openGuide('releases').catch(e => setError(String(e)))}>{t.updateReleases}</button>
   return (
     <Dialog title={t.updateTitle} onClose={onClose} mayClose={() => !isInstalling}>
@@ -963,6 +968,7 @@ export function UpdateDialog({ api, version, found, beforeInstall, onFound, onCl
       <div className="row end">
         {(now?.state === 'newer' || error !== '') && releases}
         <span className="spacer" />
+        {now?.state === 'newer' && <button onClick={() => void skip(now.version)} disabled={isInstalling} title={t.updateSkipTitle}>{t.updateSkip}</button>}
         <button onClick={onClose} disabled={isInstalling}>{now?.state === 'newer' ? t.updateLater : t.updateClose}</button>
         {now?.state === 'newer' && now.canInstall && <button className="primary" disabled={isInstalling} onClick={() => void install()}>{t.updateInstall}</button>}
       </div>

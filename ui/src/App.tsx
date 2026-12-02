@@ -815,7 +815,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {tourStep !== null && dialog === null && <Tour step={tourStep} hasDocument={doc !== null} isReady={settings.isReady} onStep={toStep} onSettings={() => setDialog('settings')} onEnd={endTour} />}
       {isUsageDue && <UsageDialog api={api} onAnswered={saved => (setSettings({ ...settings, preferences: saved ?? settings.preferences, usage: { ...settings.usage, isAsked: true } }), void api.getSettings().then(now => setSettings({ ...now, usage: { ...now.usage, isAsked: true } }), () => {}))} />}
       {updating !== null && dialog === null && tourStep === null && !isUsageDue && !settings.isFirstRun && (
-        <UpdateDialog api={api} version={settings.version} found={updating === 'known' ? newer : null} beforeInstall={saveIfChanged} onFound={found => setNewer(found.state === 'newer' ? found : null)} onClose={() => setUpdating(null)} />
+        <UpdateDialog api={api} version={settings.version} found={updating === 'known' ? newer : null} beforeInstall={saveIfChanged} onFound={found => setNewer(found.state === 'newer' ? found : null)} onSkipped={() => setNewer(null)} onClose={() => setUpdating(null)} />
       )}
       {isSupportDue && <SupportDialog api={api} withStar={settings.asking.withStar} onFeedback={() => (setAsked(true), setDialog('feedback'))} onClose={() => setAsked(true)} />}
     </>

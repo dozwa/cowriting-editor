@@ -139,6 +139,7 @@ function standIn(options: { /** Headings of the second level the document has. *
       if (options.update === undefined || typeof options.update === 'string') throw options.update ?? 'This version does not check for updates.'
       return options.update
     },
+    skipUpdate: async version => void calls.updates.push(`skip ${version}`),
     installUpdate: async () => {
       calls.updates.push('install')
       if (options.installFails !== undefined) throw options.installFails
@@ -2854,6 +2855,18 @@ test('checking by hand says that this is the newest version, or why the server c
   const dialog = within(await screen.findByRole('dialog', { name: 'Updates' }))
   expect((await dialog.findByRole('alert')).textContent).toBe('The check did not work. The server could not be reached.')
   expect(dialog.getByRole('button', { name: 'Releases page' })).toBeTruthy()
+})
+
+test('a skipped version leaves the status bar', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ update: NEWER })
+  render(<App api={api} makeEditor={plainEditor} />)
+  const dialog = within(await screen.findByRole('dialog', { name: 'Updates' }))
+  expect(screen.getByRole('button', { name: '0.2.0-alpha is available' })).toBeTruthy()
+  await user.click(dialog.getByRole('button', { name: 'Skip this version' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Updates' })).toBeNull())
+  expect(screen.queryByRole('button', { name: '0.2.0-alpha is available' })).toBeNull()
+  expect(calls.updates).toEqual(['start', 'skip 0.2.0-alpha'])
 })
 
 test('"Check for Updates…" in the menu opens the same dialog, also over the settings', async () => {

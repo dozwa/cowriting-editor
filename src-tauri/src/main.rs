@@ -309,7 +309,19 @@ async fn update_at_start(app: tauri::AppHandle) -> Result<Option<UpdateFound>, S
     if terms_asking(&app).is_due || !read_file(&app).preferences.update_check || update_server(&app).is_none() {
         return Ok(None);
     }
-    Ok(look_for_update(&app).await.ok())
+    // a version the author skipped is not shown at start, neither as a notice nor in the status bar
+    Ok(look_for_update(&app).await.ok().filter(|found| match found {
+        UpdateFound::Newer { version, .. } => !state_file(&app).is_some_and(|state| update_check::is_skipped(&state, version)),
+        UpdateFound::Newest => true,
+    }))
+}
+
+/// The author skips this version: the check at start says nothing more about it, until a newer one comes.
+#[tauri::command]
+fn skip_update(app: tauri::AppHandle, version: String) -> Result<(), String> {
+    note("update", "a version was skipped");
+    update_check::skip(&state_file(&app).ok_or("The settings folder could not be found.")?, &version);
+    Ok(())
 }
 
 /// The check the author asks for: it says what it found, or why it could not ask.
@@ -1408,6 +1420,7 @@ fn main() {
             update_at_start,
             check_for_update,
             install_update,
+            skip_update,
             usage_answered,
             usage_preview,
             privacy_statement,

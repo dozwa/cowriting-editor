@@ -31,6 +31,8 @@ struct Bridge {
     notices: Mutex<Vec<queskat_core::stored::Notice>>,
     /// The newer version the page was told about in this run.
     told: Mutex<Option<String>>,
+    /// The version the page skipped in this run.
+    skipped: Mutex<Option<String>>,
     terms_agreed: Mutex<bool>,
 }
 
@@ -104,6 +106,7 @@ impl Bridge {
                     return if at_start { Ok(Value::Null) } else { Err("This version does not check for updates.".into()) };
                 };
                 match runtime.block_on(queskat_app::update_check::check(&server, env!("CARGO_PKG_VERSION"))) {
+                    Ok(Some(release)) if at_start && self.skipped.lock().unwrap().as_ref() == Some(&release.version) => Ok(Value::Null),
                     Ok(Some(release)) => {
                         let is_news = self.told.lock().unwrap().replace(release.version.clone()).as_ref() != Some(&release.version);
                         Ok(json!({ "state": "newer", "version": release.version, "notes": release.notes, "date": release.date, "isNews": is_news, "canInstall": false }))
@@ -112,6 +115,10 @@ impl Bridge {
                     Err(_) if at_start => Ok(Value::Null),
                     Err(e) => Err(e),
                 }
+            }
+            "skip_update" => {
+                *self.skipped.lock().unwrap() = Some(text("version"));
+                Ok(Value::Null)
             }
             "set_settings" => {
                 *self.settings.lock().unwrap() = serde_json::from_value(args["settings"].clone()).map_err(|e| e.to_string())?;
@@ -420,6 +427,7 @@ fn main() {
         settings: Mutex::new(settings),
         preferences: Mutex::default(),
         told: Mutex::default(),
+        skipped: Mutex::default(),
         terms_agreed: Mutex::default(),
         key: Mutex::new(std::env::var("QUESKAT_API_KEY").ok().filter(|k| !k.trim().is_empty())),
         is_first_run: Mutex::new(args.iter().any(|a| a == "--first-run")),

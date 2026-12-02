@@ -192,6 +192,8 @@ export const dialogs: typeof pattern = {
   },
   updateUnpacking: 'Die Signatur wird geprüft und die Version installiert. Danach startet der Editor neu…',
   updateLater: 'Später',
+  updateSkip: 'Diese Version überspringen',
+  updateSkipTitle: 'Der Editor weist beim Start nicht mehr auf diese Version hin. Eine neuere wird wieder gezeigt, und „Nach Updates suchen…“ findet diese weiterhin.',
   updateClose: 'Schließen',
   updateInstall: 'Installieren und neu starten',
   usageTitle: 'Darf der Editor sagen, dass er benutzt wird?',

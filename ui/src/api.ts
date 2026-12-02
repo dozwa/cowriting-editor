@@ -400,6 +400,8 @@ export const api = {
   checkForUpdate: () => invoke<UpdateFound>('check_for_update'),
   /** Fetches and installs the newer version the last check found, then starts the editor again. */
   installUpdate: () => invoke<void>('install_update'),
+  /** The author skips this version: the check at start says nothing more about it, until a newer one comes. */
+  skipUpdate: (version: string) => invoke<void>('skip_update', { version }),
   /** "Check for Updates…" was chosen in the menu at the top of the screen (macOS). */
   onUpdateAsked: (asked: () => void): (() => void) => {
     const listening = listen('update-asked', () => asked())

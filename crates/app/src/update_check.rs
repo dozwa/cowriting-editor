@@ -116,7 +116,25 @@ pub fn was_told(state_file: &Path, version: &str) -> bool {
 }
 
 pub fn told(state_file: &Path, version: &str) {
+    keep(state_file, "told", version);
+}
+
+/// Whether the author chose to skip this version: the check at start then says nothing about it.
+/// A newer one than it is news again, and the check by hand still shows it.
+pub fn is_skipped(state_file: &Path, version: &str) -> bool {
+    state(state_file)["update"]["skipped"].as_str() == Some(version)
+}
+
+pub fn skip(state_file: &Path, version: &str) {
+    keep(state_file, "skipped", version);
+}
+
+/// Notes a version under `what` in the state file, beside what else it holds.
+fn keep(state_file: &Path, what: &str, version: &str) {
     let mut json = state(state_file);
-    json["update"] = json!({ "told": version });
+    if !json["update"].is_object() {
+        json["update"] = json!({});
+    }
+    json["update"][what] = json!(version);
     let _ = crate::preferences::write_json(state_file, &queskat_core::stored::STATE, &json);
 }

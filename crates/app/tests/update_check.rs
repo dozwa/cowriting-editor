@@ -149,3 +149,20 @@ fn the_author_is_told_about_a_version_by_itself_once() {
     assert_eq!(kept["lastDocument"], "/somewhere/thesis.md", "what else the file holds stays");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_skipped_version_is_skipped_until_a_newer_one_comes() {
+    let folder = std::env::temp_dir().join(format!("queskat-update-skip-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let state = folder.join("state.json");
+    assert!(!update_check::is_skipped(&state, "0.2.3-alpha"));
+    update_check::told(&state, "0.2.3-alpha");
+    update_check::skip(&state, "0.2.3-alpha");
+    assert!(update_check::is_skipped(&state, "0.2.3-alpha"));
+    assert!(update_check::was_told(&state, "0.2.3-alpha"), "skipping keeps what the author was told");
+    assert!(!update_check::is_skipped(&state, "0.2.4-alpha"), "the next version is shown again");
+    update_check::told(&state, "0.2.4-alpha");
+    assert!(update_check::is_skipped(&state, "0.2.3-alpha"), "being told of another keeps the skipped one");
+    let _ = std::fs::remove_dir_all(&folder);
+}

@@ -202,6 +202,8 @@ export const dialogs = {
   },
   updateUnpacking: 'Checking the signature and installing. The editor starts again when it is done…',
   updateLater: 'Later',
+  updateSkip: 'Skip this version',
+  updateSkipTitle: 'The editor no longer tells you about this version at start. A newer one is shown again, and “Check for updates…” still finds this one.',
   updateClose: 'Close',
   updateInstall: 'Install and restart',
   usageTitle: 'May the editor say that it is used?',

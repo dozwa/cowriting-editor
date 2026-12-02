@@ -21,6 +21,9 @@ to a new heading with its version and date; the release workflow does that (see 
 - **"Check for Updates…" in the menu at the top of the screen** (macOS), below "About QuesKat".
   It opens the same dialog as the button in Settings under About, which stays the way on Windows
   and Linux. A version that does not check for updates has no such entry. (#33)
+- **A version can be skipped.** "Skip this version" in the update dialog stops the editor from
+  pointing to that version at start, as a notice or in the status bar. A newer one is shown
+  again, and "Check for updates…" still finds the skipped one. (#33)
 
 #### Fixed
 
