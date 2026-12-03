@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 export const dialogs = {
   // the file dialogs of the system
   fileMarkdown: 'Markdown',
+  fileLatex: 'LaTeX',
+  fileDocuments: 'Documents (Markdown, LaTeX)',
   fileBibliography: 'Bibliography',
   fileStyle: 'Reference style (CSL)',
   filePicture: 'Pictures',

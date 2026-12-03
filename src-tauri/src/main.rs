@@ -55,6 +55,11 @@ impl Editor {
     fn session(&self) -> Result<Arc<Session>, String> {
         self.session.lock().unwrap().clone().ok_or_else(|| "No document is open.".to_string())
     }
+
+    /// What the open document is written in; markdown where none is open.
+    fn format(&self) -> Format {
+        self.session.lock().unwrap().as_ref().map_or(Format::Markdown, |session| session.format())
+    }
 }
 
 /// When the editor was started.
@@ -669,14 +674,14 @@ fn link_file(editor: State<Editor>, path: String, personas: Vec<String>) -> Resu
 
 /// The words and characters of the selected part of the text, by the document's own rules. `from` and `to` are the editor's positions.
 #[tauri::command]
-fn count_selection(text: String, from: usize, to: usize) -> queskat_core::words::Counted {
-    queskat_core::words::count_selection(&text, from, to)
+fn count_selection(editor: State<Editor>, text: String, from: usize, to: usize) -> queskat_core::words::Counted {
+    queskat_core::words::count_selection(&text, from, to, editor.format())
 }
 
 /// The detail behind the count in the head of the window: the sections with their words, and what else the text holds.
 #[tauri::command]
-fn figures(text: String) -> queskat_core::words::Figures {
-    queskat_core::words::figures(&text)
+fn figures(editor: State<Editor>, text: String) -> queskat_core::words::Figures {
+    queskat_core::words::figures(&text, editor.format())
 }
 
 /// How the open document would name a picture the author chose.
@@ -775,7 +780,7 @@ fn open_document(app: tauri::AppHandle, editor: State<Editor>, path: String) -> 
     let (session, opened) = Session::open_in(Arc::new(DiskHost), &path, projects_folder(&app).as_deref())?;
     apply_here(&session, &read_file(&app).preferences);
     *editor.session.lock().unwrap() = Some(Arc::new(session));
-    editor.counted.lock().unwrap().opened(&opened.path, count_words(&opened.text, Format::Markdown));
+    editor.counted.lock().unwrap().opened(&opened.path, count_words(&opened.text, opened.format));
     if let Some(log) = DIAGNOSTICS.get() {
         log.keep_document_private(&opened.path);
         log.note_document("opened", &opened.text);
@@ -786,11 +791,11 @@ fn open_document(app: tauri::AppHandle, editor: State<Editor>, path: String) -> 
     Ok(opened)
 }
 
-/// A new, empty document at a path the author chose in the save dialog.
+/// A new document at a path the author chose in the save dialog: empty, or for a name that ends in `.tex` the few lines a LaTeX document needs.
 #[tauri::command]
 fn new_document(app: tauri::AppHandle, editor: State<Editor>, path: String) -> Result<Opened, String> {
     if !std::path::Path::new(&path).exists() {
-        std::fs::write(&path, "").map_err(|e| format!("{path} could not be created: {e}"))?;
+        std::fs::write(&path, queskat_app::new_document_text(&path)).map_err(|e| format!("{path} could not be created: {e}"))?;
     }
     open_document(app, editor, path)
 }
@@ -905,7 +910,7 @@ fn pictures_to_move(editor: State<Editor>, target: String, text: String) -> Resu
 fn save_document(editor: State<Editor>, text: String) -> Result<queskat_app::Saved, String> {
     let saved = noting_failure("save", &text, editor.session()?.save_checked(&text))?;
     if !saved.changed_outside {
-        editor.counted.lock().unwrap().saved(count_words(&text, Format::Markdown));
+        editor.counted.lock().unwrap().saved(count_words(&text, editor.format()));
     }
     Ok(saved)
 }
@@ -922,7 +927,7 @@ fn reload_document(editor: State<Editor>, unsaved: Option<String>) -> Result<Str
     let session = editor.session()?;
     let text = session.reload(unsaved.as_deref())?;
     // what someone else wrote is not counted as written here
-    editor.counted.lock().unwrap().opened(&session.workspace.sidecar.document, count_words(&text, Format::Markdown));
+    editor.counted.lock().unwrap().opened(&session.workspace.sidecar.document, count_words(&text, session.format()));
     Ok(text)
 }
 

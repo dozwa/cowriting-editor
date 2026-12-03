@@ -32,10 +32,14 @@ static INLINE_CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"`[^`\n]*`").
 static CITATION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[[^\]\n]*@[^\]\n]*\]|@[A-Za-z][\w:.-]*").unwrap());
 static REFERENCE_LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^.*(\b10\.\d{4,9}/\S+|https?://\S+).*$").unwrap());
 
+/// LaTeX's commands by their names, and with their keys those that cite or point somewhere: none of it is prose.
+static LATEX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\\(?:[A-Za-z]*[Cc]ite[A-Za-z]*|ref|eqref|pageref|autoref|cref|Cref|label)\*?(?:\[[^\]\n]*\])*\{[^}\n]*\}|\\[A-Za-z@]+\*?").unwrap());
+
 /// The text with everything that is never compared blanked out, byte for byte, so positions stay.
 fn masked(text: &str) -> String {
     let mut out = text.to_string();
-    for pattern in [&*FENCED, &*INLINE_CODE, &*REFERENCE_LINE, &*CITATION] {
+    for pattern in [&*FENCED, &*INLINE_CODE, &*REFERENCE_LINE, &*CITATION, &*LATEX] {
         out = pattern
             .replace_all(&out, |found: &regex::Captures| found[0].chars().map(|c| if c == '\n' { "\n".to_string() } else { " ".repeat(c.len_utf8()) }).collect::<String>())
             .into_owned();

@@ -4,7 +4,7 @@ import type { Finding } from './exportcheck'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions } from './api'
+import type { Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions } from './api'
 import { App, shownVersion } from './App'
 import { layoutInFrontMatter } from './dialogs'
 import type { Editor, EditorHandlers, Format, View } from './editor'
@@ -12,7 +12,10 @@ import { type Preferences, STANDARD } from './preferences'
 import { linkLines } from './text'
 
 /** What the stand-in editor was told, for the tests to read. */
-type Seen = { jumps: number[]; formats: Format[]; pictures: string[]; finds: number[]; view: View | null; cursors: [number, number][]; /** Where the mark of a drop was shown, null where it was taken away. */ drops: ({ x: number; y: number } | null)[]; /** What the real editor says when the selection changes. */ select(from: number, to: number): void; /** What the real editor says when a picture is pasted or dropped. */ picture(file: File): void; /** What the real editor says it found that the export reads differently, and what it was asked to mend. */ check(found: Finding[]): void; mends: Finding[] }
+type Seen = { /** What the editor was last told the document is written in. */ writing?: Writing; jumps: number[]; formats: Format[]; pictures: string[]; finds: number[]; view: View | null; cursors: [number, number][]; /** Where the mark of a drop was shown, null where it was taken away. */ drops: ({ x: number; y: number } | null)[]; /** What the real editor says when the selection changes. */ select(from: number, to: number): void; /** What the real editor says when a picture is pasted or dropped. */ picture(file: File): void; /** What the real editor says it found that the export reads differently, and what it was asked to mend. */ check(found: Finding[]): void; mends: Finding[] }
+
+/** A LaTeX document as the stand-in opens it. */
+const LATEX = '\\documentclass{article}\n\\begin{document}\n\\section{Method}\nWe recruited 48 subjects.\n\\end{document}\n'
 
 /** A text field in place of the real editor, which needs a browser's layout. */
 const plainEditor = (parent: HTMLElement, handlers: EditorHandlers): Editor & Seen => {
@@ -29,7 +32,7 @@ const plainEditor = (parent: HTMLElement, handlers: EditorHandlers): Editor & Se
   const jumps: number[] = []
   const formats: Format[] = []
   const pictures: string[] = []
-  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to), jumps, formats, pictures, finds: [], cursors: [], drops: [], view: null }
+  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), setFormat: writing => void (lastEditor.writing = writing), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to), jumps, formats, pictures, finds: [], cursors: [], drops: [], view: null }
   return lastEditor
 }
 let lastEditor: Editor & Seen
@@ -256,8 +259,10 @@ function standIn(options: { /** Headings of the second level the document has. *
     askBeforeClosing: async () => closing.answers.shift() ?? 'stay',
     openDocument: async path => {
       openPath = path
+      // a file that ends in .tex is a LaTeX document
+      if (path.endsWith('.tex')) return { path, name: last(path), text: LATEX, format: 'latex', language: 'en', orphans: [], notices: [] }
       const other = book !== null && last(path) !== 'thesis.md'
-      return { path, name: other ? last(path) : 'thesis.md', text: other ? `# ${last(path)}\n` : '# Thesis\n\nWe recruited 48 subjects.\n', language: 'en', orphans: options.orphans ?? [], notices: options.notices ?? [] }
+      return { path, name: other ? last(path) : 'thesis.md', text: other ? `# ${last(path)}\n` : '# Thesis\n\nWe recruited 48 subjects.\n', format: 'markdown', language: 'en', orphans: options.orphans ?? [], notices: options.notices ?? [] }
     },
     pickProject: async document => document.replace(/thesis\.md$/, 'book.queskat.json'),
     pickProjectFile: async folder => `${folder}/results.md`,
@@ -303,7 +308,7 @@ function standIn(options: { /** Headings of the second level the document has. *
     },
     adoptLog: async name => {
       calls.adopted.push(name)
-      return { path: '/work/thesis.md', name: 'thesis.md', text: '# Thesis\n\nWe recruited 48 subjects.\n', language: 'en', orphans: [], notices: [] }
+      return { path: '/work/thesis.md', name: 'thesis.md', text: '# Thesis\n\nWe recruited 48 subjects.\n', format: 'markdown', language: 'en', orphans: [], notices: [] }
     },
     pickMove: async () => '/work/drafts/chapter-1.md',
     openGuide: async which => void calls.pages.push(which),
@@ -315,9 +320,9 @@ function standIn(options: { /** Headings of the second level the document has. *
     picturesToMove: async () => options.picturesToMove ?? { inside: [], outside: [] },
     moveDocument: async (target, text, pictures) => {
       calls.moved.push(pictures === undefined ? [target, text] : [target, text, pictures])
-      return { path: target, name: 'chapter-1.md', text, language: 'en', orphans: [], notices: [] }
+      return { path: target, name: 'chapter-1.md', text, format: 'markdown', language: 'en', orphans: [], notices: [] }
     },
-    newDocument: async path => ({ path, name: 'new.md', text: '', language: 'en', orphans: [], notices: [] }),
+    newDocument: async path => ({ path, name: 'new.md', text: '', format: 'markdown', language: 'en', orphans: [], notices: [] }),
     saveDocument: async text => {
       // a file someone else wrote is not written over
       if (disk.theirs !== null) return { found: [], changedOutside: true }
@@ -3411,4 +3416,42 @@ test('keeping one’s own text lets the next save write over the file; a save th
   await user.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(calls.saved).toEqual([field.value]))
   expect(screen.getByText('saved')).toBeTruthy()
+})
+
+test('a LaTeX document is shown as LaTeX: the buttons write LaTeX, a source cites with \\cite, and what is markdown\'s alone is not offered', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn({ settings: { openAtStart: '/work/paper.tex', preferences: EVERY_TAB } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened('paper.tex')
+  // the editor is told what it shows
+  await waitFor(() => expect(lastEditor.writing).toBe('latex'))
+
+  // the buttons are LaTeX's: fewer, and each says what it writes
+  const bar = within(screen.getByRole('toolbar', { name: 'LaTeX' }))
+  expect(bar.getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Section', 'Subsection', 'Bold', 'Emphasis', 'List', 'Numbered list', 'Citation', 'Footnote', 'Comment out'])
+  expect(bar.getByRole('button', { name: 'Emphasis' }).getAttribute('title')).toContain('\\emph{emphasised}')
+  expect(screen.queryByRole('button', { name: 'How markdown works' })).toBeNull()
+  await user.click(bar.getByRole('button', { name: 'Section' }))
+  expect(lastEditor.formats).toEqual(['heading'])
+
+  // the source view and the export's hints are markdown's
+  expect(screen.queryByRole('button', { name: 'Source' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Export hints' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Line numbers' })).toBeTruthy()
+
+  // the export says why there is none, and opens no dialog
+  await user.click(screen.getByRole('button', { name: 'Export…' }))
+  expect(await screen.findByText(/A LaTeX document is not exported here: its PDF is made by LaTeX itself/)).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Dismiss' }))
+  expect(screen.queryByText(/is not exported here/)).toBeNull()
+})
+
+test('a markdown document keeps its buttons and views when LaTeX is around', async () => {
+  const { api } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await waitFor(() => expect(lastEditor.writing).toBe('markdown'))
+  expect(within(screen.getByRole('toolbar', { name: 'Markdown' })).getAllByRole('button')).toHaveLength(15)
+  expect(screen.getByRole('button', { name: 'Source' })).toBeTruthy()
 })

@@ -421,7 +421,7 @@ fn csl_ids(csl: &str) -> BTreeSet<String> {
 
 /// Which references the export uses: what Zotero gave for the cited keys (already written to `zotero_file`), then the document's own files.
 pub fn references(bibliography: &queskat_core::sources::Bibliography, document_text: &str, zotero: Option<(&str, &str)>) -> References {
-    let cited = cited_keys(document_text);
+    let cited = cited_keys(document_text, queskat_core::words::Format::Markdown);
     let from_zotero = zotero.map(|(_, csl)| csl_ids(csl)).unwrap_or_default();
     // pandoc reads BibTeX, CSL JSON and RIS; a PubMed export has no citekeys to cite by anyway
     let readable = bibliography.files.iter().filter(|file| file.error.is_none() && file.format != "MEDLINE");

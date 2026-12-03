@@ -1,0 +1,84 @@
+\documentclass[12pt]{article}
+
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{natbib}
+%\usepackage{times}
+\newcommand{\eg}{e.g.}
+
+\title{Walking Breaks and Attention:\\ A Field Study}
+\author{Ada Example\thanks{Corresponding author. E-mail: ada@example.org.}
+\and Ben Sample}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We test whether short walking breaks restore attention in office work. Two
+offices took part, and attention was measured before and after each break.
+\end{abstract}
+
+\section*{Introduction}
+
+Sitting for hours is the rule in office work~\cite{smith2020}. Whether a short
+walk helps is less clear than the popular press suggests.\footnote{For a review
+of the popular claims see \cite[p.~12]{lee2021}.} We ask one question: does a
+walk of ten minutes restore attention? % TODO sharpen this
+% \cite{ghost1999} was cut from this paragraph
+
+\section{Method}
+\label{sec:method}
+
+\subsection{Participants}
+
+We recruited 48 subjects from two offices; 10\% of them left the study early.
+Their mean age was $M = 34.2$ years, and the type\-setting of all materials
+followed the template \verb|\documentclass{article}| of the journal.
+
+\subsection[Procedure]{Procedure and Measures}
+
+Each session followed three steps:
+\begin{enumerate}
+\item a baseline test of attention,
+\item[Break] either a walk or a seated pause of ten minutes,
+\item a second test.
+\end{enumerate}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/design.pdf}
+\caption[Design]{The design of the study, with both conditions.}
+\label{fig:design}
+\end{figure}
+
+Attention scores were modelled as
+\begin{equation}
+y_{ij} = \beta_0 + \beta_1 x_{ij} + u_j + \varepsilon_{ij}
+\end{equation}
+where $x_{ij}$ marks the walking condition (see Figure~\ref{fig:design}).
+
+\begin{table}[ht]
+\caption{Mean attention scores by condition.}
+\begin{tabular}{lrr}
+Condition & Before & After \\
+Walking & 51.2 & 58.9 \\
+Seated & 50.8 & 51.4 \\
+\end{tabular}
+\end{table}
+
+\section{Results}
+
+Scores rose after walking and stayed flat after sitting, in line with
+earlier work \citep{smith2020,lee2021}. The effect was well-known to the
+participants' supervisors, who had read about it at \url{https://example.org/walks}.
+
+\begin{thebibliography}{9}
+
+\bibitem{smith2020} J.~Smith, Sitting and attention, \textit{Journal of
+Office Research} \textbf{12} (2020), 114--119. doi:10.1234/jor.2020.114
+
+\bibitem[Lee(2021)]{lee2021}
+K.~Lee, \emph{Walking at Work}, Example Press, Berlin, 2021.
+
+\end{thebibliography}
+\end{document}

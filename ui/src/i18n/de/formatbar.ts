@@ -19,6 +19,18 @@ export const formatbar: typeof pattern = {
     footnote: { name: 'Fußnote', writes: '^[Anmerkung]' },
     comment: { name: 'Auskommentieren', writes: '<!-- Text, der in der Datei bleibt und nicht exportiert wird -->' },
   },
+  toolbarLatex: 'LaTeX',
+  latex: {
+    heading: { name: 'Abschnitt', writes: '\\section{Überschrift}' },
+    subheading: { name: 'Unterabschnitt', writes: '\\subsection{Überschrift}' },
+    bold: { name: 'Fett', writes: '\\textbf{fett}' },
+    italic: { name: 'Hervorhebung', writes: '\\emph{hervorgehoben}' },
+    bullets: { name: 'Liste', writes: '\\begin{itemize} \\item … \\end{itemize}' },
+    numbers: { name: 'Nummerierte Liste', writes: '\\begin{enumerate} \\item … \\end{enumerate}' },
+    citation: { name: 'Zitat', writes: '\\cite{key}. Den Schlüssel finden Sie im Reiter Quellen' },
+    footnote: { name: 'Fußnote', writes: '\\footnote{Anmerkung}' },
+    comment: { name: 'Auskommentieren', writes: '% vor jeder Zeile: Sie bleibt in der Datei und wird nicht gesetzt' },
+  },
   intro: 'Markdown ist reiner Text mit ein paar Zeichen, die sagen, was etwas ist (eine Überschrift, eine Liste, ein Zitatblock), und die Datei bleibt in jedem Programm lesbar. Die Zeichen werden getippt oder von den Schaltflächen über dem Text geschrieben.',
   syntax: {
     headings: { what: 'Titel und Überschriften', typed: '# Titel\n## Überschrift\n### Unterüberschrift', note: '' },

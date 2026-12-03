@@ -10,7 +10,7 @@
 use crate::Session;
 use queskat_core::host::Host;
 use queskat_core::types::{LogEntry, RestoreEntry};
-use queskat_core::words::{count_text_words, Format};
+use queskat_core::words::count_text_words;
 use serde::Serialize;
 use std::sync::atomic::Ordering;
 
@@ -127,7 +127,7 @@ impl Session {
     /// The saved states, newest first.
     pub fn saved_states(&self) -> Vec<SavedState> {
         let (host, folder) = (self.workspace.host.as_ref(), self.states_folder());
-        let words = |id: &str| host.read(&format!("{folder}/{id}.md")).map_or(0, |text| count_text_words(&text, Format::Markdown));
+        let words = |id: &str| host.read(&format!("{folder}/{id}.md")).map_or(0, |text| count_text_words(&text, self.format()));
         kept(host, &folder).into_iter().rev().map(|(id, ts)| SavedState { words: words(&id), id, ts }).collect()
     }
 

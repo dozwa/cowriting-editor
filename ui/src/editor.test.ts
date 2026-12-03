@@ -400,3 +400,60 @@ test('the changes from one text to another leave the lines both have alone, at t
   expect(changesTo('one\ntwo\nthree\n', 'zero\none\ntwo\nthree\nfour\n')).toEqual([{ from: 0, to: 0, insert: 'zero\n' }, { from: 14, to: 14, insert: 'four\n' }])
   expect(changesTo('same', 'same')).toEqual([])
 })
+
+/** The same on a LaTeX document. */
+function editingLatex(marked: string) {
+  const made = editing(marked)
+  made.editor.setFormat('latex')
+  return made
+}
+
+test('in a LaTeX document the buttons write LaTeX, and a second press takes it off again', () => {
+  const { after, parent } = editingLatex('A [strong] claim.')
+  expect(after('bold')).toBe('A \\textbf{[strong]} claim.')
+  expect(after('bold')).toBe('A [strong] claim.')
+  expect(after('italic')).toBe('A \\emph{[strong]} claim.')
+  expect(after('footnote')).toBe('A \\emph{\\footnote{[strong]}} claim.')
+  // the source is shown as it is: nothing styled away, no markdown view
+  expect(parent.querySelector('.cm-latex')).not.toBeNull()
+  expect(parent.querySelector('.tex-command')!.textContent).toBe('\\emph')
+
+  expect(editingLatex('Text.\n[]\n').after('heading')).toBe('Text.\n\\section{[Heading]}\n')
+  // the example goes with its command
+  const section = editingLatex('[]')
+  section.after('subheading')
+  expect(section.after('subheading')).toBe('[]')
+  expect(editingLatex('See[].').after('citation')).toBe('See\\cite{[]}.')
+  // what markdown has and LaTeX does not writes nothing
+  expect(editingLatex('A [word].').after('table')).toBe('A [word].')
+  expect(editingLatex('A [word].').after('title')).toBe('A [word].')
+})
+
+test('in a LaTeX document lists are environments and a comment is a % before each line', () => {
+  expect(editingLatex('[one\ntwo]\n').after('bullets')).toBe('\\begin{itemize}\n\\item one\n\\item two[]\n\\end{itemize}\n')
+  expect(editingLatex('Some text.[]\n').after('numbers')).toBe('Some text.\n\\begin{enumerate}\n\\item []\n\\end{enumerate}\n')
+  const lines = editingLatex('keep\n[  one\n\ntwo]\n')
+  lines.after('comment')
+  expect(lines.editor.getText()).toBe('keep\n  % one\n\n% two\n')
+  lines.after('comment')
+  expect(lines.editor.getText()).toBe('keep\n  one\n\ntwo\n')
+})
+
+test('a LaTeX document has no places the export reads differently, and a markdown one has them again', () => {
+  const told: string[][] = []
+  const parent = document.createElement('div')
+  document.body.append(parent)
+  const editor = createEditor(parent, { onChange: () => {}, onPaste: () => {}, onChecked: found => void told.push(found.map(finding => finding.rule)) })
+  editor.setText('Some text.\n- one\n- two\n')
+  expect(told[told.length - 1]).toEqual(['listNeedsEmptyLine'])
+  editor.setFormat('latex')
+  expect(told[told.length - 1]).toEqual([])
+  expect(parent.querySelector('.cm-export-differs')).toBeNull()
+  // the author's choice of the source view does not style LaTeX as markdown's source
+  editor.setView({ lineNumbers: false, source: true, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true, joinLines: false })
+  expect(parent.querySelector('.cm-source')).toBeNull()
+  expect(parent.querySelector('.cm-latex')).not.toBeNull()
+  editor.setFormat('markdown')
+  expect(told[told.length - 1]).toEqual(['listNeedsEmptyLine'])
+  expect(parent.querySelector('.cm-source')).not.toBeNull()
+})

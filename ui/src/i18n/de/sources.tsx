@@ -12,6 +12,7 @@ export const sources: typeof pattern = {
   citesWithoutFile: n => `Ihr Text zitiert ${n} ${n === 1 ? 'Literaturangabe' : 'Literaturangaben'}, und es gibt keine Literaturdatei. Beim Export schlägt der Editor in Zotero nach, wenn es läuft; was er dort nicht findet, bleibt im Text, wie Sie es getippt haben.`,
   notInBibliography: keys => <>Nicht in Ihrem Literaturverzeichnis: {keys}</>,
   styleHeading: 'Zitierstil',
+  latexStyle: 'In einem LaTeX-Dokument setzt LaTeX das Literaturverzeichnis, in dem Stil, den das Dokument selbst nennt (Klasse, \\bibliographystyle oder biblatex). Hier gibt es nichts zu wählen.',
   noStyle: 'Keiner gewählt: Quellenangaben und Literaturverzeichnis werden in Harvard (Cite Them Right; Autor und Jahr) exportiert, dem Stil, den der Editor mitbringt.',
   noStyleMore: example => <>Für APA, Vancouver oder den Stil Ihrer Zeitschrift eine Stildatei (.csl) auswählen oder im Kopfbereich des Dokuments eine nennen ({example}).</>,
   takeOffStyle: 'Entfernen: zurück zum Standardstil',

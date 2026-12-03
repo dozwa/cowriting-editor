@@ -39,8 +39,9 @@ journal expects a disclosure. And anyone revising a draft with critical readers 
 else reads it.
 
 It is not for quick notes, for having text written for you (the AI declines, and what it writes
-anyway ends up in the disclosure), for reviewing other people's manuscripts, for writing together
-(#1) or for LaTeX documents (#2).
+anyway ends up in the disclosure), for reviewing other people's manuscripts or for writing together
+(#1). LaTeX documents (`.tex`) are opened and worked on as they are; their PDF is built by LaTeX,
+in Overleaf or on your computer, and not yet by the editor (#2).
 
 ## Getting it
 

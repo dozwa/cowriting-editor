@@ -8,8 +8,10 @@ import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/lang
 import { Annotation, Compartment, EditorSelection, EditorState, Facet, type Range, StateEffect, StateField, Transaction } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, lineNumbers, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
+import type { Writing } from './api'
 import { exportCheck, type Finding, mended } from './exportcheck'
 import { exportView, exportViewConfig } from './exportview'
+import { formatLatex, latexLanguage, latexStyles } from './latex'
 import { openSearch, searching } from './search'
 
 const styles = HighlightStyle.define([
@@ -237,14 +239,19 @@ const dropPlace = StateField.define<number | null>({
   provide: field => EditorView.decorations.from(field, place => (place === null ? Decoration.none : Decoration.set([dropMark.range(place)]))),
 })
 
+/** Whether the text is LaTeX: then nothing of what holds for markdown alone is looked for in it. */
+const inLatex = Facet.define<boolean, boolean>({ combine: values => values[0] ?? false })
+
 /** A place the export will read differently from what this view shows: marked, and said in the status bar. */
 const differs = Decoration.mark({ class: 'cm-export-differs' })
 /** Whether lines that run together are checked; an author who breaks lines on purpose switches that off. */
 const linesChecked = Facet.define<boolean, boolean>({ combine: values => values[0] ?? true })
-const checked = (state: EditorState) => exportCheck(state.doc.toString()).filter(finding => state.facet(linesChecked) || finding.rule !== 'linesRunTogether')
+// the export is of markdown: a LaTeX document has no such places
+const checked = (state: EditorState) => (state.facet(inLatex) ? [] : exportCheck(state.doc.toString()).filter(finding => state.facet(linesChecked) || finding.rule !== 'linesRunTogether'))
 const exportDifferences = StateField.define<Finding[]>({
   create: checked,
-  update: (found, transaction) => (transaction.docChanged || transaction.startState.facet(linesChecked) !== transaction.state.facet(linesChecked) ? checked(transaction.state) : found),
+  update: (found, transaction) =>
+    transaction.docChanged || transaction.startState.facet(linesChecked) !== transaction.state.facet(linesChecked) || transaction.startState.facet(inLatex) !== transaction.state.facet(inLatex) ? checked(transaction.state) : found,
 })
 /** The underlines of those places; the author can switch them off (#72). */
 const differsMarked = EditorView.decorations.from(exportDifferences, found => Decoration.set(found.filter(finding => finding.to > finding.from).map(finding => differs.range(finding.from, finding.to)), true))
@@ -315,6 +322,8 @@ const fromOutside = Annotation.define<boolean>()
 export type Editor = {
   getText(): string
   setText(text: string): void
+  /** Says what the document is written in. A LaTeX document is shown as its source, and the buttons write LaTeX. */
+  setFormat(writing: Writing): void
   /** Puts another text in place of the present one where the two differ, and nowhere else: the cursor, the place on the screen and what can be undone stay. Not a change of the author's, so `onChange` is not called. */
   replaceText(text: string): void
   /** Puts text where the cursor is, in place of what is selected. */
@@ -351,7 +360,11 @@ export type EditorHandlers = {
 }
 
 export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Editor {
-  const [numbering, styling, spelling, marking, lining, setting] = [new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment()]
+  const [numbering, styling, spelling, marking, lining, setting, speaking] = [new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment()]
+  // what the document is written in, and whether the author asked for the plain source: together they say how the text is styled
+  let [isLatex, isSource] = [false, false]
+  // a YAML block at the top of a markdown document is front matter, not a heading
+  const spoken = () => (isLatex ? [latexLanguage, syntaxHighlighting(latexStyles), inLatex.of(true)] : [yamlFrontmatter({ content: markdown({ base: markdownLanguage }) }), syntaxHighlighting(styles)])
   // each picture is fetched once while the document is open; a changed file shows after it is opened again
   const pictures = new Map<string, Promise<string | null>>()
   const loadPicture =
@@ -364,6 +377,8 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
         }
   const viewSetting = (joinLines: boolean) => exportViewConfig.of({ joinLines, loadPicture })
   const styled = [livePreview, exportView]
+  // LaTeX is shown as it is written, in the text's own type; markdown's source on request, in the type of code
+  const styledNow = () => (isLatex ? EditorView.editorAttributes.of({ class: 'cm-latex' }) : isSource ? EditorView.editorAttributes.of({ class: 'cm-source' }) : styled)
   const attributes = (spellcheck: boolean, language: string) => EditorView.contentAttributes.of({ spellcheck: String(spellcheck), lang: language, 'aria-label': 'Document' })
   const view = new EditorView({
     parent,
@@ -377,9 +392,7 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
           ...defaultKeymap,
           ...historyKeymap,
         ]),
-        // a YAML block at the top is front matter, not a heading
-        yamlFrontmatter({ content: markdown({ base: markdownLanguage }) }),
-        syntaxHighlighting(styles),
+        speaking.of(spoken()),
         numbering.of([]),
         styling.of(styled),
         setting.of(viewSetting(false)),
@@ -392,14 +405,15 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
         EditorView.domEventHandlers({
           paste(event) {
             const picture = pictureIn(event.clipboardData)
-            if (picture === null || handlers.onPicture === undefined) return false
+            // a picture is put into markdown with one line; in LaTeX it is the author's to place, with the packages their document has
+            if (picture === null || handlers.onPicture === undefined || isLatex) return false
             event.preventDefault()
             handlers.onPicture(picture)
             return true
           },
           drop(event, view) {
             const picture = pictureIn(event.dataTransfer)
-            if (picture === null || handlers.onPicture === undefined) return false
+            if (picture === null || handlers.onPicture === undefined || isLatex) return false
             event.preventDefault()
             const at = view.posAtCoords({ x: event.clientX, y: event.clientY })
             if (at !== null) view.dispatch({ selection: { anchor: at } })
@@ -430,6 +444,11 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
   return {
     getText: () => view.state.doc.toString(),
     setText: text => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: 0 } }),
+    setFormat: writing => {
+      if ((writing === 'latex') === isLatex) return
+      isLatex = writing === 'latex'
+      view.dispatch({ effects: [speaking.reconfigure(spoken()), styling.reconfigure(styledNow())] })
+    },
     replaceText: text => {
       const changes = changesTo(view.state.doc.toString(), text)
       if (changes.length > 0) view.dispatch({ changes, annotations: [fromOutside.of(true), Transaction.addToHistory.of(false)] })
@@ -443,12 +462,14 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
       view.dispatch({ selection: { anchor: target.from }, effects: EditorView.scrollIntoView(target.from, { y: 'center' }) })
       view.focus()
     },
-    format: (kind, picture) => format(view, kind, picture),
+    format: (kind, picture) => (isLatex ? formatLatex(view, kind) : format(view, kind, picture)),
     find: () => openSearch(view),
-    setView: ({ lineNumbers: isNumbered, source, spellcheck, language, exportMarks, checkLineBreaks, joinLines }) =>
+    setView: ({ lineNumbers: isNumbered, source, spellcheck, language, exportMarks, checkLineBreaks, joinLines }) => {
+      isSource = source
       view.dispatch({
-        effects: [numbering.reconfigure(isNumbered ? lineNumbers() : []), styling.reconfigure(source ? EditorView.editorAttributes.of({ class: 'cm-source' }) : styled), spelling.reconfigure(attributes(spellcheck, language)), marking.reconfigure(exportMarks ? differsMarked : []), lining.reconfigure(linesChecked.of(checkLineBreaks)), setting.reconfigure(viewSetting(joinLines))],
-      }),
+        effects: [numbering.reconfigure(isNumbered ? lineNumbers() : []), styling.reconfigure(styledNow()), spelling.reconfigure(attributes(spellcheck, language)), marking.reconfigure(exportMarks ? differsMarked : []), lining.reconfigure(linesChecked.of(checkLineBreaks)), setting.reconfigure(viewSetting(joinLines))],
+      })
+    },
     cursorAt: (x, y) => {
       const at = view.posAtCoords({ x, y })
       if (at !== null) view.dispatch({ selection: { anchor: at } })

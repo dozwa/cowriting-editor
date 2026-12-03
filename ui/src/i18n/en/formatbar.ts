@@ -18,6 +18,19 @@ export const formatbar = {
     footnote: { name: 'Footnote', writes: '^[note]' },
     comment: { name: 'Comment out', writes: '<!-- text that stays in the file and is not exported -->' },
   },
+  toolbarLatex: 'LaTeX',
+  // what the buttons write in a LaTeX document: only what LaTeX itself knows
+  latex: {
+    heading: { name: 'Section', writes: '\\section{Heading}' },
+    subheading: { name: 'Subsection', writes: '\\subsection{Heading}' },
+    bold: { name: 'Bold', writes: '\\textbf{bold}' },
+    italic: { name: 'Emphasis', writes: '\\emph{emphasised}' },
+    bullets: { name: 'List', writes: '\\begin{itemize} \\item … \\end{itemize}' },
+    numbers: { name: 'Numbered list', writes: '\\begin{enumerate} \\item … \\end{enumerate}' },
+    citation: { name: 'Citation', writes: '\\cite{key}. The Sources tab finds the key' },
+    footnote: { name: 'Footnote', writes: '\\footnote{note}' },
+    comment: { name: 'Comment out', writes: '% before each line: it stays in the file and is not set' },
+  },
   intro: 'Markdown is plain text with a few marks that say what something is (a heading, a list, a quotation), and the file stays readable in any program. You type the marks, or let the buttons above the text write them.',
   // the marks worth knowing: `typed` is what the author types, an empty `note` is not shown
   syntax: {

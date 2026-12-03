@@ -12,6 +12,7 @@ export const sources = {
   citesWithoutFile: (n: number) => `Your text cites ${n} ${n === 1 ? 'reference' : 'references'}, and there is no bibliography file. At export the editor looks in Zotero, if it is running; what it does not find there stays in the text as you typed it.`,
   notInBibliography: (keys: ReactNode) => <>Not in your bibliography: {keys}</>,
   styleHeading: 'Reference style',
+  latexStyle: 'In a LaTeX document the references are set by LaTeX, in the style the document itself names (its class, \\bibliographystyle or biblatex). There is nothing to choose here.',
   noStyle: 'None chosen: citations and the reference list are exported in Harvard (Cite Them Right; author and year), the style built into the editor.',
   noStyleMore: (example: ReactNode) => <>Choose a style file (.csl) for APA, Vancouver or your journal's own, or name one in the document's front matter ({example}).</>,
   takeOffStyle: 'Take off: back to the standard style',

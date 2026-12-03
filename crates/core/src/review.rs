@@ -9,7 +9,7 @@ use crate::scope::{day_number, numbered_text, parse_check, parse_scope, scope_ch
 use crate::turn::{TurnError, Workspace};
 use crate::types::{LogEntry, PromptEntry, ResponseEntry};
 use crate::watch::{parse_hints, watch_excerpt, watch_system, Pace, KEEP_HINTS, WATCH_DEFAULT};
-use crate::words::{changed_paragraphs, Format};
+use crate::words::changed_paragraphs;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -182,7 +182,8 @@ pub async fn live_review(
     };
     // what is commented out is not the text that will be read: it is not reviewed, and taking a
     // comment's marks off makes its text new
-    let changed = changed_paragraphs(&crate::text::without_comments(&baseline), &crate::text::without_comments(document), Format::Markdown);
+    let format = workspace.sidecar.format();
+    let changed = changed_paragraphs(&crate::text::without_comments(&baseline, format), &crate::text::without_comments(document, format), format);
     if changed.is_empty() {
         return Ok(LiveOutcome::Unchanged);
     }

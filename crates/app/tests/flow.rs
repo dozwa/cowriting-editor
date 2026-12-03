@@ -498,7 +498,7 @@ async fn the_authors_references_are_read_searched_and_checked_but_never_written(
     let last = session.check_references_part(&OneRecord, text, 2 * step, false).await.unwrap();
     assert_eq!(last.checked.rows, checked.rows);
     // only what the document cites: far fewer questions to Crossref for a text that cites little of a large library
-    let cited = queskat_core::sources::cited_keys(text);
+    let cited = queskat_core::sources::cited_keys(text, queskat_core::words::Format::Markdown);
     let only = session.check_references_part(&OneRecord, text, 0, true).await.unwrap();
     assert!(only.total < 9 && only.total > 0, "{} of 9", only.total);
     assert!(only.checked.rows.iter().all(|row| cited.contains(&row.key)));

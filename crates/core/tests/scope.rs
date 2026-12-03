@@ -58,7 +58,7 @@ fn progress_is_measured_as_the_plugin_measures_it() {
         let document = case["text"].as_str().map(String::from).unwrap_or_else(|| read(&format!("documents/{}", text(case, "document"))));
         let checked: BTreeMap<String, Checked> = serde_json::from_value(case["checked"].clone()).unwrap();
         let today = case["today"].as_str().unwrap_or(text(&cases, "today"));
-        same(scope_progress(&plan, &document, &checked, case["checkedAt"].as_str(), today), golden, text(case, "name"));
+        same(scope_progress(&plan, &document, queskat_core::words::Format::Markdown, &checked, case["checkedAt"].as_str(), today), golden, text(case, "name"));
     }
 }
 

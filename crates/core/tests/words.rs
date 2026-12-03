@@ -89,7 +89,7 @@ fn selected(marked: &str) -> (usize, usize, usize) {
     let (from, to) = (marked.find("[[").unwrap(), marked.find("]]").unwrap() - 2);
     let text = marked.replacen("[[", "", 1).replacen("]]", "", 1);
     let units = |bytes: usize| text[..bytes].encode_utf16().count();
-    let Counted { words, chars } = count_selection(&text, units(from), units(to));
+    let Counted { words, chars } = count_selection(&text, units(from), units(to), Format::Markdown);
     (words, chars.with_spaces, chars.without_spaces)
 }
 
@@ -98,11 +98,11 @@ fn a_selection_of_plain_text_counts_its_words_and_characters() {
     assert_eq!(selected("The [[sample was small]]. More follows."), (3, 16, 14));
     // the whole text selected is the count of the document
     let text = "---\ntitle: Try\n---\n\n# Heading\n\nA first **bold** line with a [link](https://example.org/long/address).\n\n<!-- aside -->\n\nA third line.\n";
-    let all = count_selection(text, 0, text.encode_utf16().count());
+    let all = count_selection(text, 0, text.encode_utf16().count(), Format::Markdown);
     assert_eq!((all.words, all.chars), (queskat_core::words::count_text_words(text, Format::Markdown), count_chars(text, Format::Markdown)));
     // nothing selected, or the ends the other way round
     assert_eq!(selected("The [[]]sample."), (0, 0, 0));
-    assert_eq!(count_selection("The sample was small.", 10, 4), count_selection("The sample was small.", 4, 10));
+    assert_eq!(count_selection("The sample was small.", 10, 4, Format::Markdown), count_selection("The sample was small.", 4, 10, Format::Markdown));
     // positions are counted as the editor counts them: an emoji is two units there, and one character here
     assert_eq!(selected("Größe 🙂 [[zählt 🙂 hier]] nicht."), (2, 12, 10));
 }
@@ -145,21 +145,21 @@ fn the_words_of_a_selection_are_counted_as_the_documents_are_so_the_parts_add_up
     let whole = count_text_words(text, Format::Markdown);
     let units = text.encode_utf16().count();
     // five words, cut at a space inside the link's text: the address is none of them
-    let (first, second) = (count_selection(text, 0, 13).words, count_selection(text, 13, units).words);
+    let (first, second) = (count_selection(text, 0, 13, Format::Markdown).words, count_selection(text, 13, units, Format::Markdown).words);
     assert_eq!((whole, first, second), (5, 3, 2));
-    assert_eq!(count_selection(text, 30, 41).words, 0);
+    assert_eq!(count_selection(text, 30, 41, Format::Markdown).words, 0);
 }
 
 #[test]
 fn the_detail_of_a_count_names_the_sections_and_what_else_the_text_holds() {
     use queskat_core::words::{figures, SectionCount};
     let text = "---\ntitle: Breaks\n---\nA line before any heading.\n\n# Walking breaks\n\nWe asked 48 people [@smith2020; @lee2021], as @lee2021 did.[^1]\n\n![The office](images/office.png)\n\n## Methods ##\n\nFour weeks.^[Not five.]\n\n| Office | People |\n|:--|--:|\n| A | 24 |\n\n<!-- ## A heading in a comment\n![nothing](x.png) -->\n\n```\n# not a heading\n| a | b |\n|---|---|\n```\n\n## Results\n\n[^1]: In two offices.\n";
-    let found = figures(text);
+    let found = figures(text, Format::Markdown);
     assert_eq!(found.sections.iter().map(|section| (section.title.as_str(), section.level)).collect::<Vec<_>>(), [("", 0), ("Walking breaks", 1), ("Methods", 2), ("Results", 2)]);
     assert_eq!(found.sections[0].words, 5);
     assert_eq!(found.sections[2].words, 8, "the words of a table and of a note in the text count where they stand");
     assert_eq!((found.pictures, found.tables, found.cited, found.footnotes), (1, 1, 2, 2));
     // a text without headings is one part without a name; an empty one has none
-    assert_eq!(figures("Only this.").sections, [SectionCount { title: String::new(), level: 0, words: 2 }]);
-    assert!(figures("").sections.is_empty());
+    assert_eq!(figures("Only this.", Format::Markdown).sections, [SectionCount { title: String::new(), level: 0, words: 2 }]);
+    assert!(figures("", Format::Markdown).sections.is_empty());
 }

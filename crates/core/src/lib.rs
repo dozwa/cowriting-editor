@@ -10,6 +10,7 @@ pub mod contract;
 pub mod disclosure;
 pub mod guard;
 pub mod host;
+pub mod latex;
 pub mod log;
 pub mod paste_tracking;
 pub mod personas;

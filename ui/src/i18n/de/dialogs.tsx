@@ -2,6 +2,8 @@ import type { dialogs as pattern } from '../en/dialogs'
 
 export const dialogs: typeof pattern = {
   fileMarkdown: 'Markdown',
+  fileLatex: 'LaTeX',
+  fileDocuments: 'Dokumente (Markdown, LaTeX)',
   fileBibliography: 'Literaturverzeichnis',
   fileStyle: 'Zitierstil (CSL)',
   filePicture: 'Bilder',

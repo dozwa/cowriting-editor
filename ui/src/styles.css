@@ -264,6 +264,9 @@ dialog:has(.syntax) { width: min(44rem, calc(94vw / var(--ui-zoom, 1))); }
 .md-code { font-family: var(--mono); font-size: 0.85em; background: var(--desk); border-radius: var(--radius-small); }
 .md-link { text-decoration: underline; text-decoration-color: var(--soft); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .md-url, .md-mark, .md-comment { color: var(--soft); }
+/* LaTeX: the commands and what is no prose stand back, so that the text is read */
+.tex-command, .tex-mark { color: var(--soft); }
+.tex-command { font-family: var(--mono); font-size: 0.86em; }
 .md-quote { color: var(--soft); font-style: italic; }
 /* front matter is settings, not prose */
 .page .cm-line.md-table { font-family: var(--mono); font-size: 0.8em; line-height: 2.1; }

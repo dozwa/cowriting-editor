@@ -64,12 +64,30 @@ pub struct Opened {
     pub path: String,
     pub name: String,
     pub text: String,
+    /// What the document is written in: 'markdown' or 'latex', by its name.
+    pub format: Format,
     /// The manuscript's language, 'en' or 'de'.
     pub language: String,
     /// AI logs in this folder whose document is gone, offered when this document has none: it may be that document, renamed.
     pub orphans: Vec<Orphan>,
     /// Stored files that could not be read and were set aside, or that a newer editor wrote.
     pub notices: Vec<queskat_core::stored::Notice>,
+}
+
+/// Why a LaTeX document is not exported: the export is pandoc's reading of markdown.
+pub const NO_LATEX_EXPORT: &str =
+    "A LaTeX document is not exported here: its PDF is made by LaTeX itself, from the document's own class and packages. Build it in Overleaf, or with the LaTeX on this computer.";
+
+/// What a new LaTeX document starts with, so that it is one LaTeX can set at once.
+pub const NEW_LATEX: &str = "\\documentclass{article}\n\n\\begin{document}\n\n\n\n\\end{document}\n";
+
+/// What a new document starts with, by its name: nothing for markdown.
+pub fn new_document_text(path: &str) -> &'static str {
+    if Format::of(path) == Format::Latex {
+        NEW_LATEX
+    } else {
+        ""
+    }
 }
 
 /// What a save did.
@@ -623,7 +641,15 @@ impl Session {
         let orphans = if workspace.sidecar.info(workspace.host.as_ref()).is_some() { Vec::new() } else { orphans_of(&workspace, &raw) };
         // the window works with `\n` between lines; a save gives the file its own endings back
         let text = disk::lf(&raw);
-        let opened = Opened { path: path.to_string(), name: workspace.sidecar.name.clone(), text, language: workspace.language.clone(), orphans, notices };
+        let opened = Opened {
+            path: path.to_string(),
+            name: workspace.sidecar.name.clone(),
+            format: workspace.sidecar.format(),
+            text,
+            language: workspace.language.clone(),
+            orphans,
+            notices,
+        };
         // live review left on: what is in the document now is the baseline, as when it is turned on
         let baseline = LiveSettings::load(&workspace).is_on.then(|| opened.text.clone());
         let live = Mutex::new(LiveState { baseline, ..Default::default() });
@@ -640,6 +666,11 @@ impl Session {
         session.remember_place();
         session.refresh_linked();
         Ok((session, opened))
+    }
+
+    /// What the document is written in: markdown or LaTeX, by its name.
+    pub fn format(&self) -> Format {
+        self.workspace.sidecar.format()
     }
 
     /// The log's folder notes where its document lies. When document and log are moved together
@@ -694,7 +725,7 @@ impl Session {
         } else {
             self.workspace.sidecar.ensure(host, &written).map_err(error)?;
             self.remember_place();
-            let changed = changed_paragraphs(&before, text, Format::Markdown);
+            let changed = changed_paragraphs(&before, text, self.format());
             self.log_ai_text(changed.iter().map(|p| (p.text.as_str(), p.start)), "typed", text)?
         };
         // after the log has what this save found: a state's moment is what the log is set back to with it
@@ -820,7 +851,7 @@ impl Session {
         let today = self.workspace.host.now();
         let progress = read_plan(&self.workspace).map(|plan| {
             let (points, at) = check.map(|c| (c.points, Some(c.ts))).unwrap_or_default();
-            scope_progress(&plan, document_text, &points, at.as_deref(), today.get(..10).unwrap_or(&today))
+            scope_progress(&plan, document_text, self.format(), &points, at.as_deref(), today.get(..10).unwrap_or(&today))
         });
         let (plan, holds_all) = (queskat_core::scope::parse_scope(&text), queskat_core::scope::fields_hold(&text));
         ScopeView { text, template: SCOPE_TEMPLATE.to_string(), template_de: SCOPE_TEMPLATE_DE.to_string(), progress, plan, holds_all }
@@ -849,7 +880,7 @@ impl Session {
     pub fn sources_view(&self, document_text: &str) -> SourcesView {
         let host = self.workspace.host.as_ref();
         let bibliography = load_bibliography(host, &self.workspace.sidecar, document_text);
-        let cited = cited_keys(document_text);
+        let cited = cited_keys(document_text, self.format());
         // a key the files do not hold is only missing when there are files to hold it
         let missing = if bibliography.files.is_empty() {
             Vec::new()
@@ -926,6 +957,9 @@ impl Session {
     /// cited keys, as CSL JSON; without it only the document's bibliography files are used.
     /// With `pdf.whole_project`, for a file of a project, the export is of all its files in their order.
     pub fn export_document(&self, format: FileFormat, target: &str, document_text: &str, zotero: Option<&str>, pdf: &PdfChoice) -> Result<DocumentExport, String> {
+        if self.format() == Format::Latex {
+            return Err(NO_LATEX_EXPORT.into());
+        }
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         export::check_target(format, target, &sidecar.document)?;
         let whole = self.whole_text(pdf, document_text)?;
@@ -1012,7 +1046,14 @@ impl Session {
         let warnings = made?;
         // Typst sets what it has no typeface for in another one and says nothing; a LaTeX stops, and its words were passed on above
         let missing_fonts = if matches!((format, &engine), (FileFormat::Pdf, Some(("typst", _)))) { export::fonts_not_here(&layout.fonts()) } else { Vec::new() };
-        Ok(DocumentExport { path: target.to_string(), cited: cited_keys(document_text).len(), from_zotero: used.from_zotero, missing: used.missing, warnings, missing_fonts })
+        Ok(DocumentExport {
+            path: target.to_string(),
+            cited: cited_keys(document_text, Format::Markdown).len(),
+            from_zotero: used.from_zotero,
+            missing: used.missing,
+            warnings,
+            missing_fonts,
+        })
     }
 
     /// How this project's exports are set, when that was ever chosen here: a call for papers asks for a
@@ -1054,10 +1095,14 @@ impl Session {
 
     /// The export with the references looked up in the author's Zotero, when it is running.
     pub async fn export_document_online(&self, format: FileFormat, target: &str, document_text: &str, pdf: &PdfChoice) -> Result<DocumentExport, String> {
+        // refused before anything is asked of Zotero
+        if self.format() == Format::Latex {
+            return Err(NO_LATEX_EXPORT.into());
+        }
         // of the whole project, the keys every file cites
         let whole = self.whole_text(pdf, document_text)?;
         let document_text_cited = whole.as_ref().map_or(document_text, |whole| whole.text.as_str());
-        let cited: Vec<String> = cited_keys(document_text_cited).into_iter().collect();
+        let cited: Vec<String> = cited_keys(document_text_cited, self.format()).into_iter().collect();
         let zotero = queskat_backends::lookup::better_bibtex_export(&cited).await;
         self.export_document(format, target, document_text, zotero.as_ref().map(|(csl, _)| csl.as_str()), pdf)
     }
@@ -1119,7 +1164,7 @@ impl Session {
     pub async fn check_references_part(&self, references: &dyn References, document_text: &str, from: usize, is_cited_only: bool) -> Result<CheckedPart, String> {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         let bibliography = load_bibliography(host, sidecar, document_text);
-        let cited = cited_keys(document_text);
+        let cited = cited_keys(document_text, self.format());
         let entries: Vec<_> = bibliography.entries.into_iter().filter(|entry| !is_cited_only || (!entry.derived && cited.contains(&entry.key))).collect();
         if entries.is_empty() {
             return Err(if is_cited_only {
@@ -1413,8 +1458,12 @@ impl Session {
         if std::path::Path::new(target) == std::path::Path::new(&sidecar.document) {
             return Err("That is where the document already is.".into());
         }
-        let lower = target.to_lowercase();
-        if !(lower.ends_with(".md") || lower.ends_with(".markdown")) {
+        // a document stays what it is written in: a new name does not make markdown of LaTeX
+        if self.format() == Format::Latex {
+            if Format::of(target) != Format::Latex {
+                return Err("The document is LaTeX: it needs a name that ends in .tex.".into());
+            }
+        } else if !project_files::is_markdown(target) {
             return Err("The document needs a name that ends in .md.".into());
         }
         if host.exists(&to.dir()) {
@@ -1803,8 +1852,8 @@ impl Session {
             ai_text,
             external,
             saved_states: self.saved_state_count(),
-            words: count_text_words(document_text, Format::Markdown),
-            chars: count_chars(document_text, Format::Markdown),
+            words: count_text_words(document_text, self.format()),
+            chars: count_chars(document_text, self.format()),
         })
     }
 
@@ -1840,7 +1889,10 @@ impl Session {
         let path = std::path::Path::new(&beside);
         let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
         let lower = name.to_lowercase();
-        let stem = [".queskat.json", ".json", ".markdown", ".md"].iter().find(|ending| lower.ends_with(*ending)).map_or(name.as_str(), |ending| &name[..name.len() - ending.len()]);
+        let stem = [".queskat.json", ".json", ".markdown", ".md", ".tex"]
+            .iter()
+            .find(|ending| lower.ends_with(*ending))
+            .map_or(name.as_str(), |ending| &name[..name.len() - ending.len()]);
         let folder = path.parent().unwrap_or(std::path::Path::new(""));
         let named = |part: &str| folder.join(format!("{stem}.ai-{part}.{language}.{extension}")).to_string_lossy().into_owned();
         let mut paths = vec![named("register")];

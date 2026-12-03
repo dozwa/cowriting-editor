@@ -8,10 +8,22 @@ use std::collections::HashSet;
 use std::sync::LazyLock;
 use unicode_segmentation::UnicodeSegmentation;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Format {
     Markdown,
     Latex,
+}
+
+impl Format {
+    /// What a document is written in, by its file's name: LaTeX for `.tex`, markdown for everything else.
+    pub fn of(name: &str) -> Format {
+        if name.to_lowercase().ends_with(".tex") {
+            Format::Latex
+        } else {
+            Format::Markdown
+        }
+    }
 }
 
 /// What is no prose in markdown: front matter, code blocks, comments, citation keys.
@@ -89,8 +101,19 @@ pub fn count_words(text: &str, format: Format) -> usize {
 /// The words of a text as the editor's window counts them, by the rule of `count_chars`: the
 /// description of a picture and the text of a link are the author's words, a path, an address and
 /// the marks around them are none. A word is what stands between two spaces.
+///
+/// A LaTeX document is counted by the rules of `texcount`, which Overleaf counts with: its words
+/// in the text, in headings and outside the text (captions, footnotes) together (`latex::prose`).
 pub fn count_text_words(text: &str, format: Format) -> usize {
-    words_in(&prose_for_chars(text, format))
+    text_words_in(&prose_for_chars(text, format), format)
+}
+
+/// The words of a text from `prose_for_chars`.
+fn text_words_in(prose: &str, format: Format) -> usize {
+    match format {
+        Format::Latex => crate::latex::words_in(prose),
+        Format::Markdown => words_in(prose),
+    }
 }
 
 /// How many characters a text has, as a call for papers counts them.
@@ -144,12 +167,7 @@ pub fn count_chars(text: &str, format: Format) -> Chars {
 fn prose_for_chars(text: &str, format: Format) -> String {
     let mut t = text.to_string();
     match format {
-        Format::Latex => {
-            t = TEX_COMMENT.replace_all(&t, "$1").into_owned();
-            for pattern in TEX_STRIP.iter() {
-                t = pattern.replace_all(&t, " ").into_owned();
-            }
-        }
+        Format::Latex => t = crate::latex::prose(&t, &[FROM, TO]),
         Format::Markdown => {
             for pattern in MD_LEFT_OUT.iter() {
                 t = replaced(pattern, &t, " ");
@@ -180,12 +198,12 @@ pub struct Counted {
 pub struct SectionCount {
     /// The heading's text; empty for what stands before the first heading.
     pub title: String,
-    /// 1 for `#`, 2 for `##`, and so on; 0 for what stands before the first heading.
+    /// 1 for `#`, 2 for `##`, and so on; 0 for what stands before the first heading. In LaTeX, 1 is the highest heading the document has.
     pub level: usize,
     pub words: usize,
 }
 
-/// What a markdown document holds besides its count of words and characters: the detail an author is asked for.
+/// What a document holds besides its count of words and characters: the detail an author is asked for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Figures {
     pub sections: Vec<SectionCount>,
@@ -198,14 +216,17 @@ pub struct Figures {
 
 /// The detail of a markdown document's count: its sections with their words, and how many pictures, tables, cited
 /// sources and footnotes it has. Comments, code and front matter hold none of these, as they hold no words.
-pub fn figures(text: &str) -> Figures {
+pub fn figures(text: &str, format: Format) -> Figures {
+    if format == Format::Latex {
+        return latex_figures(text);
+    }
     static FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)```.*?(```|\z)").unwrap());
     static HEADING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(#{1,6})\s+(.*?)\s*#*\s*$").unwrap());
     static PICTURE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"!\[[^\]]*\]\([^)]*\)|!\[[^\]]*\]\[[^\]]*\]").unwrap());
     static TABLE_RULE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$").unwrap());
     static FOOTNOTE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\[\^[^\]\s]+\]:|\^\[").unwrap());
     let front_matter = MD_LEFT_OUT[0].find(text).map_or(0, |found| found.end());
-    let prose = crate::text::without_comments(&FENCE.replace_all(&text[front_matter..], " "));
+    let prose = crate::text::without_comments(&FENCE.replace_all(&text[front_matter..], " "), Format::Markdown);
     let mut sections = vec![(String::new(), 0, String::new())];
     for line in prose.lines() {
         match HEADING.captures(line) {
@@ -225,16 +246,46 @@ pub fn figures(text: &str) -> Figures {
             .collect(),
         pictures: PICTURE.find_iter(&prose).count(),
         tables: TABLE_RULE.find_iter(&prose).count(),
-        cited: crate::sources::cited_keys(text).len(),
+        cited: crate::sources::cited_keys(text, Format::Markdown).len(),
         footnotes: FOOTNOTE.find_iter(&prose).count(),
     }
 }
 
-/// What of a markdown text's count falls to the part from `from` to `to` (in UTF-16 units, as an
+/// The same for a LaTeX document: sections by `\\section` and its kin, pictures by `\\includegraphics`,
+/// tables by their floats (or, where there are none, by `tabular`), and what stands before `\\begin{document}` is no text.
+fn latex_figures(text: &str) -> Figures {
+    static PICTURE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\includegraphics\b").unwrap());
+    static TABLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\begin\{(table\*?|longtable|sidewaystable)\}").unwrap());
+    static TABULAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\begin\{tabular[x*]?\}").unwrap());
+    static FOOTNOTE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\footnote(text)?\s*[\[{]").unwrap());
+    let clean = crate::latex::without_comments(text);
+    let (_, body) = crate::latex::body(&clean);
+    let headings = crate::latex::headings(body);
+    let top = headings.iter().map(|heading| heading.rank).min().unwrap_or(0);
+    let mut sections = vec![(String::new(), 0, &body[..headings.first().map_or(body.len(), |first| first.from)])];
+    for (n, heading) in headings.iter().enumerate() {
+        let to = headings.get(n + 1).map_or(body.len(), |next| next.from);
+        sections.push((heading.title.clone(), heading.rank - top + 1, &body[heading.to.min(to)..to]));
+    }
+    let tables = TABLE.find_iter(body).count();
+    Figures {
+        sections: sections
+            .into_iter()
+            .map(|(title, level, under)| SectionCount { words: count_text_words(under, Format::Latex), title, level })
+            .filter(|section| section.level > 0 || section.words > 0)
+            .collect(),
+        pictures: PICTURE.find_iter(body).count(),
+        tables: if tables > 0 { tables } else { TABULAR.find_iter(body).count() },
+        cited: crate::latex::cite_keys(&clean).len(),
+        footnotes: FOOTNOTE.find_iter(body).count(),
+    }
+}
+
+/// What of a text's count falls to the part from `from` to `to` (in UTF-16 units, as an
 /// editor in a web view counts positions). The rules are the document's: a selection inside a
 /// comment or a code block counts nothing, one that cuts through a link counts the part of the
 /// link's text it holds, and marks count nowhere. A word that is cut counts as a word.
-pub fn count_selection(text: &str, from: usize, to: usize) -> Counted {
+pub fn count_selection(text: &str, from: usize, to: usize, format: Format) -> Counted {
     // a text that holds the two marks itself keeps its length and loses them
     let text = text.replace([FROM, TO], "\u{FFFD}");
     let byte_at = |units: usize| {
@@ -248,15 +299,15 @@ pub fn count_selection(text: &str, from: usize, to: usize) -> Counted {
             .map_or(text.len(), |(at, _)| at)
     };
     // the front matter is found by where the text begins: the marks stay out of it
-    let front = MD_LEFT_OUT[0].find(&text).map_or(0, |found| found.end());
+    let front = if format == Format::Markdown { MD_LEFT_OUT[0].find(&text).map_or(0, |found| found.end()) } else { 0 };
     let (from, to) = (byte_at(from.min(to)).max(front), byte_at(from.max(to)).max(front));
     let marked = format!("{}{FROM}{}{TO}{}", &text[..from], &text[from..to], &text[to..]);
     let between = |prose: String| match (prose.find(FROM), prose.find(TO)) {
         (Some(start), Some(end)) if start < end => prose[start + FROM.len_utf8()..end].to_string(),
         _ => String::new(),
     };
-    let prose = between(prose_for_chars(&marked, Format::Markdown));
-    Counted { words: words_in(&prose), chars: chars_in(&prose) }
+    let prose = between(prose_for_chars(&marked, format));
+    Counted { words: text_words_in(&prose, format), chars: chars_in(&prose) }
 }
 
 /// A run of non-blank lines, with 1-based line numbers; `end` is its last line.

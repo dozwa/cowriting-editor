@@ -209,7 +209,7 @@ pub fn execute(context: &ToolContext, name: &str, input: &Value) -> ToolResult {
                         .map(|(name, text, is_open)| match text {
                             Some(text) => format!(
                                 "{name} ({}){}",
-                                crate::text::plural(crate::words::count_words(text, crate::words::Format::Markdown), "word"),
+                                crate::text::plural(crate::words::count_words(text, crate::words::Format::of(name)), "word"),
                                 if *is_open { ", this document" } else { "" }
                             ),
                             None => format!("{name} (not found where the project names it)"),
@@ -249,9 +249,11 @@ pub fn execute(context: &ToolContext, name: &str, input: &Value) -> ToolResult {
         "search_bibliography" => {
             let bibliography = crate::sources::load_bibliography(context.host, context.sidecar, context.document_text);
             if bibliography.files.is_empty() {
-                return ToolResult::ok(
-                    "The document has no bibliography file: its front matter names none (bibliography: refs.bib) and the author added none in the editor's Sources tab.",
-                );
+                return ToolResult::ok(if context.sidecar.format() == crate::words::Format::Latex {
+                    "The document has no bibliography the editor can read: it names no file (\\bibliography{refs} or \\addbibresource{refs.bib}), writes none out itself (thebibliography), and the author added none in the editor's Sources tab."
+                } else {
+                    "The document has no bibliography file: its front matter names none (bibliography: refs.bib) and the author added none in the editor's Sources tab."
+                });
             }
             let hits = crate::sources::search(&bibliography.entries, &text_of("query"), 15);
             let files = bibliography.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ");

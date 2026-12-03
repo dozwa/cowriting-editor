@@ -258,6 +258,11 @@ impl Sidecar {
         crate::stored::read_as(host, &self.doc_json(), &crate::stored::DOC)
     }
 
+    /// What the document is written in, by its name: markdown or LaTeX.
+    pub fn format(&self) -> crate::words::Format {
+        crate::words::Format::of(&self.name)
+    }
+
     /// The sidecar's `doc.json`, created at first use and brought up to date with the document's name and content.
     pub fn ensure(&self, host: &dyn Host, document_text: &str) -> io::Result<DocInfo> {
         let mut info = self.info(host).unwrap_or_else(|| DocInfo {

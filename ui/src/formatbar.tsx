@@ -2,7 +2,9 @@ import type { ReactNode } from 'react'
 import { type Guide, GUIDES } from './api'
 import { Dialog } from './dialogs'
 import { showKeys } from './preferences'
+import type { Writing } from './api'
 import type { Format } from './editor'
+import { LATEX_FORMATS } from './latex'
 import { m } from './i18n'
 
 const icon = (children: ReactNode) => (
@@ -53,12 +55,21 @@ export const FORMATS: { kind: Format; name: string; writes: string; symbol: Reac
   ],
 ]
 
-/** Buttons that write markdown for the author, so nobody has to know the marks to start. */
+/** The buttons a LaTeX document has: those of `FORMATS` that LaTeX itself can do, with no package the document may not load. */
+const latexFormats = () =>
+  FORMATS.map(group =>
+    group
+      .filter(button => (LATEX_FORMATS as string[]).includes(button.kind))
+      .map(button => ({ ...button, name: m.formatbar.latex[button.kind as (typeof LATEX_FORMATS)[number]].name, writes: m.formatbar.latex[button.kind as (typeof LATEX_FORMATS)[number]].writes, symbol: button.kind === 'citation' ? <span className="letters">{'\\c'}</span> : button.symbol })),
+  ).filter(group => group.length > 0)
+
+/** Buttons that write markdown for the author, so nobody has to know the marks to start; in a LaTeX document they write LaTeX. */
 /** `keys` are the shortcuts as the author has them, named in each button's tooltip. */
-export function FormatBar({ keys, onFormat, onHelp }: { keys?: Partial<Record<Format, string>>; onFormat(kind: Format): void; onHelp(): void }) {
+export function FormatBar({ writing = 'markdown', keys, onFormat, onHelp }: { writing?: Writing; keys?: Partial<Record<Format, string>>; onFormat(kind: Format): void; onHelp(): void }) {
+  const isLatex = writing === 'latex'
   return (
-    <div className="formatbar" role="toolbar" aria-label={m.formatbar.toolbar}>
-      {FORMATS.map((group, i) => (
+    <div className="formatbar" role="toolbar" aria-label={isLatex ? m.formatbar.toolbarLatex : m.formatbar.toolbar}>
+      {(isLatex ? latexFormats() : FORMATS).map((group, i) => (
         <span key={i} className="set">
           {group.map(({ kind, name, writes, symbol }) => (
             // the text keeps its selection: the button does not take the focus
@@ -68,7 +79,7 @@ export function FormatBar({ keys, onFormat, onHelp }: { keys?: Partial<Record<Fo
           ))}
         </span>
       ))}
-      <button type="button" className="help" onClick={onHelp}>{m.formatbar.help}</button>
+      {!isLatex && <button type="button" className="help" onClick={onHelp}>{m.formatbar.help}</button>}
     </div>
   )
 }

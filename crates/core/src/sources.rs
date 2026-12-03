@@ -4,6 +4,7 @@
 //! the network: asking Crossref or Zotero is the backends crate's part.
 
 use crate::text::{py_splitlines, py_strip};
+use crate::words::Format;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -530,10 +531,10 @@ use std::collections::BTreeSet;
 pub struct BibFile {
     pub path: String,
     pub name: String,
-    /// 'BibTeX', 'CSL JSON', 'RIS' or 'MEDLINE'; empty when the extension is none of theirs.
+    /// 'BibTeX', 'CSL JSON', 'RIS' or 'MEDLINE'; 'thebibliography' for the entries a LaTeX document writes out itself; empty when the extension is none of theirs.
     pub format: String,
     pub entries: usize,
-    /// True when the document's front matter names it (`bibliography:`); false when the author added it in the editor.
+    /// True when the document names it (`bibliography:` in front matter, `\\bibliography` in LaTeX) or holds it; false when the author added it in the editor.
     pub is_from_document: bool,
     /// Why it could not be read.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -639,7 +640,11 @@ pub fn save_added_style(host: &dyn Host, sidecar: &Sidecar, style: Option<&str>)
 }
 
 /// The document's reference style: the one its front matter names, else the one the author chose. None is pandoc's standard.
+/// A LaTeX document has none here: its style is set in its own source, and LaTeX applies it.
 pub fn load_style(host: &dyn Host, sidecar: &Sidecar, document_text: &str) -> Option<Style> {
+    if sidecar.format() == Format::Latex {
+        return None;
+    }
     let named = front_matter_style(document_text).map(|file| (if is_absolute(&file) { file } else { format!("{}/{file}", sidecar.folder) }, true));
     let (path, is_from_document) = named.or_else(|| added_style(host, sidecar).map(|path| (path, false)))?;
     let name = path.rsplit(['/', '\\']).next().unwrap_or(&path).to_string();
@@ -651,10 +656,40 @@ pub fn load_style(host: &dyn Host, sidecar: &Sidecar, document_text: &str) -> Op
     Some(Style { path, name, title, is_from_document, error })
 }
 
-/// The document's bibliography: the files its front matter names, then the ones the author added. Read, never written.
+/// An entry of a bibliography written into a LaTeX document (`\\bibitem`), as far as it can be read
+/// without knowing how the author set it: the key, the entry as one text, and a year and a DOI where they stand in it.
+fn written_entry(key: String, text: String, file: &str) -> Entry {
+    static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(1[5-9]\d\d|20\d\d)\b").unwrap());
+    static DOI: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b10\.\d{4,9}/[^\s,;]+").unwrap());
+    let year = YEAR.find_iter(&text).last().map(|found| found.as_str().to_string()).unwrap_or_default();
+    let doi = DOI.find(&text).map(|found| clean_doi(found.as_str())).unwrap_or_default();
+    Entry { key, derived: false, kind: String::new(), title: text.clone(), authors: Vec::new(), year, doi, text, file: file.to_string() }
+}
+
+/// The document's bibliography: the files it names (in its front matter; in LaTeX by `\\bibliography`
+/// or `\\addbibresource`), the entries a LaTeX document writes out itself (`thebibliography`), then
+/// the files the author added. Read, never written.
 pub fn load_bibliography(host: &dyn Host, sidecar: &Sidecar, document_text: &str) -> Bibliography {
-    let named = front_matter_files(document_text).into_iter().map(|file| (if is_absolute(&file) { file } else { format!("{}/{file}", sidecar.folder) }, true));
     let mut out = Bibliography::default();
+    let names = if sidecar.format() == Format::Latex {
+        let text = crate::latex::without_comments(document_text);
+        let written: Vec<Entry> = crate::latex::bibitems(&text).into_iter().map(|(key, entry)| written_entry(key, entry, &sidecar.name)).collect();
+        if !written.is_empty() {
+            out.files.push(BibFile {
+                path: sidecar.document.clone(),
+                name: sidecar.name.clone(),
+                format: "thebibliography".into(),
+                entries: written.len(),
+                is_from_document: true,
+                error: None,
+            });
+            out.entries.extend(written);
+        }
+        crate::latex::bibliography_files(&text)
+    } else {
+        front_matter_files(document_text)
+    };
+    let named = names.into_iter().map(|file| (if is_absolute(&file) { file } else { format!("{}/{file}", sidecar.folder) }, true));
     for (path, is_from_document) in named.chain(added_files(host, sidecar).into_iter().map(|path| (path, false))) {
         if out.files.iter().any(|known| known.path == path) {
             continue;
@@ -678,13 +713,16 @@ pub fn load_bibliography(host: &dyn Host, sidecar: &Sidecar, document_text: &str
 
 static CITED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?-u)(?:^|[\s\[;-])@([\w:.-]*\w)").unwrap());
 
-/// The citekeys the document cites (`@key`). Code, front matter and what is commented out are
-/// left out: a key that is only in a comment is in no export.
-pub fn cited_keys(document_text: &str) -> BTreeSet<String> {
+/// The citekeys the document cites: `@key` in markdown, `\\cite{key}` and its kin in LaTeX. Code,
+/// front matter and what is commented out are left out: a key that is only in a comment is in no export.
+pub fn cited_keys(document_text: &str, format: Format) -> BTreeSet<String> {
+    if format == Format::Latex {
+        return crate::latex::cite_keys(&crate::latex::without_comments(document_text)).into_iter().collect();
+    }
     static CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)```.*?(```|\z)|`[^`\n]*`").unwrap());
     let text = FRONT_MATTER.replace(document_text, "");
     let text = CODE.replace_all(&text, " ");
-    let text = crate::text::without_comments(&text);
+    let text = crate::text::without_comments(&text, Format::Markdown);
     CITED.captures_iter(&text).map(|found| found[1].to_string()).collect()
 }
 

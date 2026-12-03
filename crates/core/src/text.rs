@@ -14,9 +14,12 @@ pub fn squash(s: &str) -> String {
 
 static COMMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->").unwrap());
 
-/// Markdown without what is commented out (`<!-- … -->`). The line ends inside a comment stay, so
-/// every line that is left keeps its number.
-pub fn without_comments(text: &str) -> String {
+/// A document without what is commented out: `<!-- … -->` in markdown, from `%` to the end of the
+/// line in LaTeX. The line ends inside a comment stay, so every line that is left keeps its number.
+pub fn without_comments(text: &str, format: crate::words::Format) -> String {
+    if format == crate::words::Format::Latex {
+        return crate::latex::without_comments(text);
+    }
     COMMENT.replace_all(text, |found: &regex::Captures| found[0].chars().filter(|c| *c == '\n').collect::<String>()).into_owned()
 }
 

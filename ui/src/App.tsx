@@ -87,8 +87,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [outside, setOutside] = useState<string | null>(null)
   const outsideRef = useRef(outside)
   outsideRef.current = outside
-  /** The file was changed outside and loaded again, since nothing here was unsaved: said until dismissed. */
-  const [reloaded, setReloaded] = useState(false)
+  /** Something the author is told and that stays until dismissed: the file was loaded again; why a LaTeX document has no export here. */
+  const [told, setTold] = useState('')
   const looking = useRef(false)
   const [settings, setSettings] = useState<SettingsView | null>(null)
   const [tab, setTab] = useState<Tab>('ask')
@@ -211,7 +211,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       if (dirtyRef.current) return setOutside(text)
       editor.current?.replaceText(text)
       setOutside(null)
-      setReloaded(true)
+      setTold(m.app.outsideReloaded)
       await refreshLog()
     } catch {
       // a file that cannot be read: the next save says so
@@ -423,7 +423,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
       setLive(null)
       setError('')
       setOutside(null)
-      setReloaded(false)
+      setTold('')
+      editor.current?.setFormat(opened.format)
       editor.current?.setText(opened.text)
       setDirty(false)
       setLog(await api.logView(opened.text))
@@ -476,6 +477,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         }, 200)
       },
     })
+    editor.current.setFormat(doc.format)
     editor.current.setText(doc.text)
     setDirty(false)
     editor.current.focus()
@@ -737,8 +739,12 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [picturesFolder, setPicturesFolder] = useState('images')
   const pastePictureRef = useRef<(file: File) => Promise<void>>(async () => {})
   const dropFilesRef = useRef<(paths: string[], x: number, y: number) => Promise<void>>(async () => {})
+  const isLatex = doc?.format === 'latex'
+  /** The export is of markdown: for a LaTeX document the button says why there is none. */
+  const exportIt = () => (isLatex ? setTold(m.app.latexNoExport) : setDialog('export'))
   const insertPicture = async () => {
     if (doc === null) return
+    if (isLatex) return setTold(m.app.latexNoPicture)
     try {
       const file = await api.pickPicture(doc.path.slice(0, Math.max(0, doc.path.length - doc.name.length - 1)))
       if (file === null) return
@@ -774,6 +780,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   // files dropped on the app's window: each picture as the button would take it, where it was dropped
   const dropFiles = async (paths: string[], x: number, y: number) => {
     if (doc === null || dialogRef.current !== null) return
+    if (isLatex) return setTold(m.app.latexNoPicture)
     editor.current?.cursorAt(x, y)
     for (const file of paths) {
       try {
@@ -835,7 +842,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     else if (action === 'calm') void setCalm(!preferences.calm)
     else if (doc === null) return
     else if (action === 'save') void save()
-    else if (action === 'export') setDialog('export')
+    else if (action === 'export') exportIt()
     else if (action === 'find') editor.current?.find()
     else if (action === 'ask') {
       setTab('ask')
@@ -991,7 +998,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         >
           <CountDetail whole={{ words: log.words, chars: log.chars }} selected={selected} figures={figures} />
         </Popover>
-        <button data-tour="finish" onClick={() => setDialog('export')}>{m.app.export}</button>
+        <button data-tour="finish" onClick={exportIt}>{m.app.export}</button>
         <button data-tour="finish" onClick={() => setDialog('disclosure')}>{m.app.disclosure}</button>
         <button data-tour="settings around" onClick={() => setDialog('settings')}>{m.app.settings}</button>
         {bugButton}
@@ -1023,9 +1030,9 @@ export function App({ api, makeEditor = createEditor }: Props) {
           <button className="link" onClick={() => void keepMine()}>{m.app.outsideKeep}</button>
         </div>
       )}
-      {reloaded && (
+      {told !== '' && (
         <p className="found" role="status">
-          {m.app.outsideReloaded} <button className="link" onClick={() => setReloaded(false)}>{m.app.dismiss}</button>
+          {told} <button className="link" onClick={() => setTold('')}>{m.app.dismiss}</button>
         </p>
       )}
       {found !== '' && (
@@ -1042,7 +1049,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       )}
       <div className="work" ref={work} style={panelWidth === null ? undefined : ({ '--panel': `${panelWidth}px` } as CSSProperties)}>
         <section className="page" data-tour="write">
-          {look.buttons && <FormatBar keys={shortcutsOf(preferences.shortcuts)} onFormat={format} onHelp={() => setDialog('markdown')} />}
+          {look.buttons && <FormatBar writing={doc.format} keys={shortcutsOf(preferences.shortcuts)} onFormat={format} onHelp={() => setDialog('markdown')} />}
           <div className="sheet" ref={host} />
         </section>
         <aside className="panel" data-tour="panel">
@@ -1137,6 +1144,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
           ) : tab === 'sources' && sources !== null ? (
             <SourcesPanel
               view={sources}
+              writing={doc.format}
               onAdd={async () => {
                 const path = await api.pickBibliography()
                 if (path !== null) await withSources(text => api.addBibliography(path, text))
@@ -1159,7 +1167,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
                   if (from >= part.total || isStopped()) return
                 }
               }}
-              onCite={key => editor.current?.insert(`[@${key}]`)}
+              onCite={key => editor.current?.insert(isLatex ? `\\cite{${key}}` : `[@${key}]`)}
             />
           ) : (
             <LogPanel log={log} onAnnotate={annotate} onOpen={openTurn} onJump={line => editor.current?.jumpToLine(line)} chats={{ pick: api.pickChat, read: api.readChats }} onExternal={async stated => {
@@ -1192,8 +1200,9 @@ export function App({ api, makeEditor = createEditor }: Props) {
         <span className="looks" role="group" aria-label={m.app.looks}>
           <button aria-pressed={look.buttons} onClick={() => turn('buttons')} title={m.app.markdownButtonsTitle}>{m.app.markdownButtons}</button>
           <button aria-pressed={look.lineNumbers} onClick={() => turn('lineNumbers')} title={m.app.lineNumbersTitle}>{m.app.lineNumbers}</button>
-          <button aria-pressed={look.source} onClick={() => turn('source')} title={m.app.sourceTitle}>{m.app.source}</button>
-          <button aria-pressed={look.exportMarks} onClick={() => turn('exportMarks')} title={m.app.exportMarksTitle}>{m.app.exportMarks}</button>
+          {/* a LaTeX document is its source, and has no export of the editor's to give hints for */}
+          {!isLatex && <button aria-pressed={look.source} onClick={() => turn('source')} title={m.app.sourceTitle}>{m.app.source}</button>}
+          {!isLatex && <button aria-pressed={look.exportMarks} onClick={() => turn('exportMarks')} title={m.app.exportMarksTitle}>{m.app.exportMarks}</button>}
           <button data-tour="around" aria-pressed={preferences.calm} onClick={() => void setCalm(!preferences.calm)} title={m.app.calmTitle}>{m.app.calm}</button>
         </span>
         {doc !== null && differs.length > 0 && (

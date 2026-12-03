@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { type CheckedRef, GUIDES, type SourceHits, type SourcesView } from './api'
+import { type CheckedRef, GUIDES, type SourceHits, type SourcesView, type Writing } from './api'
 import { m } from './i18n'
 import { when } from './text'
 import { More } from './more'
@@ -7,6 +7,8 @@ import { Working } from './parts'
 
 type Props = {
   view: SourcesView
+  /** What the document is written in: a LaTeX document cites with `\\cite` and sets its references itself. */
+  writing?: Writing
   onAdd(): Promise<void>
   onRemove(path: string): Promise<void>
   /** Asks the author for a .csl file and makes it this document's reference style. */
@@ -25,7 +27,7 @@ type Props = {
 const ORDER: CheckedRef['status'][] = ['mismatch', 'not_found', 'error', 'no_doi', 'ok']
 
 /** The author's references: their files, a search, and a check against Crossref. */
-export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyles, onSearch, onCheck, onCite }: Props) {
+export function SourcesPanel({ view, writing = 'markdown', onAdd, onRemove, onStyle, onNoStyle, onStyles, onSearch, onCheck, onCite }: Props) {
   const style = view.style
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<SourceHits | null>(null)
@@ -83,13 +85,15 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
         {view.files.length > 0 && (
           <p className="muted">
             {t.cites(view.cited)}
-            {view.missing.length > 0 && <> {t.notInBibliography(view.missing.map(key => <code key={key}>@{key} </code>))}</>}
+            {view.missing.length > 0 && <> {t.notInBibliography(view.missing.map(key => <code key={key}>{writing === 'latex' ? '' : '@'}{key} </code>))}</>}
           </p>
         )}
       </section>
       <section>
         <h3>{t.styleHeading}</h3>
-        {style === null ? (
+        {writing === 'latex' ? (
+          <p className="muted">{t.latexStyle}</p>
+        ) : style === null ? (
           <More guide="Sources-and-citations" more={t.noStyleMore(<code>csl: apa.csl</code>)}>{t.noStyle}</More>
         ) : (
           <ul className="bibfiles">
@@ -100,8 +104,8 @@ export function SourcesPanel({ view, onAdd, onRemove, onStyle, onNoStyle, onStyl
             </li>
           </ul>
         )}
-        {style?.isFromDocument !== true && <button onClick={() => void onStyle()}>{style === null ? t.chooseStyle : t.chooseOtherStyle}</button>}
-        <More guide="Sources-and-citations" more={t.styleNoteMore}>{t.styleNote(<button className="link" onClick={onStyles}>{GUIDES.styles.name}</button>)}</More>
+        {writing !== 'latex' && style?.isFromDocument !== true && <button onClick={() => void onStyle()}>{style === null ? t.chooseStyle : t.chooseOtherStyle}</button>}
+        {writing !== 'latex' && <More guide="Sources-and-citations" more={t.styleNoteMore}>{t.styleNote(<button className="link" onClick={onStyles}>{GUIDES.styles.name}</button>)}</More>}
       </section>
       <section>
         <h3>{t.findHeading}</h3>

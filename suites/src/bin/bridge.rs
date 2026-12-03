@@ -151,7 +151,7 @@ impl Bridge {
                 let path = text("path");
                 if !path.is_empty() {
                     if name == "new_document" && !std::path::Path::new(&path).exists() {
-                        std::fs::write(&path, "").map_err(|e| format!("{path} could not be created: {e}"))?;
+                        std::fs::write(&path, queskat_app::new_document_text(&path)).map_err(|e| format!("{path} could not be created: {e}"))?;
                     }
                     *self.document.lock().unwrap() = path;
                 }
@@ -209,10 +209,13 @@ impl Bridge {
                 let personas: Vec<String> = serde_json::from_value(args["personas"].clone()).unwrap_or_default();
                 self.session()?.link_file(&text("path"), &personas).map(|_| json!(self.session().unwrap().project_view()))
             }
-            "figures" => Ok(json!(queskat_core::words::figures(&text("text")))),
-            "count_selection" => {
-                Ok(json!(queskat_core::words::count_selection(&text("text"), args["from"].as_u64().unwrap_or(0) as usize, args["to"].as_u64().unwrap_or(0) as usize)))
-            }
+            "figures" => Ok(json!(queskat_core::words::figures(&text("text"), self.session()?.format()))),
+            "count_selection" => Ok(json!(queskat_core::words::count_selection(
+                &text("text"),
+                args["from"].as_u64().unwrap_or(0) as usize,
+                args["to"].as_u64().unwrap_or(0) as usize,
+                self.session()?.format()
+            ))),
             "picture" => self.session()?.picture(&text("path")).map(|picture| json!(picture)),
             "picture_shown" => self.session().map(|session| json!(session.picture_shown(&text("way")))),
             "copy_picture" => {

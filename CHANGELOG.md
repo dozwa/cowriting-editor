@@ -15,6 +15,17 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ##### Added
 
+- **LaTeX documents.** A file that ends in `.tex` opens as the document it is: nothing is turned
+  into markdown, and a save changes the lines the author changed and no others, so the file can go
+  on being worked on in Overleaf or by co-authors. The AI, the experts, the live review, the log,
+  the plan and the disclosure work on it as they do on markdown. The words are counted the way
+  `texcount` (and with it Overleaf) counts them; headings are `\section` and its kin; the Sources
+  tab reads `\cite` and its natbib and biblatex forms, the files named by `\bibliography` and
+  `\addbibresource`, and the entries of a `thebibliography`. The buttons above the text write
+  LaTeX that needs no package. A new document whose name ends in `.tex` starts with the few lines
+  LaTeX needs. Not there yet: the PDF (the export says why, and that Overleaf or the LaTeX on the
+  computer builds it), placing pictures, documents of several files, and the sync with git. (#2)
+
 - **The editor notices when a document's file is changed outside it.** A sync, a `git pull` or
   another program may write the file while it is open. With nothing unsaved in the window, the
   file's text is loaded again, the cursor stays where it was, and a line says so. With unsaved

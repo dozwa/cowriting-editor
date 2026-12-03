@@ -165,6 +165,9 @@ Building and testing are in the README ("Building it yourself"). Beyond that:
 ## Layout of the code
 
 - `crates/core`: log, guard, stats, disclosure, the turn loop. No window, no network.
+  A document is markdown or LaTeX, by its file's name (`words::Format::of`); `latex.rs` reads LaTeX
+  as far as the editor needs it (comments, headings, citations, the words `texcount` would count).
+  `count_words` is the plugin's count and stays as it is; the window's count is `count_text_words`.
 - `crates/backends`: the Claude API, OpenAI-compatible APIs, Claude Code, a scripted stand-in, and the lookups
   at Crossref and in Zotero.
 - `crates/app`: one open document, as the window uses it; the export through pandoc. `disk.rs` is the

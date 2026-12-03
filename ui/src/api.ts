@@ -12,7 +12,10 @@ import type { Preferences } from './preferences'
 export type Orphan = { name: string; isSameText: boolean; questions: number }
 /** A stored file that could not be read and was set aside, or that a newer version of the editor wrote and this one leaves alone. */
 export type StoredNotice = { what: 'setAside'; file: string; keptAs: string } | { what: 'newer'; file: string }
-export type Opened = { path: string; name: string; text: string; language: string; orphans: Orphan[]; notices: StoredNotice[] }
+/** What a document is written in; its file's name says which. */
+export type Writing = 'markdown' | 'latex'
+
+export type Opened = { path: string; name: string; text: string; format: Writing; language: string; orphans: Orphan[]; notices: StoredNotice[] }
 
 export type BibFile = { path: string; name: string; format: string; entries: number; isFromDocument: boolean; error?: string }
 export type RefRecord = { doi: string; title: string; year: string }
@@ -275,6 +278,9 @@ export interface ProjectOverview {
 }
 
 const markdown = () => [{ name: m.dialogs.fileMarkdown, extensions: ['md', 'markdown'] }]
+const latex = () => [{ name: m.dialogs.fileLatex, extensions: ['tex'] }]
+/** Every file the editor opens as a document, as one kind: a dialog for opening shows them together. */
+const documents = () => [{ name: m.dialogs.fileDocuments, extensions: ['md', 'markdown', 'tex'] }]
 
 /** The pages the editor can show in the browser; the addresses here are for reading, the app has its own. */
 export const GUIDES = {
@@ -342,16 +348,16 @@ export const api = {
   },
   /** Asks the author for a file, starting in `folder` if one is given; null when they cancel. */
   pickDocument: async (folder = ''): Promise<string | null> => {
-    const path = await open({ multiple: false, directory: false, filters: [...markdown(), { name: m.app.projectFile, extensions: ['json'] }], ...(folder === '' ? {} : { defaultPath: folder }) })
+    const path = await open({ multiple: false, directory: false, filters: [...documents(), { name: m.app.projectFile, extensions: ['json'] }], ...(folder === '' ? {} : { defaultPath: folder }) })
     return typeof path === 'string' ? path : null
   },
-  /** Asks for a markdown file to add to the project, starting in `folder`. */
+  /** Asks for a document to add to the project, starting in `folder`. */
   pickProjectFile: async (folder: string): Promise<string | null> => {
-    const path = await open({ multiple: false, directory: false, filters: markdown(), defaultPath: folder })
+    const path = await open({ multiple: false, directory: false, filters: documents(), defaultPath: folder })
     return typeof path === 'string' ? path : null
   },
   /** Asks where the file of a new project goes: beside the document, under its name. */
-  pickProject: (document: string) => save({ filters: [{ name: m.app.projectFile, extensions: ['json'] }], defaultPath: `${document.replace(/\.(md|markdown)$/i, '')}.queskat.json` }),
+  pickProject: (document: string) => save({ filters: [{ name: m.app.projectFile, extensions: ['json'] }], defaultPath: `${document.replace(/\.(md|markdown|tex)$/i, '')}.queskat.json` }),
   /** The project of several files the open document is one of; null for a document on its own. */
   projectFiles: (documentText: string) => invoke<ProjectOverview | null>('project_files', { documentText }),
   /** Makes a project with the open document as its first file; returns the project's file. The document is to be opened again. */
@@ -364,7 +370,8 @@ export const api = {
   setProjectGoal: (goal: string, words: number | null) => invoke<void>('set_project_goal', { goal, words }),
   /** Whether the AI may read the project's other files when it is asked in one of them. */
   setProjectAiReadsFiles: (may: boolean) => invoke<void>('set_project_ai_reads_files', { may }),
-  pickNewDocument: (folder = '') => save({ filters: markdown(), defaultPath: folder === '' ? 'untitled.md' : `${folder}${folder.includes('\\') ? '\\' : '/'}untitled.md` }),
+  /** Asks where a new document goes. A name that ends in `.tex` makes a LaTeX document. */
+  pickNewDocument: (folder = '') => save({ filters: [...markdown(), ...latex()], defaultPath: folder === '' ? 'untitled.md' : `${folder}${folder.includes('\\') ? '\\' : '/'}untitled.md` }),
   /** Asks before unsaved changes are left behind. */
   confirmLeave: () => confirm(m.dialogs.leaveQuestion, { title: m.dialogs.leaveTitle, kind: 'warning' }),
   /** Whether the window holds unsaved changes: the app then asks before it closes. */
@@ -486,7 +493,7 @@ export const api = {
   tourSeen: () => invoke<void>('tour_seen'),
   adoptLog: (name: string) => invoke<Opened>('adopt_log', { name }),
   /** Asks the author where the document should go; null when they cancel. */
-  pickMove: (current: string) => save({ filters: markdown(), defaultPath: current }),
+  pickMove: (current: string) => save({ filters: /\.tex$/i.test(current) ? latex() : markdown(), defaultPath: current }),
   /** Moves or renames the open document, with its log. */
   /** The words and characters of the text from `from` to `to` (the editor's positions), counted as the document's are. */
   countSelection: (text: string, from: number, to: number) => invoke<Counted>('count_selection', { text, from, to }),

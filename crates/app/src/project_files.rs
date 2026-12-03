@@ -25,9 +25,14 @@ fn folder_of(path: &str) -> String {
     Sidecar::for_document(path).folder
 }
 
-fn is_markdown(path: &str) -> bool {
+pub(crate) fn is_markdown(path: &str) -> bool {
     let lower = path.to_lowercase();
     lower.ends_with(".md") || lower.ends_with(".markdown")
+}
+
+/// A file the editor opens as a document: markdown, or LaTeX source.
+fn is_document(path: &str) -> bool {
+    is_markdown(path) || Format::of(path) == Format::Latex
 }
 
 /// A path as this system spells it. On Windows a file dialog gives backslashes, and the editor's
@@ -144,11 +149,11 @@ pub fn create(host: &dyn Host, projects: Option<&str>, path: &str, first: &str) 
     Ok(path)
 }
 
-/// Adds a markdown file to the end of the project. A name that is not there yet becomes an empty file.
+/// Adds a document (markdown or LaTeX) to the end of the project. A name that is not there yet becomes an empty file.
 pub fn add(host: &dyn Host, project: &str, document: &str) -> Result<(), String> {
     let mut file = load(host, project)?;
-    if !is_markdown(document) {
-        return Err("A project's files are markdown files: the name ends in .md.".into());
+    if !is_document(document) {
+        return Err("A project's files are markdown or LaTeX files: the name ends in .md or .tex.".into());
     }
     if file.files.iter().any(|entry| same_file(&member(project, entry), document)) {
         return Err("That file is in the project already.".into());
@@ -212,8 +217,13 @@ pub fn rename(host: &dyn Host, projects: Option<&str>, project: &str, document: 
         return Err("That file is not in the project.".into());
     }
     let name = name.trim();
-    if name.is_empty() || name.contains(['/', '\\']) || !is_markdown(name) {
-        return Err("The file needs a name that ends in .md, without a folder.".into());
+    if name.is_empty() || name.contains(['/', '\\']) || !is_document(name) || Format::of(name) != Format::of(document) {
+        return Err(if Format::of(document) == Format::Latex {
+            "The file needs a name that ends in .tex, without a folder."
+        } else {
+            "The file needs a name that ends in .md, without a folder."
+        }
+        .into());
     }
     // both places in the spelling a document is opened by: its plan is found by its path
     let document = &native(document);
@@ -305,15 +315,16 @@ pub fn overview(host: &dyn Host, projects: Option<&str>, project: &str, open: Op
         let text = in_window.or_else(|| host.read(&path).ok());
         let mut row = FileRow { path: path.clone(), name: entry.clone(), words: 0, target: None, points: 0, points_made: 0, progress: None, is_missing: text.is_none(), is_open };
         if let Some(text) = text {
-            row.words = count_text_words(&text, Format::Markdown);
+            let format = Format::of(&path);
+            row.words = count_text_words(&text, format);
             words += row.words;
-            chars += count_chars(&text, Format::Markdown).with_spaces;
+            chars += count_chars(&text, format).with_spaces;
             let sidecar = sidecar(projects, &path);
             let plan = host.read(&sidecar.scope_md()).ok().map(|plan| parse_scope(&plan)).filter(|plan| !is_empty_plan(plan));
             if let Some(plan) = plan {
                 let check: Option<CheckFile> = stored::read_as(host, &sidecar.check_json(), &stored::CHECK);
                 let (points, at) = check.map(|check| (check.points, Some(check.ts))).unwrap_or_default();
-                let progress = scope_progress(&plan, &text, &points, at.as_deref(), today.get(..10).unwrap_or(&today));
+                let progress = scope_progress(&plan, &text, format, &points, at.as_deref(), today.get(..10).unwrap_or(&today));
                 row.target = progress.words.target;
                 row.points = progress.points.len();
                 row.points_made = progress.points.iter().filter(|point| point.is_ticked || point.status == Some(PointStatus::Covered)).count();

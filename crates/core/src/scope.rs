@@ -410,6 +410,25 @@ fn chunks(text: &str) -> Vec<(String, String)> {
     out
 }
 
+/// The same for LaTeX, by the two highest kinds of heading the document has (`\\chapter` and
+/// `\\section`, or `\\section` and `\\subsection`): each heading with all that stands under it, down
+/// to the next heading of its own kind or a higher one. So a section holds its subsections, and
+/// the parts overlap. What is commented out and the preamble are no text.
+fn latex_chunks(text: &str) -> Vec<(String, String)> {
+    let clean = crate::latex::without_comments(text);
+    let (_, body) = crate::latex::body(&clean);
+    let all = crate::latex::headings(body);
+    let top = all.iter().map(|heading| heading.rank).min().unwrap_or(0);
+    all.iter()
+        .enumerate()
+        .filter(|(_, heading)| heading.rank <= top + 1)
+        .map(|(n, heading)| {
+            let to = all[n + 1..].iter().find(|next| next.rank <= heading.rank).map_or(body.len(), |next| next.from);
+            (heading.title.clone(), body[heading.to.min(to)..to].to_string())
+        })
+        .collect()
+}
+
 fn citekeys(text: &str) -> BTreeSet<String> {
     let mut keys = BTreeSet::new();
     for found in LATEX_CITE.captures_iter(text) {
@@ -451,10 +470,14 @@ fn stage_value(stage: Stage) -> f64 {
 const MARKER_COST: f64 = 0.05;
 
 /// How far the text has come against the plan; points as the author ticked them or the last check found.
-pub fn scope_progress(plan: &ScopePlan, text: &str, checked: &BTreeMap<String, Checked>, checked_at: Option<&str>, today: &str) -> ScopeProgress {
-    let parts = chunks(text);
-    let count = |text: &str| count_words(text, Format::Markdown);
-    let words: usize = parts.iter().map(|(_, text)| count(text)).sum();
+pub fn scope_progress(plan: &ScopePlan, text: &str, format: Format, checked: &BTreeMap<String, Checked>, checked_at: Option<&str>, today: &str) -> ScopeProgress {
+    let is_latex = format == Format::Latex;
+    let parts = if is_latex { latex_chunks(text) } else { chunks(text) };
+    // markdown by the plugin's count, which the plan's numbers were always held against; LaTeX by the window's
+    let count = |text: &str| if is_latex { crate::words::count_text_words(text, format) } else { count_words(text, format) };
+    let detail = is_latex.then(|| crate::words::figures(text, format));
+    // LaTeX's parts overlap, so there the whole is counted as a whole
+    let words: usize = if is_latex { count(text) } else { parts.iter().map(|(_, text)| count(text)).sum() };
     let sections: Vec<ScopeSection> = plan
         .sections
         .iter()
@@ -487,9 +510,9 @@ pub fn scope_progress(plan: &ScopePlan, text: &str, checked: &BTreeMap<String, C
         .collect();
     let counts = [
         Count { done: words, target: plan.words },
-        Count { done: FIGURE.find_iter(text).count(), target: plan.figures },
-        Count { done: TABLE.find_iter(text).count(), target: plan.tables },
-        Count { done: citekeys(text).len(), target: plan.references },
+        Count { done: detail.as_ref().map_or_else(|| FIGURE.find_iter(text).count(), |detail| detail.pictures), target: plan.figures },
+        Count { done: detail.as_ref().map_or_else(|| TABLE.find_iter(text).count(), |detail| detail.tables), target: plan.tables },
+        Count { done: detail.as_ref().map_or_else(|| citekeys(text).len(), |detail| detail.cited), target: plan.references },
     ];
     let ratio = |c: &Count| c.target.map(|target| (c.done as f64 / target).min(1.0));
 
