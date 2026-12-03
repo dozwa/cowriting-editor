@@ -72,6 +72,12 @@ export const app: typeof pattern = {
   newDocumentHere: 'Nein, dies ist ein neues Dokument',
   found: (words: number, isPasted: boolean, isCorrection: boolean) =>
     `Protokolliert: ${words} ${isPasted ? (words === 1 ? 'eingefügtes Wort' : 'eingefügte Wörter') : words === 1 ? 'Wort im Dokument' : 'Wörter im Dokument'} ${words === 1 ? 'stimmt' : 'stimmen'} mit ${isCorrection ? 'einer Sprachkorrektur aus einer KI-Antwort' : 'Text aus einer KI-Antwort'} überein. Nichts wurde geändert; die Stelle wird in der Offenlegung aufgeführt.`,
+  outsideChanged: 'Die Datei dieses Dokuments wurde außerhalb des Editors geändert, und Ihre Änderungen hier sind nicht gespeichert. Gespeichert wird erst, wenn Sie gewählt haben, welcher Text bleibt; nehmen Sie den der Datei, wird Ihrer als gespeicherter Stand aufbewahrt.',
+  outsideCompare: 'Vergleichen…',
+  outsideTake: 'Text der Datei nehmen',
+  outsideKeep: 'Meinen behalten',
+  outsideChoose: 'Das Dokument wurde nicht gespeichert: Seine Datei wurde außerhalb des Editors geändert. Wählen Sie zuerst, welcher Text bleibt.',
+  outsideReloaded: 'Die Datei dieses Dokuments wurde außerhalb des Editors geändert. Sie hatten keine ungespeicherten Änderungen, also wurde sie neu geladen.',
   showInLog: 'Im Protokoll zeigen',
   dismiss: 'Ausblenden',
   withoutTools: 'Dieses Modell kann keine Werkzeuge nutzen: Das Dokument wird mit jeder Frage mitgeschickt, und Notizen kann es nicht schreiben.',

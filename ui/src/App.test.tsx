@@ -29,7 +29,7 @@ const plainEditor = (parent: HTMLElement, handlers: EditorHandlers): Editor & Se
   const jumps: number[] = []
   const formats: Format[] = []
   const pictures: string[] = []
-  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to), jumps, formats, pictures, finds: [], cursors: [], drops: [], view: null }
+  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to), jumps, formats, pictures, finds: [], cursors: [], drops: [], view: null }
   return lastEditor
 }
 let lastEditor: Editor & Seen
@@ -75,8 +75,10 @@ function standIn(options: { /** Headings of the second level the document has. *
   let keptLayouts: KeptLayout[] = options.keptLayouts ?? []
   const turns: TurnRow[] = []
   let release = () => {}
-  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string }[]; annotated: [string, Use, string][]; exported: unknown[]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][] } = { restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [] }
+  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string }[]; annotated: [string, Use, string][]; exported: unknown[]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number } = { reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [] }
   const watch = { isOn: false, personas: ['reviewer-2'], hints: [] as LiveHint[] }
+  /** The file's text where another program wrote the file since the editor last read it. */
+  const disk = { theirs: null as string | null }
   const pace = () => ({ pauseMs: settings.preferences.livePauseSeconds === STANDARD.livePauseSeconds ? 30 : settings.preferences.livePauseSeconds * 1000, gapMs: settings.preferences.liveGapSeconds * 1000, perHour: settings.preferences.livePerHour })
   let plan = ''
   let bibFiles: BibFile[] = []
@@ -317,8 +319,21 @@ function standIn(options: { /** Headings of the second level the document has. *
     },
     newDocument: async path => ({ path, name: 'new.md', text: '', language: 'en', orphans: [], notices: [] }),
     saveDocument: async text => {
+      // a file someone else wrote is not written over
+      if (disk.theirs !== null) return { found: [], changedOutside: true }
       calls.saved.push(text)
-      return detect(text, 'typed', 0, text)
+      return { found: detect(text, 'typed', 0, text), changedOutside: false }
+    },
+    documentOnDisk: async () => (disk.theirs === null ? { state: 'same' } : { state: 'changed', text: disk.theirs }),
+    reloadDocument: async unsaved => {
+      const text = disk.theirs ?? ''
+      calls.reloaded.push(unsaved)
+      disk.theirs = null
+      return text
+    },
+    keepDocument: async () => {
+      calls.kept += 1
+      disk.theirs = null
     },
     reportPaste: async (pasted, line, documentText) => {
       calls.pasted.push([pasted, line])
@@ -508,7 +523,7 @@ function standIn(options: { /** Headings of the second level the document has. *
     disclosureExisting: async o => disclosurePaths(o).filter(path => disclosureWritten.has(path)),
     confirmReplace: async names => (calls.picked.push(`replace:${names.join(',')}`), replacing.answers.shift() ?? false),
   }
-  return { api, calls }
+  return { api, calls, disk }
 }
 
 test('the author asks, reads the answer, classifies it, and the log shows the choice', async () => {
@@ -3309,4 +3324,91 @@ test('without pandoc the disclosure dialog says why Word and PDF cannot be made,
   await user.selectOptions(dialog.getByLabelText('Format'), 'md')
   expect(dialog.queryByText(/Word and PDF are made with pandoc/)).toBeNull()
   expect((dialog.getByRole('button', { name: 'Write the disclosure' }) as HTMLButtonElement).disabled).toBe(false)
+})
+
+/** The author comes back to the window: that is when the editor looks at the file. */
+const comeBack = () => act(async () => void window.dispatchEvent(new Event('focus')))
+
+test('a file changed outside the editor is loaded again when nothing here is unsaved, and the window says so', async () => {
+  const user = userEvent.setup()
+  const { api, calls, disk } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const field = screen.getByLabelText('Document') as HTMLTextAreaElement
+
+  // nothing changed: nothing happens
+  await comeBack()
+  expect(calls.reloaded).toEqual([])
+
+  // a pull wrote the file
+  disk.theirs = '# Thesis\n\nWe recruited 48 participants.\n'
+  await comeBack()
+  expect(await screen.findByText(/was changed outside the editor. You had no unsaved changes, so it was loaded again/)).toBeTruthy()
+  expect(field.value).toBe('# Thesis\n\nWe recruited 48 participants.\n')
+  expect(calls.reloaded).toEqual([null])
+  // that was not a change of the author's
+  expect(screen.getByText('saved')).toBeTruthy()
+  expect(calls.saved).toEqual([])
+  await user.click(screen.getByRole('button', { name: 'Dismiss' }))
+  expect(screen.queryByText(/it was loaded again/)).toBeNull()
+})
+
+test('with unsaved changes the author chooses between their text and the file’s, and nothing is saved until then', async () => {
+  const user = userEvent.setup()
+  const { api, calls, disk } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const field = screen.getByLabelText('Document') as HTMLTextAreaElement
+  await user.type(field, '\n\nMine, unsaved.')
+  const mine = field.value
+
+  disk.theirs = '# Thesis\n\nWe recruited 48 subjects.\n\nFrom a colleague.\n'
+  await comeBack()
+  const band = within(await screen.findByRole('alert'))
+  expect(band.getByText(/was changed outside the editor, and your changes here are not saved/)).toBeTruthy()
+  // the window's text is untouched, and a save writes nothing
+  expect(field.value).toBe(mine)
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(calls.saved).toEqual([])
+  expect(screen.getByText('not saved')).toBeTruthy()
+
+  // comparing shows what would come and what would go, and says what happens to either text
+  await user.click(band.getByRole('button', { name: 'Compare…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'The file was changed outside the editor' }))
+  expect(dialog.getByText(/1 paragraph would come from the file, 1 paragraph of yours would go/)).toBeTruthy()
+  expect(dialog.getByText('From a colleague.')).toBeTruthy()
+  expect(dialog.getByText('Mine, unsaved.')).toBeTruthy()
+  expect(dialog.getByText(/yours is kept as a saved state/)).toBeTruthy()
+
+  await user.click(dialog.getByRole('button', { name: 'Take the file’s text' }))
+  await waitFor(() => expect(field.value).toBe('# Thesis\n\nWe recruited 48 subjects.\n\nFrom a colleague.\n'))
+  // the author's text went along, to be kept as a saved state
+  expect(calls.reloaded).toEqual([mine])
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByText('saved')).toBeTruthy()
+})
+
+test('keeping one’s own text lets the next save write over the file; a save that meets a changed file asks first', async () => {
+  const user = userEvent.setup()
+  const { api, calls, disk } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const field = screen.getByLabelText('Document') as HTMLTextAreaElement
+  await user.type(field, 'Mine.')
+
+  // the file changes, and the author saves before the window has looked
+  disk.theirs = 'theirs\n'
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  const band = within(await screen.findByRole('alert'))
+  expect(calls.saved).toEqual([])
+
+  await user.click(band.getByRole('button', { name: 'Keep mine' }))
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  expect(calls.kept).toBe(1)
+  expect(calls.reloaded).toEqual([])
+  expect(field.value).toContain('Mine.')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.saved).toEqual([field.value]))
+  expect(screen.getByText('saved')).toBeTruthy()
 })

@@ -13,7 +13,26 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-Nothing yet.
+##### Added
+
+- **The editor notices when a document's file is changed outside it.** A sync, a `git pull` or
+  another program may write the file while it is open. With nothing unsaved in the window, the
+  file's text is loaded again, the cursor stays where it was, and a line says so. With unsaved
+  changes the author chooses: compare the two texts, take the file's (their own is then kept as a
+  saved state), or keep theirs. Until they have chosen nothing is saved, by hand or by itself. (#2)
+
+##### Changed
+
+- **A save no longer writes over what another program wrote.** Before, a save (also the one that
+  happens by itself) replaced the file with the window's text, whatever had happened to the file
+  since it was opened. (#2)
+
+- **A file keeps its line endings.** A document with Windows line endings (CRLF), or with mixed
+  ones, was rewritten with plain ones at the first save, so that every line counted as changed for
+  a version control. Now a save changes the lines the author changed and no other byte. (#2)
+
+- **A file that is not UTF-8 is refused in words.** The editor says that it does not open such a
+  file and why, instead of a system error. (#2)
 
 ## Releases
 

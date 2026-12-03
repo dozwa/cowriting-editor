@@ -902,10 +902,34 @@ fn pictures_to_move(editor: State<Editor>, target: String, text: String) -> Resu
 }
 
 #[tauri::command]
-fn save_document(editor: State<Editor>, text: String) -> Result<Vec<AiTextRow>, String> {
-    let found = noting_failure("save", &text, editor.session()?.save(&text))?;
-    editor.counted.lock().unwrap().saved(count_words(&text, Format::Markdown));
-    Ok(found)
+fn save_document(editor: State<Editor>, text: String) -> Result<queskat_app::Saved, String> {
+    let saved = noting_failure("save", &text, editor.session()?.save_checked(&text))?;
+    if !saved.changed_outside {
+        editor.counted.lock().unwrap().saved(count_words(&text, Format::Markdown));
+    }
+    Ok(saved)
+}
+
+/// Whether the document's file is still what the editor last read or wrote: a pull or another program may have written it.
+#[tauri::command]
+fn document_on_disk(editor: State<Editor>) -> Result<queskat_app::disk::OnDisk, String> {
+    editor.session()?.on_disk()
+}
+
+/// Takes the file as it is on disk now. `unsaved` is the window's text where it has changes that are not saved: kept as a saved state first.
+#[tauri::command]
+fn reload_document(editor: State<Editor>, unsaved: Option<String>) -> Result<String, String> {
+    let session = editor.session()?;
+    let text = session.reload(unsaved.as_deref())?;
+    // what someone else wrote is not counted as written here
+    editor.counted.lock().unwrap().opened(&session.workspace.sidecar.document, count_words(&text, Format::Markdown));
+    Ok(text)
+}
+
+/// The author keeps the window's text although the file was changed outside; the next save writes over the file.
+#[tauri::command]
+fn keep_document(editor: State<Editor>) -> Result<(), String> {
+    editor.session()?.keep_mine()
 }
 
 #[tauri::command]
@@ -1419,6 +1443,9 @@ fn main() {
             open_document,
             new_document,
             save_document,
+            document_on_disk,
+            reload_document,
+            keep_document,
             adopt_log,
             open_guide,
             project,

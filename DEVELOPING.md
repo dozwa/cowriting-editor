@@ -167,7 +167,9 @@ Building and testing are in the README ("Building it yourself"). Beyond that:
 - `crates/core`: log, guard, stats, disclosure, the turn loop. No window, no network.
 - `crates/backends`: the Claude API, OpenAI-compatible APIs, Claude Code, a scripted stand-in, and the lookups
   at Crossref and in Zotero.
-- `crates/app`: one open document, as the window uses it; the export through pandoc.
+- `crates/app`: one open document, as the window uses it; the export through pandoc. `disk.rs` is the
+  document's file as others may write it too: its line endings are kept, and a save never writes
+  over what came from outside.
 - `src-tauri`: the window's commands, settings, key store. Its icons are made from `branding/`
   (see `branding/LIESMICH.md`).
 - `ui`: editor and panels (TypeScript, React, CodeMirror). No file or network access.

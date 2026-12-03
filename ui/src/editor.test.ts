@@ -352,3 +352,51 @@ test('lines that run together are no export hint for an author who switched that
   editor.setView({ lineNumbers: false, source: false, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true, joinLines: false })
   expect(told.at(-1)).toEqual(['linesRunTogether', 'listNeedsEmptyLine'])
 })
+
+test('the file\'s text, taken after it was changed outside, replaces only what differs: the cursor stays in its line, it is no change of the author\'s, and their own edits can still be undone', async () => {
+  const { undo } = await import('@codemirror/commands')
+  const { editor, view, changes } = editing('one\ntwo\nthr[]ee\n')
+  // the author's own edit, which can be undone
+  editor.insert('E')
+  expect(editor.getText()).toBe('one\ntwo\nthrEee\n')
+  const before = changes.length
+
+  // a colleague added a line above and one below
+  editor.replaceText('zero\none\ntwo\nthrEee\nfour\n')
+  expect(editor.getText()).toBe('zero\none\ntwo\nthrEee\nfour\n')
+  expect(changes.length).toBe(before)
+  // the cursor is where it was in the text, five characters further down in the file
+  const head = view.state.selection.main.head
+  expect(view.state.doc.lineAt(head).text).toBe('thrEee')
+  expect(view.state.doc.sliceString(head - 4, head)).toBe('thrE')
+
+  // undoing takes back the author's edit, not the colleague's lines
+  undo(view)
+  expect(editor.getText()).toBe('zero\none\ntwo\nthree\nfour\n')
+
+  // the same text again changes nothing; a shorter one works too
+  editor.replaceText('zero\none\ntwo\nthree\nfour\n')
+  editor.replaceText('zero\nfour\n')
+  expect(editor.getText()).toBe('zero\nfour\n')
+  expect(changes.length).toBe(before + 1) // only the undo was the author's
+})
+
+test('the changes from one text to another leave the lines both have alone, at the ends of the text too', async () => {
+  const { changesTo } = await import('./editor')
+  /** Applies changes as the editor does: each at its place in the text as it was. */
+  const applied = (now: string, text: string) => {
+    let [out, at] = ['', 0]
+    for (const change of changesTo(now, text)) {
+      expect(change.from).toBeGreaterThanOrEqual(at)
+      expect(change.to).toBeLessThanOrEqual(now.length)
+      out += now.slice(at, change.from) + change.insert
+      at = change.to
+    }
+    return out + now.slice(at)
+  }
+  const texts = ['', 'a', 'a\n', 'a\nb', 'a\nb\n', 'b', 'b\n', '\n', '\n\n', 'a\n\nb', 'x\na\nb\ny', 'a\nc\nb\n', 'c\na', 'a\nb\nc\nd\ne', 'e\nd\nc\nb\na\n', 'a\nb\nc\nd\ne\n\n']
+  for (const now of texts) for (const text of texts) expect(applied(now, text), `${JSON.stringify(now)} to ${JSON.stringify(text)}`).toBe(text)
+  // lines above and below a line that stays are two changes, and the line between them is in neither
+  expect(changesTo('one\ntwo\nthree\n', 'zero\none\ntwo\nthree\nfour\n')).toEqual([{ from: 0, to: 0, insert: 'zero\n' }, { from: 14, to: 14, insert: 'four\n' }])
+  expect(changesTo('same', 'same')).toEqual([])
+})

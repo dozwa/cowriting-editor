@@ -3,6 +3,7 @@
 //! and is tested without one.
 
 pub mod diagnostics;
+pub mod disk;
 pub mod export;
 pub mod feedback;
 pub mod layouts;
@@ -69,6 +70,16 @@ pub struct Opened {
     pub orphans: Vec<Orphan>,
     /// Stored files that could not be read and were set aside, or that a newer editor wrote.
     pub notices: Vec<queskat_core::stored::Notice>,
+}
+
+/// What a save did.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Saved {
+    /// The AI text found in what changed since the last save, now logged.
+    pub found: Vec<AiTextRow>,
+    /// Nothing was written: the file is no longer what the editor last read or wrote.
+    pub changed_outside: bool,
 }
 
 /// An AI log without its document.
@@ -394,8 +405,10 @@ pub struct PartyView {
 
 pub struct Session {
     pub workspace: Workspace,
-    /// The document as it was last saved or opened: what a save is compared with.
+    /// The document as it was last saved or opened, with `\n` between its lines: what a save is compared with.
     saved: Mutex<String>,
+    /// The document's file as the editor last read or wrote it, with the line endings it has (`disk`).
+    disk: Mutex<String>,
     /// What live review remembers while the document is open.
     live: Mutex<LiveState>,
     is_reviewing: AtomicBool,
@@ -587,7 +600,7 @@ impl Session {
     pub fn open_in(host: Arc<dyn Host>, path: &str, projects: Option<&str>) -> Result<(Session, Opened), String> {
         // one spelling for a document, however it was named: its settings are found by its path
         let path = &project_files::native(&project_files::document_to_open(host.as_ref(), path)?);
-        let text = host.read(path).map_err(|e| format!("{path} could not be opened: {e}"))?;
+        let raw = host.read(path).map_err(|e| disk::unreadable(path, &e))?;
         // a folder last worked on before the editor was called QuesKat: its `.cowriting/` is copied to `.queskat/`, once
         queskat_core::sidecar::Sidecar::for_document(path)
             .bring_legacy(host.as_ref())
@@ -607,7 +620,9 @@ impl Session {
         let project = project.map(|(file, _)| file);
         let mut notices = workspace.sidecar.look_over(workspace.host.as_ref());
         notices.extend(stored::look_at::<VerifyFile>(workspace.host.as_ref(), &workspace.sidecar.verify_json(), &stored::VERIFY));
-        let orphans = if workspace.sidecar.info(workspace.host.as_ref()).is_some() { Vec::new() } else { orphans_of(&workspace, &text) };
+        let orphans = if workspace.sidecar.info(workspace.host.as_ref()).is_some() { Vec::new() } else { orphans_of(&workspace, &raw) };
+        // the window works with `\n` between lines; a save gives the file its own endings back
+        let text = disk::lf(&raw);
         let opened = Opened { path: path.to_string(), name: workspace.sidecar.name.clone(), text, language: workspace.language.clone(), orphans, notices };
         // live review left on: what is in the document now is the baseline, as when it is turned on
         let baseline = LiveSettings::load(&workspace).is_on.then(|| opened.text.clone());
@@ -615,6 +630,7 @@ impl Session {
         let session = Session {
             workspace,
             saved: Mutex::new(opened.text.clone()),
+            disk: Mutex::new(raw),
             live,
             is_reviewing: AtomicBool::new(false),
             projects: projects.map(String::from),
@@ -639,24 +655,51 @@ impl Session {
         }
     }
 
-    /// The only code that writes the document: the author's own save.
+    /// The author's own save. Besides it, only going back to a saved state and taking what is on
+    /// disk (`disk`) change what the document is, and neither writes a word the author did not choose.
     /// Returns the AI text it found in what changed since the last save, now logged.
+    /// A file that was changed outside the editor is not written over: that is an error here,
+    /// and `save_checked` says it in a form the window can ask the author about.
     pub fn save(&self, text: &str) -> Result<Vec<AiTextRow>, String> {
+        let saved = self.save_checked(text)?;
+        if saved.changed_outside {
+            return Err("The document was not saved: its file was changed outside the editor since it was last read. Nothing was written over.".into());
+        }
+        Ok(saved.found)
+    }
+
+    /// Saves, unless the file is no longer what the editor last read or wrote: then nothing is
+    /// written, and the author decides between their text and the file's.
+    pub fn save_checked(&self, text: &str) -> Result<Saved, String> {
         let host = self.workspace.host.as_ref();
-        host.write(&self.workspace.sidecar.document, text).map_err(|e| format!("The document could not be saved: {e}"))?;
+        let document = &self.workspace.sidecar.document;
+        let mut disk = self.disk.lock().unwrap();
+        match host.read(document) {
+            Ok(now) if now != *disk => return Ok(Saved { found: Vec::new(), changed_outside: true }),
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("The document was not saved: its file was changed outside the editor and can no longer be read ({e}). Nothing was written over."));
+            }
+            // as it was left, or gone: a file that was taken away is written again
+            _ => {}
+        }
+        // the file keeps its line endings: only the lines the author changed are other bytes
+        let written = disk::with_endings(&disk, text);
+        host.write(document, &written).map_err(|e| format!("The document could not be saved: {e}"))?;
+        *disk = written.clone();
+        drop(disk);
         let before = std::mem::replace(&mut *self.saved.lock().unwrap(), text.to_string());
         // a document that has a sidecar keeps it up to date; one that never asked the AI gets none
         let found = if self.workspace.sidecar.info(host).is_none() {
             Vec::new()
         } else {
-            self.workspace.sidecar.ensure(host, text).map_err(error)?;
+            self.workspace.sidecar.ensure(host, &written).map_err(error)?;
             self.remember_place();
             let changed = changed_paragraphs(&before, text, Format::Markdown);
             self.log_ai_text(changed.iter().map(|p| (p.text.as_str(), p.start)), "typed", text)?
         };
         // after the log has what this save found: a state's moment is what the log is set back to with it
         self.keep_state(text)?;
-        Ok(found)
+        Ok(Saved { found, changed_outside: false })
     }
 
     /// What was just pasted or dropped into the document, at this line: compared with the logged
@@ -1378,6 +1421,8 @@ impl Session {
             return Err(format!("{} has an AI log of its own there. Choose another name, so that neither log is lost.", to.name));
         }
         // the new file first, then the log, the old file last: whatever fails, nothing is lost
+        // the file keeps its line endings at the new place too
+        let document_text = &disk::with_endings(&self.disk.lock().unwrap(), document_text);
         host.write(target, document_text).map_err(|e| format!("{target} could not be written: {e}"))?;
         // saved states alone make no log: a document that never asked the AI has none at the new place either
         let has_log = sidecar.info(host).is_some();
@@ -1465,7 +1510,7 @@ impl Session {
         let before = if stated.id.is_empty() { Vec::new() } else { self.standing(&stated.id)?.attachments };
         let (mut attachments, dropped): (Vec<_>, Vec<_>) = before.into_iter().partition(|old| stated.attachments.iter().any(|kept| kept.file == old.file));
         if !stated.add.is_empty() {
-            self.workspace.sidecar.ensure(host, &self.saved.lock().unwrap()).map_err(error)?;
+            self.workspace.sidecar.ensure(host, &self.disk.lock().unwrap()).map_err(error)?;
         }
         let mut added = Vec::new();
         let kept = stated.add.iter().try_for_each(|new| {
@@ -1519,7 +1564,7 @@ impl Session {
         if let Some(old) = &entry.replaces {
             self.standing(old)?;
         }
-        workspace.sidecar.ensure(host, &self.saved.lock().unwrap()).map_err(error)?;
+        workspace.sidecar.ensure(host, &self.disk.lock().unwrap()).map_err(error)?;
         entry.id = host.new_id();
         entry.ts = host.now();
         entry.session = workspace.session.clone();

@@ -77,6 +77,12 @@ export const app = {
   newDocumentHere: 'No, this is a new document',
   found: (words: number, isPasted: boolean, isCorrection: boolean) =>
     `Logged: ${words} words ${isPasted ? 'you pasted' : 'in your document'} match ${isCorrection ? 'a language correction from an AI answer' : 'text from an AI answer'}. Nothing was changed; the passage will be listed in your disclosure.`,
+  outsideChanged: 'This document’s file was changed outside the editor, and your changes here are not saved. Nothing is saved until you choose which text stays; if you take the file’s, yours is kept as a saved state.',
+  outsideCompare: 'Compare…',
+  outsideTake: 'Take the file’s text',
+  outsideKeep: 'Keep mine',
+  outsideChoose: 'The document was not saved: its file was changed outside the editor. Choose first which text stays.',
+  outsideReloaded: 'This document’s file was changed outside the editor. You had no unsaved changes, so it was loaded again.',
   showInLog: 'Show in the log',
   dismiss: 'Dismiss',
   withoutTools: 'This model cannot use tools: your document is sent along with each question, and it cannot write notes.',

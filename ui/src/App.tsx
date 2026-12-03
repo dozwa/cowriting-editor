@@ -16,7 +16,7 @@ import { language as shownLanguage, languageFor, m, setLanguage } from './i18n'
 import { type Action, type Preferences, STANDARD, TABS, TAB_OF, type Tab, type TabAction, applyLook, keysOf, shortcutsOf } from './preferences'
 import { guideOpensWith } from './more'
 import { SettingsDialog } from './settings'
-import { StatesDialog } from './states'
+import { OutsideDialog, StatesDialog } from './states'
 import { MODEL_NOTICE, when } from './text'
 import sign from './assets/queskat-sign.png'
 
@@ -81,13 +81,22 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const editor = useRef<Editor | null>(null)
   const [doc, setDoc] = useState<Opened | null>(null)
   const [isDirty, setDirty] = useState(false)
+  const dirtyRef = useRef(isDirty)
+  dirtyRef.current = isDirty
+  /** The file's text, where the file was changed outside the editor while the window holds unsaved changes: nothing is saved until the author has chosen. */
+  const [outside, setOutside] = useState<string | null>(null)
+  const outsideRef = useRef(outside)
+  outsideRef.current = outside
+  /** The file was changed outside and loaded again, since nothing here was unsaved: said until dismissed. */
+  const [reloaded, setReloaded] = useState(false)
+  const looking = useRef(false)
   const [settings, setSettings] = useState<SettingsView | null>(null)
   const [tab, setTab] = useState<Tab>('ask')
   const [log, setLog] = useState<LogView>(EMPTY_LOG)
   const [thread, setThread] = useState<ThreadMessage[]>([])
   const [live, setLive] = useState<Live | null>(null)
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<'settings' | 'disclosure' | 'export' | 'markdown' | 'feedback' | 'bug' | 'states' | null>(null)
+  const [dialog, setDialog] = useState<'settings' | 'disclosure' | 'export' | 'markdown' | 'feedback' | 'bug' | 'states' | 'outside' | null>(null)
   /** The step of the tour that is shown; null when it is not running. */
   const [tourStep, setTourStep] = useState<number | null>(null)
   /** The editor asked for support at this start, and the author answered. */
@@ -181,21 +190,84 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }, [api])
 
+  /**
+   * Looks whether the document's file is still what the editor last read or wrote: a pull, a sync or
+   * another program may have written it. With nothing unsaved here, the file's text is taken as it
+   * is; with unsaved changes the author chooses, and nothing is saved until then.
+   */
+  const lookAtDisk = useCallback(async () => {
+    if (editor.current === null || looking.current) return
+    looking.current = true
+    try {
+      const found = await api.documentOnDisk()
+      if (found.state !== 'changed') {
+        // put back as it was: there is nothing left to choose
+        if (found.state === 'same' && outsideRef.current !== null) setOutside(null)
+        return
+      }
+      if (dirtyRef.current) return setOutside(found.text)
+      const text = await api.reloadDocument(null)
+      // typed in that very moment: then it is the author's to choose after all
+      if (dirtyRef.current) return setOutside(text)
+      editor.current?.replaceText(text)
+      setOutside(null)
+      setReloaded(true)
+      await refreshLog()
+    } catch {
+      // a file that cannot be read: the next save says so
+    } finally {
+      looking.current = false
+    }
+  }, [api, refreshLog])
+
   /** Saves the text; false when that failed and the changes are still unsaved. */
   const save = useCallback(async (): Promise<boolean> => {
     if (editor.current === null) return true
+    // the file was changed outside: the author chooses first which text stays
+    if (outsideRef.current !== null) return false
     try {
-      const rows = await api.saveDocument(editor.current.getText())
+      const saved = await api.saveDocument(editor.current.getText())
+      if (saved.changedOutside) {
+        await lookAtDisk()
+        return false
+      }
       setDirty(false)
       setError('')
-      if (rows.length > 0) setFound(foundNotice(rows))
+      if (saved.found.length > 0) setFound(foundNotice(saved.found))
       await refreshLog()
       return true
     } catch (e) {
       fail(e)
       return false
     }
-  }, [api, refreshLog])
+  }, [api, refreshLog, lookAtDisk])
+
+  /** The author takes the file's text; theirs is kept as a saved state first. */
+  const takeOutside = async () => {
+    if (editor.current === null) return
+    try {
+      const text = await api.reloadDocument(editor.current.getText())
+      editor.current.replaceText(text)
+      setDirty(false)
+      setOutside(null)
+      setDialog(null)
+      setError('')
+      await refreshLog()
+    } catch (e) {
+      fail(e)
+    }
+  }
+  /** The author keeps their text; the next save writes over the file. */
+  const keepMine = async () => {
+    try {
+      await api.keepDocument()
+      setOutside(null)
+      setDialog(null)
+      setError('')
+    } catch (e) {
+      fail(e)
+    }
+  }
 
   const pasted = useCallback(
     async (text: string, line: number) => {
@@ -350,6 +422,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
       setThread([])
       setLive(null)
       setError('')
+      setOutside(null)
+      setReloaded(false)
       editor.current?.setText(opened.text)
       setDirty(false)
       setLog(await api.logView(opened.text))
@@ -598,9 +672,14 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const folderOf = (path: string) => path.replace(/[\\/][^\\/]*$/, '')
   const saveIfChanged = async () => {
     if (!isDirty || editor.current === null) return
-    const rows = await api.saveDocument(editor.current.getText())
+    if (outside !== null) throw m.app.outsideChoose
+    const saved = await api.saveDocument(editor.current.getText())
+    if (saved.changedOutside) {
+      await lookAtDisk()
+      throw m.app.outsideChoose
+    }
     setDirty(false)
-    if (rows.length > 0) setFound(foundNotice(rows))
+    if (saved.found.length > 0) setFound(foundNotice(saved.found))
   }
   const openFile = async (path: string) => {
     try {
@@ -717,6 +796,20 @@ export function App({ api, makeEditor = createEditor }: Props) {
       ),
     [api],
   )
+  // the file belongs to others too: looked at whenever the window is come back to, and every few seconds while it is in front
+  const lookRef = useRef(lookAtDisk)
+  lookRef.current = lookAtDisk
+  const isOpen = doc !== null
+  useEffect(() => {
+    if (!isOpen) return
+    const look = () => void lookRef.current()
+    const timer = window.setInterval(() => document.hasFocus() && look(), 3000)
+    window.addEventListener('focus', look)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', look)
+    }
+  }, [isOpen])
   // closing the window or quitting with unsaved changes: the app holds on and asks here first (#73)
   useEffect(() => void api.setUnsaved(isDirty).catch(() => {}), [api, isDirty])
   useEffect(
@@ -922,6 +1015,19 @@ export function App({ api, makeEditor = createEditor }: Props) {
           <button className="link" onClick={() => setStoredSeen(true)}>{m.app.dismiss}</button>
         </div>
       )}
+      {outside !== null && (
+        <div className="notice waits" role="alert">
+          <p>{m.app.outsideChanged}</p>
+          <button className="link" onClick={() => setDialog('outside')}>{m.app.outsideCompare}</button>
+          <button className="link" onClick={() => void takeOutside()}>{m.app.outsideTake}</button>
+          <button className="link" onClick={() => void keepMine()}>{m.app.outsideKeep}</button>
+        </div>
+      )}
+      {reloaded && (
+        <p className="found" role="status">
+          {m.app.outsideReloaded} <button className="link" onClick={() => setReloaded(false)}>{m.app.dismiss}</button>
+        </p>
+      )}
       {found !== '' && (
         <p className="found" role="status">
           {found}{' '}
@@ -1112,6 +1218,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {otherDialogs}
       {moving !== null && <MovePicturesDialog inside={moving.pictures.inside} outside={moving.pictures.outside} onCopy={() => void moveWith('copy')} onLeave={() => void moveWith('leave')} onClose={() => setMoving(null)} />}
       {chosenPicture !== null && <PictureDialog name={chosenPicture.seen.name} linkedAs={chosenPicture.seen.path} folder={picturesFolder} onCopy={into => void copyPicture(chosenPicture.file, into)} onLink={() => (editor.current?.format('image', chosenPicture.seen.path), setChosenPicture(null))} onClose={() => setChosenPicture(null)} />}
+      {dialog === 'outside' && outside !== null && <OutsideDialog present={editor.current?.getText() ?? ''} theirs={outside} onTake={() => void takeOutside()} onKeep={() => void keepMine()} onClose={() => setDialog(null)} />}
       {dialog === 'states' && <StatesDialog api={api} getText={() => editor.current?.getText() ?? ''} isKeeping={preferences.keepStates} onRestored={text => (editor.current?.setText(text), setDirty(false), setError(''), void refreshLog())} onClose={() => setDialog(null)} />}
       {dialog === 'markdown' && <MarkdownHelp onOpen={which => void api.openGuide(which).catch(fail)} onClose={() => setDialog(null)} />}
       {dialog === 'export' && <ExportDialog api={api} getText={() => editor.current?.getText() ?? ''} differs={look.exportMarks ? differs.length : 0} onShowDiffers={() => (setDialog(null), setDiffersOpened(n => n + 1))} onClose={() => setDialog(null)} />}

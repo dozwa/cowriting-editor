@@ -129,6 +129,9 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .error { background: var(--red-wash); color: var(--red); }
 .found, .app > .notice { background: var(--marker-wash); color: var(--marker); }
 .app > .notice { display: grid; gap: 4px; justify-items: start; }
+/* what waits for the author to choose is red, as an error is */
+.app > .notice.waits { background: var(--red-wash); color: var(--red); display: block; }
+.app > .notice.waits .link { margin-right: 14px; }
 
 /* an empty place says what belongs there */
 .hint { padding: 20px 16px; display: grid; gap: 8px; max-width: 30rem; }

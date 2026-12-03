@@ -214,6 +214,12 @@ export type LogView = {
 /** The document as it was at an earlier save. */
 export type SavedState = { id: string; ts: string; words: number }
 
+/** What a save did: the AI text found in what changed, now logged; or nothing, because the file was changed outside the editor. */
+export type Saved = { found: AiTextRow[]; changedOutside: boolean }
+
+/** The document's file against what the editor last read or wrote: someone else may have written it (a pull, another program). */
+export type OnDisk = { state: 'same' } | { state: 'changed'; text: string } | { state: 'gone' }
+
 /** What going back to a saved state did: the text now, and the questions to the AI that no longer count. */
 export type Restored = { text: string; setAside: number }
 
@@ -488,8 +494,14 @@ export const api = {
   figures: (text: string) => invoke<Figures>('figures', { text }),
   picturesToMove: (target: string, text: string) => invoke<PicturesToMove>('pictures_to_move', { target, text }),
   moveDocument: (target: string, text: string, pictures?: 'copy' | 'leave') => invoke<Opened>('move_document', { target, text, pictures: pictures ?? null }),
-  /** Saves; returns the AI text found in what changed since the last save, now logged. */
-  saveDocument: (text: string) => invoke<AiTextRow[]>('save_document', { text }),
+  /** Saves; returns the AI text found in what changed since the last save, now logged. Writes nothing over a file that was changed outside the editor. */
+  saveDocument: (text: string) => invoke<Saved>('save_document', { text }),
+  /** Whether the document's file is still what the editor last read or wrote. */
+  documentOnDisk: () => invoke<OnDisk>('document_on_disk'),
+  /** Takes the file as it is on disk now and returns its text. `unsaved` is the window's text where it has unsaved changes: kept as a saved state first. */
+  reloadDocument: (unsaved: string | null) => invoke<string>('reload_document', { unsaved }),
+  /** The author keeps the window's text although the file was changed outside: the next save writes over the file. */
+  keepDocument: () => invoke<void>('keep_document'),
   /** Text that was just pasted or dropped: compared with the logged answers; returns what was found, now logged. */
   reportPaste: (pasted: string, line: number, documentText: string) => invoke<AiTextRow[]>('report_paste', { pasted, line, documentText }),
   commentAiText: (id: string, note: string) => invoke<void>('comment_ai_text', { id, note }),

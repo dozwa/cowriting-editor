@@ -5,7 +5,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { yamlFrontmatter } from '@codemirror/lang-yaml'
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language'
-import { Compartment, EditorSelection, EditorState, Facet, type Range, StateEffect, StateField } from '@codemirror/state'
+import { Annotation, Compartment, EditorSelection, EditorState, Facet, type Range, StateEffect, StateField, Transaction } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, lineNumbers, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { exportCheck, type Finding, mended } from './exportcheck'
@@ -256,9 +256,67 @@ function pictureIn(carried: DataTransfer | null): File | null {
   return picture === undefined || (carried?.getData('text/plain') ?? '') !== '' ? null : picture
 }
 
+/**
+ * The changes that make `now` into `text`, line by line: the lines both have, in order, are left
+ * alone, so a cursor in one of them stays where it is whatever was written above or below.
+ */
+export function changesTo(now: string, text: string): { from: number; to: number; insert: string }[] {
+  if (now === text) return []
+  const [was, will] = [now.split('\n'), text.split('\n')]
+  let head = 0
+  while (head < was.length && head < will.length && was[head] === will[head]) head += 1
+  let tail = 0
+  while (tail < was.length - head && tail < will.length - head && was[was.length - 1 - tail] === will[will.length - 1 - tail]) tail += 1
+  const [rows, columns] = [was.length - head - tail, will.length - head - tail]
+  // where each line begins, each counted with a line break after it; the last has none, which `change` sets right
+  const starts = [0]
+  for (const line of was) starts.push(starts[starts.length - 1]! + line.length + 1)
+  const change = (fromLine: number, toLine: number, lines: string[]) => {
+    let [from, to, insert] = [starts[fromLine]!, starts[toLine]!, lines.map(line => `${line}\n`).join('')]
+    if (to > now.length) {
+      // up to the end of the text: there the line break stands before the lines, not after them
+      if (from > 0 && (insert === '' || from > now.length)) [from, insert] = [from - 1, insert === '' ? '' : `\n${insert.slice(0, -1)}`]
+      else insert = insert.slice(0, -1)
+      to = now.length
+    }
+    return { from, to, insert }
+  }
+  // a text changed beyond comparing line by line in reasonable time: what lies between the common ends goes as one
+  if (rows * columns > 4_000_000) return [change(head, head + rows, will.slice(head, head + columns))]
+  // the longest run of lines both have, in order
+  const width = columns + 1
+  const common = new Uint32Array((rows + 1) * width)
+  for (let i = rows - 1; i >= 0; i -= 1) {
+    for (let j = columns - 1; j >= 0; j -= 1) {
+      common[i * width + j] = was[head + i] === will[head + j] ? common[(i + 1) * width + j + 1]! + 1 : Math.max(common[(i + 1) * width + j]!, common[i * width + j + 1]!)
+    }
+  }
+  const out: { from: number; to: number; insert: string }[] = []
+  let [i, j, fromI, fromJ] = [0, 0, 0, 0]
+  const flush = () => {
+    if (i > fromI || j > fromJ) out.push(change(head + fromI, head + i, will.slice(head + fromJ, head + j)))
+  }
+  while (i < rows || j < columns) {
+    if (i < rows && j < columns && was[head + i] === will[head + j]) {
+      flush()
+      i += 1
+      j += 1
+      ;[fromI, fromJ] = [i, j]
+    } else if (i < rows && (j === columns || common[(i + 1) * width + j]! >= common[i * width + j + 1]!)) i += 1
+    else j += 1
+  }
+  flush()
+  return out
+}
+
+/** A change that is not the author's: the file's text, taken after someone else wrote it. */
+const fromOutside = Annotation.define<boolean>()
+
 export type Editor = {
   getText(): string
   setText(text: string): void
+  /** Puts another text in place of the present one where the two differ, and nowhere else: the cursor, the place on the screen and what can be undone stay. Not a change of the author's, so `onChange` is not called. */
+  replaceText(text: string): void
   /** Puts text where the cursor is, in place of what is selected. */
   insert(text: string): void
   /** Puts the cursor on a 1-based line and scrolls it into view. */
@@ -354,6 +412,8 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
           if (update.selectionSet || update.docChanged) handlers.onSelect?.(update.state.selection.main.from, update.state.selection.main.to)
           if (update.startState.field(exportDifferences) !== update.state.field(exportDifferences)) handlers.onChecked?.(update.state.field(exportDifferences))
           if (!update.docChanged) return
+          // the file's text, taken as it is: nothing the author changed
+          if (update.transactions.every(transaction => !transaction.docChanged || transaction.annotation(fromOutside) === true)) return
           handlers.onChange()
           for (const transaction of update.transactions) {
             if (!transaction.isUserEvent('input.paste') && !transaction.isUserEvent('input.drop')) continue
@@ -370,6 +430,10 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
   return {
     getText: () => view.state.doc.toString(),
     setText: text => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: 0 } }),
+    replaceText: text => {
+      const changes = changesTo(view.state.doc.toString(), text)
+      if (changes.length > 0) view.dispatch({ changes, annotations: [fromOutside.of(true), Transaction.addToHistory.of(false)] })
+    },
     insert: text => {
       view.dispatch(view.state.replaceSelection(text))
       view.focus()

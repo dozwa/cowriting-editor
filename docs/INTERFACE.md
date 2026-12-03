@@ -44,6 +44,9 @@ a form the rule does not allow changes the rule here first, in the same commit, 
   What worked and has a next step stays, with that step as a button and "Close" (an export: "Show
   in Finder"). "Close" ends the task with it, unless the dialog behind the
   message still holds something to read (the text of a disclosure): then it closes the message alone. An error always stays, is marked as an error, and says what happened and what to do.
+  What waits for the author to choose before the editor can go on (the document's file was
+  changed outside the editor while the window holds unsaved changes) is a band like an error's,
+  in red, that stays until they have chosen, with the choices as links in it.
   A success and an error never look alike.
 - **Sign of work.** A moving mark, not a greyed button alone: grey says "cannot be used". Where
   there is a count, it is shown and rises ("112 of 378"). What runs longer than ten seconds can be

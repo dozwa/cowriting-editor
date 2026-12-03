@@ -48,6 +48,50 @@ export function differences(present: string, state: string): Difference[] {
   return out
 }
 
+/** The paragraphs in which two texts differ, each under the word for what would happen to it. */
+export function Changes({ differs, back, gone }: { differs: Difference[]; back: string; gone: string }) {
+  return (
+    <>
+      {differs.map((difference, at) =>
+        difference.kind === 'back' ? (
+          <ins key={at}><span className="state-mark">{back}</span><span className="state-text">{difference.text}</span></ins>
+        ) : (
+          <del key={at}><span className="state-mark">{gone}</span><span className="state-text">{difference.text}</span></del>
+        ),
+      )}
+    </>
+  )
+}
+
+/**
+ * The document's file was changed outside the editor while the window holds unsaved changes: what
+ * taking the file's text would change, before the author chooses between the two.
+ */
+export function OutsideDialog({ present, theirs, onTake, onKeep, onClose }: { /** The window's text. */ present: string; /** The file's text. */ theirs: string; onTake(): void; onKeep(): void; onClose(): void }) {
+  const t = m.dialogs
+  const differs = useMemo(() => differences(present, theirs), [present, theirs])
+  return (
+    <Dialog title={t.outsideTitle} onClose={onClose} className="states-dialog">
+      <p>{t.outsideWhat}</p>
+      <div className="state-changes" role="group" aria-label={t.outsideChanges}>
+        {differs.length === 0 && <p className="state-none">{t.outsideWithin}</p>}
+        {differs.length > 0 && (
+          <>
+            <p className="state-sum">{t.outsideDiffers(differs.filter(d => d.kind === 'back').length, differs.filter(d => d.kind === 'gone').length)}</p>
+            <Changes differs={differs} back={t.outsideTheirs} gone={t.outsideMine} />
+          </>
+        )}
+      </div>
+      <p className="muted stays">{t.outsideKept}</p>
+      <div className="actions">
+        <button onClick={onClose}>{t.pictureCancel}</button>
+        <button onClick={onKeep}>{t.outsideKeep}</button>
+        <button className="primary" onClick={onTake}>{t.outsideTake}</button>
+      </div>
+    </Dialog>
+  )
+}
+
 /**
  * Going back to the document as it was at an earlier save. The dialog lists the states, shows what
  * the chosen one would change, and says what going back does to the record of AI use before it is
@@ -118,13 +162,7 @@ export function StatesDialog({ api, getText, isKeeping, onRestored, onClose }: {
               {text !== null && !isSame && (
                 <>
                   <p className="state-sum">{t.stateDiffers(differs.filter(d => d.kind === 'back').length, differs.filter(d => d.kind === 'gone').length)}</p>
-                  {differs.map((difference, at) =>
-                    difference.kind === 'back' ? (
-                      <ins key={at}><span className="state-mark">{t.stateBack}</span><span className="state-text">{difference.text}</span></ins>
-                    ) : (
-                      <del key={at}><span className="state-mark">{t.stateGone}</span><span className="state-text">{difference.text}</span></del>
-                    ),
-                  )}
+                  <Changes differs={differs} back={t.stateBack} gone={t.stateGone} />
                 </>
               )}
             </div>
