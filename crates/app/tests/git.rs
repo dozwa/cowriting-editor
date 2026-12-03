@@ -3,7 +3,7 @@
 //! Overleaf or a co-author. Needs git; without it the tests say so and pass, unless
 //! QUESKAT_NEED_TOOLS asks for the tools to be there.
 
-use queskat_app::git::{commit, pull, push, set_sidecar, state, untrack_build, Sidecar, Synced};
+use queskat_app::git::{abort_merge, commit, conflicts, finish_merge, merge, pull, push, resolve, set_sidecar, state, untrack_build, Sidecar, Synced, Take};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -229,4 +229,103 @@ fn a_repository_in_the_middle_of_something_or_on_no_branch_is_left_alone_in_word
     // a branch the server does not know
     git(repos.mine(), &["checkout", "--quiet", "-b", "draft"]);
     assert!(push(&repos.mine).unwrap_err().contains("follows no branch on the server"));
+}
+
+/// Both sides changed the paper: mine its third line, theirs as given; and the pull has said so.
+fn diverged(repos: &Repos, theirs: &str) {
+    repos.they_commit("paper.tex", theirs);
+    repos.write("paper.tex", &PAPER.replace("One.", "Mine."));
+    commit(&repos.mine, &["paper.tex".into()], "Edit").unwrap();
+    assert_eq!(pull(&repos.mine).unwrap(), Synced::Diverged { ahead: 1, behind: 1 });
+}
+
+#[test]
+fn commits_of_both_sides_that_touch_different_lines_are_merged_and_can_be_pushed() {
+    let Some(repos) = repos() else { return };
+    diverged(&repos, &PAPER.replace("\\end{document}", "Theirs.\n\\end{document}"));
+    assert_eq!(merge(&repos.mine).unwrap(), Synced::Done { commits: 1 });
+    let text = std::fs::read_to_string(repos.document()).unwrap();
+    assert!(text.contains("Mine.") && text.contains("Theirs."), "{text}");
+    assert!(!state(&repos.document(), &text).unwrap().unwrap().is_merging);
+    assert_eq!(push(&repos.mine).unwrap(), Synced::Done { commits: 2 });
+}
+
+#[test]
+fn a_conflict_waits_for_the_author_who_solves_it_place_by_place_and_finishes() {
+    let Some(repos) = repos() else { return };
+    diverged(&repos, &PAPER.replace("One.", "Theirs."));
+    assert_eq!(merge(&repos.mine).unwrap(), Synced::Conflicts { files: 1 });
+    let found = state(&repos.document(), "").unwrap().unwrap();
+    assert!(found.is_merging && found.refused.is_none());
+    // nothing else is done while the merge waits
+    assert!(commit(&repos.mine, &["paper.tex".into()], "Edit").unwrap_err().contains("merge is under way"));
+    assert!(push(&repos.mine).unwrap_err().contains("merge is under way"));
+    assert!(finish_merge(&repos.mine).unwrap_err().contains("still hold a conflict"));
+
+    let open = conflicts(&repos.mine, &repos.document()).unwrap();
+    assert_eq!(open.len(), 1);
+    assert!(open[0].is_document && open[0].what == "both");
+    assert_eq!((open[0].hunks.len(), open[0].hunks[0].line, open[0].hunks[0].mine.as_str(), open[0].hunks[0].theirs.as_str()), (1, 3, "Mine.\n", "Theirs.\n"));
+    // an answer for a place that is not there
+    assert!(resolve(&repos.mine, "paper.tex", &[Take::Mine, Take::Mine]).is_err());
+    resolve(&repos.mine, "paper.tex", &[Take::Both]).unwrap();
+    assert_eq!(std::fs::read_to_string(repos.document()).unwrap(), PAPER.replace("One.", "Mine.\nTheirs."));
+    assert!(conflicts(&repos.mine, &repos.document()).unwrap().is_empty());
+    finish_merge(&repos.mine).unwrap();
+    assert!(!state(&repos.document(), "").unwrap().unwrap().is_merging);
+    assert_eq!(push(&repos.mine).unwrap(), Synced::Done { commits: 2 });
+}
+
+#[test]
+fn a_merge_that_is_stopped_leaves_the_folder_as_it_was() {
+    let Some(repos) = repos() else { return };
+    diverged(&repos, &PAPER.replace("One.", "Theirs."));
+    let head = git(repos.mine(), &["rev-parse", "HEAD"]);
+    assert_eq!(merge(&repos.mine).unwrap(), Synced::Conflicts { files: 1 });
+    abort_merge(&repos.mine).unwrap();
+    assert_eq!(git(repos.mine(), &["rev-parse", "HEAD"]), head);
+    assert_eq!(std::fs::read_to_string(repos.document()).unwrap(), PAPER.replace("One.", "Mine."));
+    let found = state(&repos.document(), "").unwrap().unwrap();
+    assert!(!found.is_merging && found.changed.is_empty());
+}
+
+#[test]
+fn a_file_that_is_no_text_or_was_deleted_on_one_side_is_taken_whole() {
+    let Some(repos) = repos() else { return };
+    repos.write("fig.png", "\u{0}first");
+    repos.write("notes.txt", "notes\n");
+    commit(&repos.mine, &["fig.png".into(), "notes.txt".into()], "Add").unwrap();
+    push(&repos.mine).unwrap();
+    git(&repos.theirs, &["pull", "--quiet"]);
+    std::fs::write(repos.theirs.join("fig.png"), "\u{0}theirs").unwrap();
+    git(&repos.theirs, &["rm", "--quiet", "notes.txt"]);
+    git(&repos.theirs, &["commit", "--quiet", "-am", "theirs"]);
+    git(&repos.theirs, &["push", "--quiet"]);
+    repos.write("fig.png", "\u{0}mine");
+    repos.write("notes.txt", "my notes\n");
+    commit(&repos.mine, &["fig.png".into(), "notes.txt".into()], "Edit").unwrap();
+    pull(&repos.mine).unwrap();
+    assert_eq!(merge(&repos.mine).unwrap(), Synced::Conflicts { files: 2 });
+    let open = conflicts(&repos.mine, &repos.document()).unwrap();
+    assert_eq!(open.iter().map(|file| (file.path.as_str(), file.what.as_str(), file.hunks.len())).collect::<Vec<_>>(), [("fig.png", "both", 0), ("notes.txt", "deletedThere", 0)]);
+    // a whole file is mine or theirs, not both
+    assert!(resolve(&repos.mine, "fig.png", &[Take::Both]).is_err());
+    resolve(&repos.mine, "fig.png", &[Take::Theirs]).unwrap();
+    assert_eq!(std::fs::read_to_string(repos.mine().join("fig.png")).unwrap(), "\u{0}theirs");
+    // theirs deleted the notes
+    resolve(&repos.mine, "notes.txt", &[Take::Theirs]).unwrap();
+    assert!(!repos.mine().join("notes.txt").exists());
+    finish_merge(&repos.mine).unwrap();
+    assert!(git(repos.mine(), &["status", "--porcelain"]).is_empty());
+}
+
+#[test]
+fn a_merge_over_work_that_is_not_committed_changes_nothing_and_says_so() {
+    let Some(repos) = repos() else { return };
+    diverged(&repos, &PAPER.replace("One.", "Theirs."));
+    repos.write("paper.tex", &PAPER.replace("One.", "Not committed."));
+    let refused = merge(&repos.mine).unwrap_err();
+    assert!(refused.contains("nothing was changed"), "{refused}");
+    assert!(std::fs::read_to_string(repos.document()).unwrap().contains("Not committed."));
+    assert!(!state(&repos.document(), "").unwrap().unwrap().is_merging);
 }

@@ -4,7 +4,7 @@ import type { Finding } from './exportcheck'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions } from './api'
+import type { GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions } from './api'
 import { App, shownVersion } from './App'
 import { layoutInFrontMatter } from './dialogs'
 import type { Editor, EditorHandlers, Format, View } from './editor'
@@ -83,8 +83,10 @@ function standIn(options: { /** The repository the document lies in. */ git?: Pa
   /** The file's text where another program wrote the file since the editor last read it. */
   const disk = { theirs: null as string | null }
   /** The repository as the stand-in has it, and what the next pull and push come to. */
-  const repository: { state: GitState | null; pull: Synced; push: Synced } = {
-    state: options.git === undefined ? null : { root: '/work', branch: 'main', upstream: 'origin/main', hasRemote: true, ahead: 0, behind: 0, changed: [], buildFiles: 0, trackedBuild: [], stagedElsewhere: 0, sidecar: 'exclude', aiTurns: 0, ...options.git },
+  const repository: { state: GitState | null; pull: Synced; push: Synced; merge: Synced; conflicts: GitConflict[] } = {
+    merge: { outcome: 'done', commits: 1 },
+    conflicts: [],
+    state: options.git === undefined ? null : { root: '/work', branch: 'main', upstream: 'origin/main', hasRemote: true, ahead: 0, behind: 0, changed: [], buildFiles: 0, trackedBuild: [], stagedElsewhere: 0, sidecar: 'exclude', aiTurns: 0, isMerging: false, ...options.git },
     pull: { outcome: 'upToDate' },
     push: { outcome: 'done', commits: 0 },
   }
@@ -368,6 +370,24 @@ function standIn(options: { /** The repository the document lies in. */ git?: Pa
       const commits = repository.state?.ahead ?? 0
       if (repository.push.outcome === 'done' && repository.state !== null) repository.state = { ...repository.state, ahead: 0 }
       return repository.push.outcome === 'done' ? { outcome: 'done', commits } : repository.push
+    },
+    gitMerge: async () => {
+      calls.git.push('merge')
+      if (repository.merge.outcome === 'conflicts' && repository.state !== null) repository.state = { ...repository.state, isMerging: true }
+      return repository.merge
+    },
+    gitConflicts: async () => repository.conflicts,
+    gitResolve: async (path, takes) => {
+      calls.git.push(`resolve ${path} ${takes.join(' ')}`)
+      repository.conflicts = repository.conflicts.filter(file => file.path !== path)
+    },
+    gitAbortMerge: async () => {
+      calls.git.push('abort')
+      if (repository.state !== null) repository.state = { ...repository.state, isMerging: false }
+    },
+    gitFinishMerge: async () => {
+      calls.git.push('finish')
+      if (repository.state !== null) repository.state = { ...repository.state, isMerging: false, behind: 0, ahead: repository.state.ahead + 1 }
     },
     gitStop: async () => void calls.git.push('stop'),
     reportPaste: async (pasted, line, documentText) => {
@@ -3579,7 +3599,61 @@ test('a pull loads what it brought, and where both sides have commits the dialog
   repository.pull = { outcome: 'diverged', ahead: 1, behind: 2 }
   await user.click(dialog.getByRole('button', { name: 'Pull' }))
   expect(await dialog.findByText(/Both sides have commits the other lacks \(1 here, 2 on the server\)/)).toBeTruthy()
-  expect(dialog.getByText(/changed nothing/)).toBeTruthy()
+  expect(dialog.getByText(/Nothing was changed yet/)).toBeTruthy()
+})
+
+test('commits of both sides are merged; where both changed the same lines the author chooses for each place, and can stop the merge', async () => {
+  const user = userEvent.setup()
+  const { api, calls, disk, repository } = standIn({ git: { ahead: 1, behind: 2 } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(await screen.findByRole('button', { name: /Sync…/ }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Commit and sync' }))
+  // the merge waits: the file holds both versions, and the window shows it so
+  repository.merge = { outcome: 'conflicts', files: 2 }
+  repository.conflicts = [
+    { path: 'thesis.md', isDocument: true, what: 'both', hunks: [{ line: 3, mine: 'My sentence.\n', theirs: 'Their sentence.\n' }, { line: 9, mine: '', theirs: 'An added line.\n' }] },
+    { path: 'fig.png', isDocument: false, what: 'both', hunks: [] },
+  ]
+  disk.theirs = '# Thesis\n\n<<<<<<< HEAD\nMy sentence.\n=======\nTheir sentence.\n>>>>>>> origin/main\n'
+  await user.click(await dialog.findByRole('button', { name: 'Merge' }))
+  await dialog.findByText(/2 files were changed on both sides in the same place/)
+  expect(lastEditor.getText()).toContain('<<<<<<< HEAD')
+  expect(dialog.getByText('My sentence.')).toBeTruthy()
+  expect(dialog.getByText('(no lines)')).toBeTruthy()
+  // nothing else is offered while the merge waits, and it cannot be finished yet
+  expect(dialog.queryByRole('heading', { name: 'What you changed' })).toBeNull()
+  expect((dialog.getByRole('button', { name: 'Pull' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((dialog.getByRole('button', { name: 'Finish the merge' }) as HTMLButtonElement).disabled).toBe(true)
+  // a file is solved once each of its places has an answer
+  const solve = dialog.getByRole('button', { name: 'Solve this file so' }) as HTMLButtonElement
+  expect(solve.disabled).toBe(true)
+  const places = dialog.getAllByRole('group')
+  await user.click(within(places[0]!).getByRole('radio', { name: 'Theirs' }))
+  expect(solve.disabled).toBe(true)
+  await user.click(within(places[1]!).getByRole('radio', { name: 'Both, mine first' }))
+  disk.theirs = '# Thesis\n\nTheir sentence.\n'
+  await user.click(solve)
+  await dialog.findByText('thesis.md is solved.')
+  expect(lastEditor.getText()).toBe('# Thesis\n\nTheir sentence.\n')
+  await user.click(dialog.getByRole('button', { name: 'Keep mine' }))
+  await dialog.findByText(/Every conflict is solved/)
+  await user.click(dialog.getByRole('button', { name: 'Finish the merge' }))
+  await dialog.findByText(/The merge is finished/)
+  expect(calls.git).toEqual(['merge', 'resolve thesis.md theirs both', 'resolve fig.png mine', 'finish'])
+  expect(dialog.getByRole('heading', { name: 'What you changed' })).toBeTruthy()
+
+  // again, and stopped this time
+  repository.state = { ...repository.state!, ahead: 1, behind: 1 }
+  repository.conflicts = [{ path: 'fig.png', isDocument: false, what: 'deletedThere', hunks: [] }]
+  await user.click(dialog.getByRole('button', { name: 'Close' }))
+  await user.click(await screen.findByRole('button', { name: /Sync…/ }))
+  const again = within(await screen.findByRole('dialog', { name: 'Commit and sync' }))
+  await user.click(await again.findByRole('button', { name: 'Merge' }))
+  await again.findByText('changed here, deleted on the server')
+  await user.click(again.getByRole('button', { name: 'Stop the merge' }))
+  await again.findByText(/The merge was stopped/)
+  expect(calls.git.slice(-2)).toEqual(['merge', 'abort'])
 })
 
 test('a repository in the middle of something is left alone in words, and build files it versions can be taken out', async () => {

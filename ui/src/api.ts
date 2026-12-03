@@ -17,9 +17,13 @@ export type Sidecar = 'exclude' | 'ignore' | 'commit'
 /** A file that differs from the last commit. */
 export type GitChanged = { path: string; what: 'new' | 'changed' | 'deleted' | 'conflict'; kind: 'document' | 'named' | 'sidecar' | 'other' | 'disclosure'; isTicked: boolean }
 /** The repository a document lies in. `ahead` and `behind` are as of the last look at the server. */
-export type GitState = { root: string; branch: string | null; upstream: string | null; hasRemote: boolean; ahead: number; behind: number; changed: GitChanged[]; buildFiles: number; trackedBuild: string[]; stagedElsewhere: number; sidecar: Sidecar | null; /** Why the editor does nothing here for now. */ refused?: string; documentCommitted?: string; /** How often the AI was asked about the document since its last commit. */ aiTurns: number }
+export type GitState = { root: string; branch: string | null; upstream: string | null; hasRemote: boolean; ahead: number; behind: number; changed: GitChanged[]; buildFiles: number; trackedBuild: string[]; stagedElsewhere: number; sidecar: Sidecar | null; /** Why the editor does nothing here for now. */ refused?: string; documentCommitted?: string; /** How often the AI was asked about the document since its last commit. */ aiTurns: number; /** A merge is under way: its conflicts are solved and it is finished, or it is stopped. */ isMerging: boolean }
 /** What a pull or a push came to. */
-export type Synced = { outcome: 'upToDate' } | { outcome: 'done'; commits: number } | { outcome: 'diverged'; ahead: number; behind: number } | { outcome: 'rejected' } | { outcome: 'noSignIn'; said: string }
+export type Synced = { outcome: 'upToDate' } | { outcome: 'done'; commits: number } | { outcome: 'diverged'; ahead: number; behind: number } | { outcome: 'rejected' } | { outcome: 'noSignIn'; said: string } | { outcome: 'conflicts'; files: number }
+/** How one place of a conflict, or one file, is solved. */
+export type Take = 'mine' | 'theirs' | 'both'
+/** A file a merge could not put together. `hunks` are the places of a text; empty where the file is taken whole. */
+export type GitConflict = { path: string; isDocument: boolean; what: 'both' | 'deletedHere' | 'deletedThere' | 'deletedBoth'; hunks: { line: number; mine: string; theirs: string }[] }
 
 /** What a document is written in; its file's name says which. */
 export type Writing = 'markdown' | 'latex'
@@ -528,6 +532,13 @@ export const api = {
   /** Fetches, and takes what the server has where the branch only moves forward. */
   gitPull: () => invoke<Synced>('git_pull'),
   gitPush: () => invoke<Synced>('git_push'),
+  /** Merges what the last pull fetched; where both sides changed the same lines, the merge waits for the author. */
+  gitMerge: () => invoke<Synced>('git_merge'),
+  gitConflicts: () => invoke<GitConflict[]>('git_conflicts'),
+  /** Solves one file: a text with one answer for each place, another file with one answer (mine or theirs). */
+  gitResolve: (path: string, takes: Take[]) => invoke<void>('git_resolve', { path, takes }),
+  gitAbortMerge: () => invoke<void>('git_abort_merge'),
+  gitFinishMerge: () => invoke<void>('git_finish_merge'),
   gitStop: () => invoke<void>('git_stop'),
   /** Text that was just pasted or dropped: compared with the logged answers; returns what was found, now logged. */
   reportPaste: (pasted: string, line: number, documentText: string) => invoke<AiTextRow[]>('report_paste', { pasted, line, documentText }),

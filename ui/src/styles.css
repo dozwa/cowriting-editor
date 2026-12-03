@@ -650,6 +650,13 @@ dialog.git-dialog .git-message textarea { width: 100%; resize: vertical; font: i
 dialog.git-dialog .git-choices { display: grid; gap: 10px; margin: 12px 0; padding: 0; border: 0; }
 dialog.git-dialog .git-choices label { display: flex; gap: 8px; align-items: baseline; }
 dialog.git-dialog .git-choices label > span { display: grid; gap: 2px; }
+dialog.git-dialog .git-conflicts { display: grid; gap: 14px; margin: 8px 0; padding: 0; list-style: none; }
+dialog.git-dialog .git-place { display: grid; gap: 6px; margin: 6px 0; padding: 8px 10px; border: 1px solid var(--rule); border-radius: var(--radius); }
+dialog.git-dialog .git-place legend { padding: 0 4px; font-size: var(--size-small); color: var(--soft); }
+dialog.git-dialog .git-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+dialog.git-dialog .git-sides pre { max-height: 9rem; overflow: auto; margin: 2px 0 0; padding: 6px 8px; background: var(--desk); border-radius: var(--radius-small); font-size: var(--size-small); white-space: pre-wrap; overflow-wrap: anywhere; }
+dialog.git-dialog .git-takes { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+dialog.git-dialog .git-takes label { display: flex; gap: 6px; align-items: baseline; }
 .git-marks { color: var(--soft); font-size: var(--size-small); }
 dialog.states-dialog { width: min(54rem, calc(94vw / var(--ui-zoom, 1))); }
 dialog.states-dialog .states { display: grid; grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr); gap: 16px; margin-top: 14px; align-items: start; }

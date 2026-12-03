@@ -959,6 +959,37 @@ async fn git_push(editor: State<'_, Editor>) -> Result<queskat_app::git::Synced,
     tauri::async_runtime::spawn_blocking(move || queskat_app::git::push(&root)).await.map_err(|e| e.to_string())?
 }
 
+/// Merges what the last pull fetched into the branch; where both sides changed the same lines, the merge waits for the author.
+#[tauri::command]
+async fn git_merge(editor: State<'_, Editor>) -> Result<queskat_app::git::Synced, String> {
+    let root = editor.session()?.git_root()?;
+    tauri::async_runtime::spawn_blocking(move || queskat_app::git::merge(&root)).await.map_err(|e| e.to_string())?
+}
+
+/// The conflicts of the merge that is under way.
+#[tauri::command]
+fn git_conflicts(editor: State<Editor>) -> Result<Vec<queskat_app::git::Conflict>, String> {
+    editor.session()?.git_conflicts()
+}
+
+/// Solves one file of the merge as the author said: a text place by place, another file whole.
+#[tauri::command]
+fn git_resolve(editor: State<Editor>, path: String, takes: Vec<queskat_app::git::Take>) -> Result<(), String> {
+    queskat_app::git::resolve(&editor.session()?.git_root()?, &path, &takes)
+}
+
+/// Stops the merge: the folder is as it was before it.
+#[tauri::command]
+fn git_abort_merge(editor: State<Editor>) -> Result<(), String> {
+    queskat_app::git::abort_merge(&editor.session()?.git_root()?)
+}
+
+/// Finishes the merge with its commit, once every conflict is solved.
+#[tauri::command]
+fn git_finish_merge(editor: State<Editor>) -> Result<(), String> {
+    queskat_app::git::finish_merge(&editor.session()?.git_root()?)
+}
+
 /// Stops the pull or push that is talking to the server.
 #[tauri::command]
 fn git_stop() {
@@ -1501,6 +1532,11 @@ fn main() {
             git_untrack_build,
             git_pull,
             git_push,
+            git_merge,
+            git_conflicts,
+            git_resolve,
+            git_abort_merge,
+            git_finish_merge,
             git_stop,
             adopt_log,
             open_guide,

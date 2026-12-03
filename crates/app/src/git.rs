@@ -3,7 +3,8 @@
 //! none of them. What git says is read by pure functions; there is one way a command is run.
 //!
 //! The editor commits the files the author chose, pulls where that only moves the branch
-//! forward, and pushes. It never forces a push, rewrites a commit, resets, stashes, cleans, adds
+//! forward, merges where both sides have commits (the author says which side holds where they
+//! changed the same lines, and can stop the merge at any point), and pushes. It never forces a push, rewrites a commit, resets, stashes, cleans, adds
 //! everything, changes the branch, passes over a hook, or writes an identity or a token.
 
 use crate::export::find_program;
@@ -91,6 +92,41 @@ pub struct GitState {
     pub document_committed: Option<String>,
     /// How often the AI was asked about this document since then, by its log: the commit's message says so.
     pub ai_turns: usize,
+    /// A merge is under way: the author solves its conflicts and finishes it, or stops it.
+    pub is_merging: bool,
+}
+
+/// How the author solves one place where both sides changed the same lines, or one file.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Take {
+    Mine,
+    Theirs,
+    /// Mine, then theirs: for a place in a text only.
+    Both,
+}
+
+/// One place in a file where both sides changed the same lines.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Hunk {
+    /// The line in the file as it lies in the folder now, where git's marks begin.
+    pub line: usize,
+    pub mine: String,
+    pub theirs: String,
+}
+
+/// A file the merge could not put together by itself.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Conflict {
+    pub path: String,
+    pub is_document: bool,
+    /// `both` (changed on both sides), `deletedHere`, `deletedThere` or `deletedBoth`.
+    pub what: String,
+    /// The places, for a text changed on both sides; empty where the file is taken whole
+    /// (not a text, or deleted on one side).
+    pub hunks: Vec<Hunk>,
 }
 
 /// What a pull or a push came to.
@@ -107,6 +143,8 @@ pub enum Synced {
     Rejected,
     /// The server did not accept the sign-in git has.
     NoSignIn { said: String },
+    /// The merge is begun and waits for the author: this many files hold conflicts.
+    Conflicts { files: usize },
 }
 
 /// What a command of git gave back.
@@ -288,15 +326,21 @@ fn is_named(text: &str, document_folder: &str, path: &str) -> bool {
     [from_document, without_ending].iter().filter(|name| name.len() > 2).any(|name| text.match_indices(name).any(|(found, _)| is_whole(found, name.len())))
 }
 
+/// Whether git's own folder holds this file: its mark that something is under way.
+fn is_there(root: &str, name: &str) -> bool {
+    run(root, &["rev-parse", "--absolute-git-dir"]).is_ok_and(|ran| ran.ok && Path::new(ran.out.trim()).join(name).exists())
+}
+
+pub fn is_merging(root: &str) -> bool {
+    is_there(root, "MERGE_HEAD")
+}
+
+const MERGE_FIRST: &str =
+    "A merge is under way in this repository. Solve its conflicts and finish it, or stop it, in the Sync dialog; after that the editor commits and syncs again.";
+
 /// Why the editor keeps its hands off this repository for now.
 fn refusal(root: &str, status: &Status, has_remote: bool) -> Option<String> {
-    let git_dir = run(root, &["rev-parse", "--absolute-git-dir"]).ok().map(|ran| PathBuf::from(ran.out.trim()));
-    let is_there = |name: &str| git_dir.as_ref().is_some_and(|dir| dir.join(name).exists());
-    if is_there("MERGE_HEAD") {
-        return Some(
-            "A merge was started in this repository and is not finished. Finish it or stop it where it was started (`git merge --abort` stops it), then come back.".into(),
-        );
-    }
+    let is_there = |name: &str| is_there(root, name);
     if is_there("rebase-merge") || is_there("rebase-apply") || is_there("CHERRY_PICK_HEAD") || is_there("REVERT_HEAD") || is_there("BISECT_LOG") {
         return Some("Something was started in this repository outside the editor and is not finished (a rebase, a cherry-pick, a revert or a bisect). Finish it there first; the editor does not touch a repository in that state.".into());
     }
@@ -363,6 +407,7 @@ pub fn state(document: &str, text: &str) -> Result<Option<GitState>, String> {
         "" => None,
         path => run_utc(&root, &["log", "-1", "--date=format-local:%Y-%m-%dT%H:%M:%SZ", "--format=%cd", "--", path]).filter(|when| !when.is_empty()),
     };
+    let is_merging = is_merging(&root);
     Ok(Some(GitState {
         refused: refusal(&root, &status, has_remote),
         root,
@@ -378,6 +423,7 @@ pub fn state(document: &str, text: &str) -> Result<Option<GitState>, String> {
         sidecar,
         document_committed,
         ai_turns: 0,
+        is_merging,
     }))
 }
 
@@ -437,6 +483,9 @@ pub fn set_sidecar(root: &str, choice: Sidecar) -> Result<(), String> {
 }
 
 fn refused_now(root: &str) -> Result<(), String> {
+    if is_merging(root) {
+        return Err(MERGE_FIRST.into());
+    }
     let listed = run(root, &["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=no"])?;
     match refusal(root, &parse_status(&listed.out), true) {
         Some(why) => Err(why),
@@ -476,10 +525,14 @@ pub fn commit(root: &str, paths: &[String], message: &str) -> Result<(), String>
         return Ok(());
     }
     let said = if made.err.is_empty() { made.out.trim().to_string() } else { made.err };
-    if said.contains("Please tell me who you are") || said.contains("empty ident") || said.contains("user.email") {
-        return Err("git does not know yet under which name and address you commit. Tell it once in a terminal (`git config --global user.name \"Your Name\"` and `git config --global user.email you@example.org`), then commit again. The editor does not set them for you.".into());
-    }
-    Err(format!("git did not make the commit: {said}"))
+    Err(no_identity(&said).unwrap_or_else(|| format!("git did not make the commit: {said}")))
+}
+
+/// What to say where git does not know who commits.
+fn no_identity(said: &str) -> Option<String> {
+    (said.contains("Please tell me who you are") || said.contains("empty ident") || said.contains("user.email") || said.contains("identity unknown")).then(|| {
+        "git does not know yet under which name and address you commit. Tell it once in a terminal (`git config --global user.name \"Your Name\"` and `git config --global user.email you@example.org`), then try again. The editor does not set them for you.".to_string()
+    })
 }
 
 /// Takes build files out of the versioning (they stay on disk), names their kinds in `.gitignore`
@@ -540,6 +593,9 @@ fn no_sign_in(said: &str) -> bool {
 }
 
 fn branch_state(root: &str) -> Result<Status, String> {
+    if is_merging(root) {
+        return Err(MERGE_FIRST.into());
+    }
     let listed = run(root, &["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=no"])?;
     let status = parse_status(&listed.out);
     if let Some(why) = refusal(root, &status, true) {
@@ -599,7 +655,222 @@ pub fn push(root: &str) -> Result<Synced, String> {
     Err(format!("The push did not go through: {}", pushed.err))
 }
 
+/// A file's text cut at git's conflict marks.
+enum Part<'a> {
+    Plain(&'a str),
+    Place { line: usize, mine: String, theirs: String },
+}
+
+/// The parts of a text with conflict marks; None where the marks do not pair up.
+fn parts(text: &str) -> Option<Vec<Part<'_>>> {
+    let is_mark = |line: &str, mark: &str| line.strip_prefix(mark).is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '\r', '\n']));
+    let mut found = Vec::new();
+    // 0: outside, 1: mine, 2: what both started from (shown by some settings of git), 3: theirs
+    let (mut side, mut plain_from, mut at, mut began) = (0, 0, 0, 0);
+    let (mut mine, mut theirs) = (String::new(), String::new());
+    for (number, line) in text.split_inclusive('\n').enumerate() {
+        match side {
+            0 if is_mark(line, "<<<<<<<") => {
+                if plain_from < at {
+                    found.push(Part::Plain(&text[plain_from..at]));
+                }
+                (side, began) = (1, number + 1);
+            }
+            1 if is_mark(line, "|||||||") => side = 2,
+            1 | 2 if is_mark(line, "=======") => side = 3,
+            3 if is_mark(line, ">>>>>>>") => {
+                found.push(Part::Place { line: began, mine: std::mem::take(&mut mine), theirs: std::mem::take(&mut theirs) });
+                (side, plain_from) = (0, at + line.len());
+            }
+            1 => mine.push_str(line),
+            3 => theirs.push_str(line),
+            _ => {}
+        }
+        at += line.len();
+    }
+    if side != 0 {
+        return None;
+    }
+    if plain_from < text.len() {
+        found.push(Part::Plain(&text[plain_from..]));
+    }
+    Some(found)
+}
+
+/// The places of a text where both sides changed the same lines.
+pub fn hunks(text: &str) -> Vec<Hunk> {
+    parts(text)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|part| match part {
+            Part::Place { line, mine, theirs } => Some(Hunk { line, mine, theirs }),
+            Part::Plain(_) => None,
+        })
+        .collect()
+}
+
+/// The text with each place solved as the author said, and every other byte as it was.
+pub fn solved(text: &str, takes: &[Take]) -> Result<String, String> {
+    let parts = parts(text).ok_or("The conflict marks in this file do not pair up, so the editor cannot solve it. Solve it with git, or stop the merge.")?;
+    let places = parts.iter().filter(|part| matches!(part, Part::Place { .. })).count();
+    if places != takes.len() {
+        return Err("The file changed since its conflicts were shown. Look at them again, then choose.".into());
+    }
+    let mut takes = takes.iter();
+    let mut out = String::with_capacity(text.len());
+    for part in &parts {
+        match part {
+            Part::Plain(plain) => out.push_str(plain),
+            Part::Place { mine, theirs, .. } => match takes.next() {
+                Some(Take::Mine) => out.push_str(mine),
+                Some(Take::Theirs) => out.push_str(theirs),
+                _ => {
+                    out.push_str(mine);
+                    out.push_str(theirs);
+                }
+            },
+        }
+    }
+    Ok(out)
+}
+
+/// The files that hold a conflict, each with the two letters git gives its state.
+fn unmerged(root: &str) -> Result<Vec<(String, String)>, String> {
+    let listed = run(root, &["status", "--porcelain=v2", "-z", "--untracked-files=no"])?;
+    Ok(listed
+        .out
+        .split('\0')
+        .filter(|record| record.starts_with("u "))
+        .filter_map(|record| {
+            let fields: Vec<&str> = record.splitn(11, ' ').collect();
+            Some((fields.get(1)?.to_string(), fields.get(10)?.to_string()))
+        })
+        .collect())
+}
+
+/// Merges what the server has (as of the last pull) into the branch. Where git puts both sides
+/// together by itself, that is a commit; where not, the merge waits for the author.
+pub fn merge(root: &str) -> Result<Synced, String> {
+    let status = branch_state(root)?;
+    if status.behind == 0 {
+        return Ok(Synced::UpToDate);
+    }
+    // the marks in the plain form, whatever the author's own setting is: the places are read from them
+    let merged = run(root, &["-c", "merge.conflictStyle=merge", "merge", "--no-edit", "@{upstream}"])?;
+    if merged.ok {
+        return Ok(Synced::Done { commits: status.behind });
+    }
+    let said = if merged.err.is_empty() { merged.out.trim().to_string() } else { merged.err };
+    if is_merging(root) {
+        let files = unmerged(root)?.len();
+        if files > 0 {
+            return Ok(Synced::Conflicts { files });
+        }
+        // begun, and stopped by something else (a hook, a missing identity): nothing is left half done
+        let _ = run(root, &["merge", "--abort"]);
+    }
+    Err(no_identity(&said).unwrap_or_else(|| format!("git did not merge, and nothing was changed: {said}")))
+}
+
+/// The conflicts of the merge that is under way. `document` is the open document's file.
+pub fn conflicts(root: &str, document: &str) -> Result<Vec<Conflict>, String> {
+    let document_path = inside(root, document).unwrap_or_default();
+    let mut found: Vec<Conflict> = unmerged(root)?
+        .into_iter()
+        .map(|(state, path)| {
+            let what = match state.as_str() {
+                "DD" => "deletedBoth",
+                "DU" | "UA" => "deletedHere",
+                "UD" | "AU" => "deletedThere",
+                _ => "both",
+            };
+            let hunks = match what {
+                "both" => std::fs::read_to_string(Path::new(root).join(&path)).map(|text| hunks(&text)).unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            Conflict { is_document: path == document_path, path, what: what.into(), hunks }
+        })
+        .collect();
+    found.sort_by(|a, b| b.is_document.cmp(&a.is_document).then_with(|| a.path.cmp(&b.path)));
+    Ok(found)
+}
+
+/// Solves one file of the merge: a text place by place (one answer for each), any other file
+/// whole (one answer, mine or theirs). The file is then marked as solved; the merge is not finished by it.
+pub fn resolve(root: &str, path: &str, takes: &[Take]) -> Result<(), String> {
+    if !is_merging(root) {
+        return Err("No merge is under way in this repository.".into());
+    }
+    let Some((state, _)) = unmerged(root)?.into_iter().find(|(_, known)| known == path) else {
+        return Err(format!("{path} holds no conflict (any more)."));
+    };
+    let file = Path::new(root).join(path);
+    let text = if matches!(state.as_str(), "UU" | "AA") { std::fs::read_to_string(&file).ok().filter(|text| !hunks(text).is_empty()) } else { None };
+    let done = match text {
+        Some(text) => {
+            std::fs::write(&file, solved(&text, takes)?).map_err(|e| format!("{path} could not be written: {e}"))?;
+            run(root, &["add", "--", path])?
+        }
+        None => {
+            let take = match takes {
+                [take @ (Take::Mine | Take::Theirs)] => *take,
+                _ => return Err(format!("{path} is taken whole: say whether yours or theirs.")),
+            };
+            // the index holds my version as its second, theirs as its third; a side that deleted the file has none
+            let (stage, side) = if take == Take::Mine { ("2", "--ours") } else { ("3", "--theirs") };
+            let has_side = run(root, &["ls-files", "--unmerged", "--", path])?.out.lines().any(|line| line.split_whitespace().nth(2) == Some(stage));
+            if has_side {
+                let taken = run(root, &["checkout", side, "--", path])?;
+                if !taken.ok {
+                    return Err(format!("git did not take that version of {path}: {}", taken.err));
+                }
+                run(root, &["add", "--", path])?
+            } else {
+                run(root, &["rm", "--quiet", "--", path])?
+            }
+        }
+    };
+    if !done.ok {
+        return Err(format!("git did not mark {path} as solved: {}", done.err));
+    }
+    Ok(())
+}
+
+/// Stops the merge: the folder is again as it was before it.
+pub fn abort_merge(root: &str) -> Result<(), String> {
+    if !is_merging(root) {
+        return Ok(());
+    }
+    let stopped = run(root, &["merge", "--abort"])?;
+    if !stopped.ok {
+        return Err(format!("git did not stop the merge: {}", stopped.err));
+    }
+    Ok(())
+}
+
+/// Finishes the merge with its commit, once every conflict is solved.
+pub fn finish_merge(root: &str) -> Result<(), String> {
+    if !is_merging(root) {
+        return Err("No merge is under way in this repository.".into());
+    }
+    let open = unmerged(root)?;
+    if let Some((_, path)) = open.first() {
+        return Err(format!("{} file(s) still hold a conflict, the first is {path}. Solve them first, or stop the merge.", open.len()));
+    }
+    let made = run(root, &["commit", "--no-edit"])?;
+    if !made.ok {
+        let said = if made.err.is_empty() { made.out.trim().to_string() } else { made.err };
+        return Err(no_identity(&said).unwrap_or_else(|| format!("git did not finish the merge: {said}")));
+    }
+    Ok(())
+}
+
 impl crate::Session {
+    /// The conflicts of the merge under way in the open document's repository.
+    pub fn git_conflicts(&self) -> Result<Vec<Conflict>, String> {
+        conflicts(&self.git_root()?, &self.workspace.sidecar.document)
+    }
+
     /// The repository the open document lies in, with how often the AI was asked since the
     /// document's last commit; None for a document in no repository.
     pub fn git_state(&self, document_text: &str) -> Result<Option<GitState>, String> {
@@ -665,6 +936,20 @@ mod tests {
         // from the document's own folder
         assert!(is_named(text, "paper", "paper/refs.bib"));
         assert!(!is_named(text, "paper", "refs.bib"));
+    }
+
+    #[test]
+    fn a_conflict_is_read_place_by_place_and_solved_without_touching_the_rest() {
+        let text = "one\r\n<<<<<<< HEAD\r\nmine\r\n=======\r\ntheirs\r\n>>>>>>> origin/main\r\ntwo\n<<<<<<< HEAD\na\n||||||| base\nwas\n=======\nb\nc\n>>>>>>> origin/main\nend";
+        let found = hunks(text);
+        assert_eq!(found, [Hunk { line: 2, mine: "mine\r\n".into(), theirs: "theirs\r\n".into() }, Hunk { line: 8, mine: "a\n".into(), theirs: "b\nc\n".into() }]);
+        assert_eq!(solved(text, &[Take::Theirs, Take::Both]).unwrap(), "one\r\ntheirs\r\ntwo\na\nb\nc\nend");
+        assert_eq!(solved(text, &[Take::Mine, Take::Mine]).unwrap(), "one\r\nmine\r\ntwo\na\nend");
+        // an answer too few: the file is not what was shown
+        assert!(solved(text, &[Take::Mine]).is_err());
+        // a line of equals signs in a text is no mark, and marks that do not pair up are not read
+        assert!(hunks("Title\n=======\ntext\n").is_empty());
+        assert!(hunks("<<<<<<< HEAD\nmine\n").is_empty() && solved("<<<<<<< HEAD\nmine\n", &[]).is_err());
     }
 
     #[test]

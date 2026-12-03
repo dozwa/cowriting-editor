@@ -212,7 +212,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       return null
     }
   }, [api])
-  const lookAtDisk = useCallback(async () => {
+  const lookAtDisk = useCallback(async (isOwn = false) => {
     if (editor.current === null || looking.current) return
     looking.current = true
     try {
@@ -228,7 +228,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
       if (dirtyRef.current) return setOutside(text)
       editor.current?.replaceText(text)
       setOutside(null)
-      setTold(m.app.outsideReloaded)
+      // what the editor's own pull or merge brought is said by the Sync dialog
+      if (!isOwn) setTold(m.app.outsideReloaded)
       await refreshLog()
     } catch {
       // a file that cannot be read: the next save says so
@@ -1026,7 +1027,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         {git !== null && (
           <button onClick={() => setDialog('sync')} title={m.git.openTitle(git.branch ?? '–', git.changed.length, git.ahead, git.behind)}>
             {m.git.open}
-            {m.git.marks(git.changed.length, git.ahead, git.behind) !== '' && <span className="git-marks"> {m.git.marks(git.changed.length, git.ahead, git.behind)}</span>}
+            {m.git.marks(git.changed.length, git.ahead, git.behind, git.isMerging) !== '' && <span className="git-marks"> {m.git.marks(git.changed.length, git.ahead, git.behind, git.isMerging)}</span>}
           </button>
         )}
         <button data-tour="finish" onClick={exportIt}>{m.app.export}</button>
@@ -1267,7 +1268,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
           name={doc.name}
           getText={() => editor.current?.getText() ?? ''}
           beforeWork={saveIfChanged}
-          onPulled={lookAtDisk}
+          onPulled={() => lookAtDisk(true)}
           onSidecar={was => (setSidecarWas(was ?? 'exclude'), setDialog('sidecar'))}
           onClose={() => (setDialog(null), void lookAtGit())}
         />

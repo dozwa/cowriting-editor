@@ -21,9 +21,16 @@ to a new heading with its version and date; the release workflow does that (see 
   other files and disclosure files are not, build files of LaTeX are never offered. A commit takes
   the ticked files and nothing else; what was staged outside the editor stays as it is. A pull
   takes what the server has where that only moves the branch forward, and the document is loaded
-  again; where both sides have commits the editor says so and changes nothing (merging comes
-  next). A push is never forced. The editor uses the git installed on the computer, with the
+  again; where both sides have commits the editor says so and changes nothing until the author
+  merges them (the next entry). A push is never forced. The editor uses the git installed on the computer, with the
   sign-in and identity git has there, and keeps neither passwords nor tokens. (#2)
+
+- **Commits of both sides are merged in the editor, and conflicts are solved there.** Where the
+  author and the server both have commits, "Merge" in the Sync dialog puts them together. Where
+  both changed the same lines, the merge waits: the dialog shows each such place with both
+  versions and takes mine, theirs or both; a file that is no text, or that one side deleted, is
+  taken whole from one side. Until the merge is finished it can be stopped, and everything is as
+  it was before. Nothing is stashed, rebased or forced. (#2)
 
 - **What happens to the editor's own files in a repository is the author's decision.** When a
   document in a repository is opened for the first time, the editor asks: leave `.queskat/` out on

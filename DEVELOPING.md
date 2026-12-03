@@ -172,9 +172,10 @@ Building and testing are in the README ("Building it yourself"). Beyond that:
   at Crossref and in Zotero.
 - `crates/app`: one open document, as the window uses it; the export through pandoc. `disk.rs` is the
   document's file as others may write it too: its line endings are kept, and a save never writes
-  over what came from outside. `git.rs` commits, pulls and pushes through the git installed on the
+  over what came from outside. `git.rs` commits, pulls, merges and pushes through the git installed on the
   computer; its head says what it never does (force, rewrite, reset, stash, add everything). A pull
-  writes the document's file too, and the window then loads it as any change from outside. Its
+  and a merge write the document's file too, and the window then loads it as any change from
+  outside; a conflict is read from git's marks in the file and solved by writing the file anew. Its
   tests (`tests/git.rs`) make their own repositories and need git.
 - `src-tauri`: the window's commands, settings, key store. Its icons are made from `branding/`
   (see `branding/LIESMICH.md`).

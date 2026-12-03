@@ -192,6 +192,14 @@ impl Bridge {
             }
             "git_pull" => queskat_app::git::pull(&self.session()?.git_root()?).map(|done| json!(done)),
             "git_push" => queskat_app::git::push(&self.session()?.git_root()?).map(|done| json!(done)),
+            "git_merge" => queskat_app::git::merge(&self.session()?.git_root()?).map(|done| json!(done)),
+            "git_conflicts" => self.session()?.git_conflicts().map(|found| json!(found)),
+            "git_resolve" => {
+                let takes: Vec<queskat_app::git::Take> = serde_json::from_value(args["takes"].clone()).map_err(|e| e.to_string())?;
+                queskat_app::git::resolve(&self.session()?.git_root()?, &text("path"), &takes).map(|_| Value::Null)
+            }
+            "git_abort_merge" => queskat_app::git::abort_merge(&self.session()?.git_root()?).map(|_| Value::Null),
+            "git_finish_merge" => queskat_app::git::finish_merge(&self.session()?.git_root()?).map(|_| Value::Null),
             "git_stop" => {
                 queskat_app::git::stop();
                 Ok(Value::Null)
