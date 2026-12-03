@@ -6,6 +6,7 @@ pub mod diagnostics;
 pub mod disk;
 pub mod export;
 pub mod feedback;
+pub mod git;
 pub mod layouts;
 pub mod linked;
 pub mod outside;

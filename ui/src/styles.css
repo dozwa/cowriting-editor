@@ -639,6 +639,18 @@ dialog .ways { margin: 0 0 10px 18px; font-size: var(--size-aside); overflow-wra
 /* the files in their dialog: the list has the room it needs, and scrolls by itself when it is long */
 /* The saved states: the list to choose from beside what the chosen one would change. What would come back is in ink,
    what would go is struck through: neither is red or green, which mean "went wrong" and "done" in this window. */
+/* commit and sync: the files to commit, and the three answers about the editor's own files */
+dialog.git-dialog { width: min(40rem, calc(94vw / var(--ui-zoom, 1))); }
+dialog.git-dialog section { margin-top: 14px; }
+dialog.git-dialog .git-files { display: grid; gap: 4px; max-height: 30vh; overflow: auto; margin: 6px 0; padding: 1px; list-style: none; }
+dialog.git-dialog .git-files li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+dialog.git-dialog .git-files label { display: flex; gap: 6px; align-items: baseline; }
+dialog.git-dialog .git-message { display: grid; gap: 4px; margin-top: 10px; }
+dialog.git-dialog .git-message textarea { width: 100%; resize: vertical; font: inherit; }
+dialog.git-dialog .git-choices { display: grid; gap: 10px; margin: 12px 0; padding: 0; border: 0; }
+dialog.git-dialog .git-choices label { display: flex; gap: 8px; align-items: baseline; }
+dialog.git-dialog .git-choices label > span { display: grid; gap: 2px; }
+.git-marks { color: var(--soft); font-size: var(--size-small); }
 dialog.states-dialog { width: min(54rem, calc(94vw / var(--ui-zoom, 1))); }
 dialog.states-dialog .states { display: grid; grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr); gap: 16px; margin-top: 14px; align-items: start; }
 dialog.states-dialog .choice { display: grid; gap: 6px; max-height: 44vh; overflow: auto; padding: 1px; }

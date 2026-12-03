@@ -1,5 +1,5 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
-import type { Figures, ScopePlan, ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use } from './api'
+import type { Figures, ScopePlan, ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use, GitState, Sidecar } from './api'
 import { ExpertsPanel } from './experts'
 import { LivePanel, ScopePanel, span } from './plan'
 import { SourcesPanel } from './sources'
@@ -11,6 +11,7 @@ import { Tour, TOUR } from './tour'
 import { createEditor, type Editor, type Format } from './editor'
 import type { Finding } from './exportcheck'
 import { FormatBar, MarkdownHelp } from './formatbar'
+import { SidecarDialog, SyncDialog } from './git'
 import { AskPanel, LogPanel } from './panels'
 import { language as shownLanguage, languageFor, m, setLanguage } from './i18n'
 import { type Action, type Preferences, STANDARD, TABS, TAB_OF, type Tab, type TabAction, applyLook, keysOf, shortcutsOf } from './preferences'
@@ -96,7 +97,11 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [thread, setThread] = useState<ThreadMessage[]>([])
   const [live, setLive] = useState<Live | null>(null)
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<'settings' | 'disclosure' | 'export' | 'markdown' | 'feedback' | 'bug' | 'states' | 'outside' | null>(null)
+  const [dialog, setDialog] = useState<'settings' | 'disclosure' | 'export' | 'markdown' | 'feedback' | 'bug' | 'states' | 'outside' | 'sync' | 'sidecar' | null>(null)
+  /** The repository the document lies in; null for a document in none, or where git is not there. */
+  const [git, setGit] = useState<GitState | null>(null)
+  /** The answer about the editor's own files that the author is changing; undefined when they are asked for the first time. */
+  const [sidecarWas, setSidecarWas] = useState<Sidecar | null>(null)
   /** The step of the tour that is shown; null when it is not running. */
   const [tourStep, setTourStep] = useState<number | null>(null)
   /** The editor asked for support at this start, and the author answered. */
@@ -195,6 +200,18 @@ export function App({ api, makeEditor = createEditor }: Props) {
    * another program may have written it. With nothing unsaved here, the file's text is taken as it
    * is; with unsaved changes the author chooses, and nothing is saved until then.
    */
+  /** Looks at the repository the document lies in: what the button in the head shows. Returns what it found. */
+  const lookAtGit = useCallback(async () => {
+    try {
+      const found = await api.gitState(editor.current?.getText() ?? '')
+      setGit(found)
+      return found
+    } catch {
+      // git is not there, or does not answer: then there is no button, and nothing is wrong with the document
+      setGit(null)
+      return null
+    }
+  }, [api])
   const lookAtDisk = useCallback(async () => {
     if (editor.current === null || looking.current) return
     looking.current = true
@@ -235,12 +252,13 @@ export function App({ api, makeEditor = createEditor }: Props) {
       setError('')
       if (saved.found.length > 0) setFound(foundNotice(saved.found))
       await refreshLog()
+      void lookAtGit()
       return true
     } catch (e) {
       fail(e)
       return false
     }
-  }, [api, refreshLog, lookAtDisk])
+  }, [api, refreshLog, lookAtDisk, lookAtGit])
 
   /** The author takes the file's text; theirs is kept as a saved state first. */
   const takeOutside = async () => {
@@ -441,6 +459,13 @@ export function App({ api, makeEditor = createEditor }: Props) {
       setWatchStatus('')
       setNewHints(0)
       editor.current?.focus()
+      // in a repository the author says once what happens to the editor's own files there
+      const repository = await api.gitState(opened.text).catch(() => null)
+      setGit(repository)
+      if (repository !== null && repository.sidecar === null && repository.refused === undefined) {
+        setSidecarWas(null)
+        setDialog(now => now ?? 'sidecar')
+      }
     },
     [api],
   )
@@ -998,6 +1023,12 @@ export function App({ api, makeEditor = createEditor }: Props) {
         >
           <CountDetail whole={{ words: log.words, chars: log.chars }} selected={selected} figures={figures} />
         </Popover>
+        {git !== null && (
+          <button onClick={() => setDialog('sync')} title={m.git.openTitle(git.branch ?? '–', git.changed.length, git.ahead, git.behind)}>
+            {m.git.open}
+            {m.git.marks(git.changed.length, git.ahead, git.behind) !== '' && <span className="git-marks"> {m.git.marks(git.changed.length, git.ahead, git.behind)}</span>}
+          </button>
+        )}
         <button data-tour="finish" onClick={exportIt}>{m.app.export}</button>
         <button data-tour="finish" onClick={() => setDialog('disclosure')}>{m.app.disclosure}</button>
         <button data-tour="settings around" onClick={() => setDialog('settings')}>{m.app.settings}</button>
@@ -1198,7 +1229,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         </span>
         <span className="spacer" />
         <span className="looks" role="group" aria-label={m.app.looks}>
-          <button aria-pressed={look.buttons} onClick={() => turn('buttons')} title={m.app.markdownButtonsTitle}>{m.app.markdownButtons}</button>
+          <button aria-pressed={look.buttons} onClick={() => turn('buttons')} title={isLatex ? m.app.latexButtonsTitle : m.app.markdownButtonsTitle}>{isLatex ? m.app.latexButtons : m.app.markdownButtons}</button>
           <button aria-pressed={look.lineNumbers} onClick={() => turn('lineNumbers')} title={m.app.lineNumbersTitle}>{m.app.lineNumbers}</button>
           {/* a LaTeX document is its source, and has no export of the editor's to give hints for */}
           {!isLatex && <button aria-pressed={look.source} onClick={() => turn('source')} title={m.app.sourceTitle}>{m.app.source}</button>}
@@ -1229,6 +1260,18 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {chosenPicture !== null && <PictureDialog name={chosenPicture.seen.name} linkedAs={chosenPicture.seen.path} folder={picturesFolder} onCopy={into => void copyPicture(chosenPicture.file, into)} onLink={() => (editor.current?.format('image', chosenPicture.seen.path), setChosenPicture(null))} onClose={() => setChosenPicture(null)} />}
       {dialog === 'outside' && outside !== null && <OutsideDialog present={editor.current?.getText() ?? ''} theirs={outside} onTake={() => void takeOutside()} onKeep={() => void keepMine()} onClose={() => setDialog(null)} />}
       {dialog === 'states' && <StatesDialog api={api} getText={() => editor.current?.getText() ?? ''} isKeeping={preferences.keepStates} onRestored={text => (editor.current?.setText(text), setDirty(false), setError(''), void refreshLog())} onClose={() => setDialog(null)} />}
+      {dialog === 'sidecar' && <SidecarDialog api={api} was={sidecarWas} onAnswered={() => (setDialog(sidecarWas === null ? null : 'sync'), void lookAtGit())} onClose={() => setDialog(sidecarWas === null ? null : 'sync')} />}
+      {dialog === 'sync' && doc !== null && (
+        <SyncDialog
+          api={api}
+          name={doc.name}
+          getText={() => editor.current?.getText() ?? ''}
+          beforeWork={saveIfChanged}
+          onPulled={lookAtDisk}
+          onSidecar={was => (setSidecarWas(was ?? 'exclude'), setDialog('sidecar'))}
+          onClose={() => (setDialog(null), void lookAtGit())}
+        />
+      )}
       {dialog === 'markdown' && <MarkdownHelp onOpen={which => void api.openGuide(which).catch(fail)} onClose={() => setDialog(null)} />}
       {dialog === 'export' && <ExportDialog api={api} getText={() => editor.current?.getText() ?? ''} differs={look.exportMarks ? differs.length : 0} onShowDiffers={() => (setDialog(null), setDiffersOpened(n => n + 1))} onClose={() => setDialog(null)} />}
       {dialog === 'disclosure' && <DisclosureDialog api={api} nothing={nothingToDisclose ? m.app.nothingToDisclose : ''} language={here.disclosureLanguage !== 'document' ? here.disclosureLanguage : writing} open={open_} hasOutside={log.external.some(stated => stated.attachments.length > 0)} project={files === null ? null : { name: files.name, files: files.files.length }} onClose={() => setDialog(null)} />}

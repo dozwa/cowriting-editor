@@ -10,5 +10,6 @@ import { settings } from './settings'
 import { shared } from './shared'
 import { tour } from './tour'
 import { search } from './search'
+import { git } from './git'
 
-export const en = { app, panels, plan, project, experts, sources, dialogs, formatbar, settings, shared, tour, search }
+export const en = { app, panels, plan, project, experts, sources, dialogs, formatbar, settings, shared, tour, search, git }

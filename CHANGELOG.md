@@ -15,6 +15,27 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ##### Added
 
+- **Commit, pull and push from the editor**, for a document that lies in a git repository,
+  markdown or LaTeX, with any server (GitHub, GitLab, your own) or none. "Sync…" in the head of
+  the window lists what differs from the last commit: the document and what it names are ticked,
+  other files and disclosure files are not, build files of LaTeX are never offered. A commit takes
+  the ticked files and nothing else; what was staged outside the editor stays as it is. A pull
+  takes what the server has where that only moves the branch forward, and the document is loaded
+  again; where both sides have commits the editor says so and changes nothing (merging comes
+  next). A push is never forced. The editor uses the git installed on the computer, with the
+  sign-in and identity git has there, and keeps neither passwords nor tokens. (#2)
+
+- **What happens to the editor's own files in a repository is the author's decision.** When a
+  document in a repository is opened for the first time, the editor asks: leave `.queskat/` out on
+  this computer only, leave it out for everyone through `.gitignore`, or commit it along. Each
+  answer says what reaches the server and everyone with access to it. (#2)
+
+- **Build files of LaTeX that a repository versions can be taken out of the versioning**, in a
+  commit of its own; the files stay on the computer. (#2)
+
+- **When the AI was asked about a document since its last commit, the commit's message says so.**
+  The line is shown in the dialog before the commit is made. (#2)
+
 - **LaTeX documents.** A file that ends in `.tex` opens as the document it is: nothing is turned
   into markdown, and a save changes the lines the author changed and no others, so the file can go
   on being worked on in Overleaf or by co-authors. The AI, the experts, the live review, the log,
@@ -22,9 +43,9 @@ to a new heading with its version and date; the release workflow does that (see 
   `texcount` (and with it Overleaf) counts them; headings are `\section` and its kin; the Sources
   tab reads `\cite` and its natbib and biblatex forms, the files named by `\bibliography` and
   `\addbibresource`, and the entries of a `thebibliography`. The buttons above the text write
-  LaTeX that needs no package. A new document whose name ends in `.tex` starts with the few lines
+  LaTeX that needs no package, and their switch below the text is named after LaTeX. A new document whose name ends in `.tex` starts with the few lines
   LaTeX needs. Not there yet: the PDF (the export says why, and that Overleaf or the LaTeX on the
-  computer builds it), placing pictures, documents of several files, and the sync with git. (#2)
+  computer builds it), placing pictures and documents of several files. (#2)
 
 - **The editor notices when a document's file is changed outside it.** A sync, a `git pull` or
   another program may write the file while it is open. With nothing unsaved in the window, the

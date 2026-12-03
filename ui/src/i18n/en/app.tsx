@@ -146,6 +146,8 @@ export const app = {
   looks: 'How the text is shown',
   markdownButtons: 'Markdown buttons',
   markdownButtonsTitle: 'Buttons above the text that write markdown for you',
+  latexButtons: 'LaTeX buttons',
+  latexButtonsTitle: 'Buttons above the text that write LaTeX for you',
   lineNumbers: 'Line numbers',
   lineNumbersTitle: "Number the lines, as the AI's answers name them",
   source: 'Source',

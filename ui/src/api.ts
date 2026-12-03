@@ -12,6 +12,15 @@ import type { Preferences } from './preferences'
 export type Orphan = { name: string; isSameText: boolean; questions: number }
 /** A stored file that could not be read and was set aside, or that a newer version of the editor wrote and this one leaves alone. */
 export type StoredNotice = { what: 'setAside'; file: string; keptAs: string } | { what: 'newer'; file: string }
+/** What the author decided about the editor's own files in a repository. */
+export type Sidecar = 'exclude' | 'ignore' | 'commit'
+/** A file that differs from the last commit. */
+export type GitChanged = { path: string; what: 'new' | 'changed' | 'deleted' | 'conflict'; kind: 'document' | 'named' | 'sidecar' | 'other' | 'disclosure'; isTicked: boolean }
+/** The repository a document lies in. `ahead` and `behind` are as of the last look at the server. */
+export type GitState = { root: string; branch: string | null; upstream: string | null; hasRemote: boolean; ahead: number; behind: number; changed: GitChanged[]; buildFiles: number; trackedBuild: string[]; stagedElsewhere: number; sidecar: Sidecar | null; /** Why the editor does nothing here for now. */ refused?: string; documentCommitted?: string; /** How often the AI was asked about the document since its last commit. */ aiTurns: number }
+/** What a pull or a push came to. */
+export type Synced = { outcome: 'upToDate' } | { outcome: 'done'; commits: number } | { outcome: 'diverged'; ahead: number; behind: number } | { outcome: 'rejected' } | { outcome: 'noSignIn'; said: string }
+
 /** What a document is written in; its file's name says which. */
 export type Writing = 'markdown' | 'latex'
 
@@ -509,6 +518,17 @@ export const api = {
   reloadDocument: (unsaved: string | null) => invoke<string>('reload_document', { unsaved }),
   /** The author keeps the window's text although the file was changed outside: the next save writes over the file. */
   keepDocument: () => invoke<void>('keep_document'),
+  /** The repository the open document lies in; null for a document in none. */
+  gitState: (documentText: string) => invoke<GitState | null>('git_state', { documentText }),
+  gitSetSidecar: (choice: Sidecar) => invoke<void>('git_set_sidecar', { choice }),
+  /** Commits these files, named from the repository's folder, and no others. */
+  gitCommit: (paths: string[], message: string) => invoke<void>('git_commit', { paths, message }),
+  /** Takes build files out of the versioning in a commit of its own; they stay on disk. */
+  gitUntrackBuild: (paths: string[], message: string) => invoke<void>('git_untrack_build', { paths, message }),
+  /** Fetches, and takes what the server has where the branch only moves forward. */
+  gitPull: () => invoke<Synced>('git_pull'),
+  gitPush: () => invoke<Synced>('git_push'),
+  gitStop: () => invoke<void>('git_stop'),
   /** Text that was just pasted or dropped: compared with the logged answers; returns what was found, now logged. */
   reportPaste: (pasted: string, line: number, documentText: string) => invoke<AiTextRow[]>('report_paste', { pasted, line, documentText }),
   commentAiText: (id: string, note: string) => invoke<void>('comment_ai_text', { id, note }),

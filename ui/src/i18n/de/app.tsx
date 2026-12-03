@@ -136,6 +136,8 @@ export const app: typeof pattern = {
   looks: 'Darstellung des Texts',
   markdownButtons: 'Markdown-Schaltflächen',
   markdownButtonsTitle: 'Schaltflächen über dem Text, die Markdown für Sie schreiben',
+  latexButtons: 'LaTeX-Schaltflächen',
+  latexButtonsTitle: 'Schaltflächen über dem Text, die LaTeX für Sie schreiben',
   lineNumbers: 'Zeilennummern',
   lineNumbersTitle: 'Die Zeilen nummerieren, so wie die Antworten der KI sie nennen',
   source: 'Quelltext',

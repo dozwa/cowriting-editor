@@ -94,7 +94,8 @@ What `dev` holds beyond the last alpha is at the top of the changelog. Every cha
 ## Privacy and licence
 
 When you ask, your question and your document go to the AI you set up; with a model on your own
-computer nothing leaves it. Details: [Privacy](https://github.com/dozwa/queskat/wiki/Privacy-and-what-is-sent-where)
+computer nothing leaves it. A document in a git repository is pushed to that repository's server
+only when you press Push, with the files you chose for the commit. Details: [Privacy](https://github.com/dozwa/queskat/wiki/Privacy-and-what-is-sent-where)
 in the wiki, and the privacy statement [`docs/PRIVACY.md`](docs/PRIVACY.md) ([Deutsch](docs/DATENSCHUTZ.md)).
 
 QuesKat is free software under the MIT licence: see [LICENSE](LICENSE). Terms of use:

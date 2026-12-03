@@ -4,7 +4,7 @@ import type { Finding } from './exportcheck'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions } from './api'
+import type { GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions } from './api'
 import { App, shownVersion } from './App'
 import { layoutInFrontMatter } from './dialogs'
 import type { Editor, EditorHandlers, Format, View } from './editor'
@@ -68,7 +68,7 @@ async function documentOpened(name = 'thesis.md') {
   await screen.findByLabelText('Document')
 }
 
-function standIn(options: { /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string; /** The download of an update waits for this. */ installWaits?: () => Promise<void> } = {}) {
+function standIn(options: { /** The repository the document lies in. */ git?: Partial<GitState>;  /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string; /** The download of an update waits for this. */ installWaits?: () => Promise<void> } = {}) {
   disclosureWritten.clear()
   replacing.answers = []
   let exportChoice: PdfChoice | null = options.exportChoice ?? null
@@ -78,10 +78,16 @@ function standIn(options: { /** Headings of the second level the document has. *
   let keptLayouts: KeptLayout[] = options.keptLayouts ?? []
   const turns: TurnRow[] = []
   let release = () => {}
-  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string }[]; annotated: [string, Use, string][]; exported: unknown[]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number } = { reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [] }
+  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string }[]; annotated: [string, Use, string][]; exported: unknown[]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number; /** What was asked of git, in order. */ git: string[] } = { git: [], reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [] }
   const watch = { isOn: false, personas: ['reviewer-2'], hints: [] as LiveHint[] }
   /** The file's text where another program wrote the file since the editor last read it. */
   const disk = { theirs: null as string | null }
+  /** The repository as the stand-in has it, and what the next pull and push come to. */
+  const repository: { state: GitState | null; pull: Synced; push: Synced } = {
+    state: options.git === undefined ? null : { root: '/work', branch: 'main', upstream: 'origin/main', hasRemote: true, ahead: 0, behind: 0, changed: [], buildFiles: 0, trackedBuild: [], stagedElsewhere: 0, sidecar: 'exclude', aiTurns: 0, ...options.git },
+    pull: { outcome: 'upToDate' },
+    push: { outcome: 'done', commits: 0 },
+  }
   const pace = () => ({ pauseMs: settings.preferences.livePauseSeconds === STANDARD.livePauseSeconds ? 30 : settings.preferences.livePauseSeconds * 1000, gapMs: settings.preferences.liveGapSeconds * 1000, perHour: settings.preferences.livePerHour })
   let plan = ''
   let bibFiles: BibFile[] = []
@@ -340,6 +346,30 @@ function standIn(options: { /** Headings of the second level the document has. *
       calls.kept += 1
       disk.theirs = null
     },
+    gitState: async () => repository.state,
+    gitSetSidecar: async choice => {
+      calls.git.push(`sidecar ${choice}`)
+      if (repository.state !== null) repository.state = { ...repository.state, sidecar: choice }
+    },
+    gitCommit: async (paths, message) => {
+      calls.git.push(`commit ${paths.join(' ')} | ${message}`)
+      if (repository.state !== null) repository.state = { ...repository.state, changed: repository.state.changed.filter(file => !paths.includes(file.path)), ahead: repository.state.ahead + 1, aiTurns: 0 }
+    },
+    gitUntrackBuild: async paths => {
+      calls.git.push(`untrack ${paths.join(' ')}`)
+      if (repository.state !== null) repository.state = { ...repository.state, trackedBuild: [], ahead: repository.state.ahead + 1 }
+    },
+    gitPull: async () => {
+      calls.git.push('pull')
+      return repository.pull
+    },
+    gitPush: async () => {
+      calls.git.push('push')
+      const commits = repository.state?.ahead ?? 0
+      if (repository.push.outcome === 'done' && repository.state !== null) repository.state = { ...repository.state, ahead: 0 }
+      return repository.push.outcome === 'done' ? { outcome: 'done', commits } : repository.push
+    },
+    gitStop: async () => void calls.git.push('stop'),
     reportPaste: async (pasted, line, documentText) => {
       calls.pasted.push([pasted, line])
       return detect(pasted, 'paste', line, documentText)
@@ -528,7 +558,7 @@ function standIn(options: { /** Headings of the second level the document has. *
     disclosureExisting: async o => disclosurePaths(o).filter(path => disclosureWritten.has(path)),
     confirmReplace: async names => (calls.picked.push(`replace:${names.join(',')}`), replacing.answers.shift() ?? false),
   }
-  return { api, calls, disk }
+  return { api, calls, disk, repository }
 }
 
 test('the author asks, reads the answer, classifies it, and the log shows the choice', async () => {
@@ -3454,4 +3484,124 @@ test('a markdown document keeps its buttons and views when LaTeX is around', asy
   await waitFor(() => expect(lastEditor.writing).toBe('markdown'))
   expect(within(screen.getByRole('toolbar', { name: 'Markdown' })).getAllByRole('button')).toHaveLength(15)
   expect(screen.getByRole('button', { name: 'Source' })).toBeTruthy()
+})
+
+test('a document in a repository asks once what happens to the editor\'s own files, with what each answer means, and does nothing before the answer', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ git: { sidecar: null } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const dialog = within(await screen.findByRole('dialog', { name: 'This document lies in a git repository' }))
+  // every answer says what reaches the server, without a click
+  expect(dialog.getByText(/reach nobody/)).toBeTruthy()
+  expect(dialog.getByText(/co-authors and Overleaf get the rule, never the files/)).toBeTruthy()
+  expect(dialog.getByText(/Everyone with access to the repository can read them/)).toBeTruthy()
+  expect((dialog.getByRole('radio', { name: /on this computer only/ }) as HTMLInputElement).checked).toBe(true)
+  expect(calls.git).toEqual([])
+  await user.click(dialog.getByRole('radio', { name: /for everyone/ }))
+  await user.click(dialog.getByRole('button', { name: 'Keep this answer' }))
+  expect(calls.git).toEqual(['sidecar ignore'])
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
+test('a document in no repository has no sync, and one whose question was answered is not asked again', async () => {
+  const first = standIn()
+  const { unmount } = render(<App api={first.api} makeEditor={plainEditor} />)
+  await documentOpened()
+  expect(screen.queryByRole('button', { name: /Sync…/ })).toBeNull()
+  unmount()
+  const second = standIn({ git: {} })
+  render(<App api={second.api} makeEditor={plainEditor} />)
+  await documentOpened()
+  expect(await screen.findByRole('button', { name: /Sync…/ })).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('the sync dialog commits the files the author ticked, says in the message that the AI was used, and pushes', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({
+    git: {
+      ahead: 0,
+      aiTurns: 2,
+      buildFiles: 3,
+      changed: [
+        { path: 'thesis.md', what: 'changed', kind: 'document', isTicked: true },
+        { path: 'refs.bib', what: 'new', kind: 'named', isTicked: true },
+        { path: 'notes.txt', what: 'new', kind: 'other', isTicked: false },
+        { path: 'thesis.ai-register.en.md', what: 'new', kind: 'disclosure', isTicked: false },
+      ],
+    },
+  })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  // the button in the head says what there is to do
+  const opener = await screen.findByRole('button', { name: /Sync…/ })
+  expect(opener.textContent).toContain('4 changed')
+  await user.click(opener)
+  const dialog = within(await screen.findByRole('dialog', { name: 'Commit and sync' }))
+  await dialog.findByText('thesis.md')
+  const box = (name: string) => dialog.getByRole('checkbox', { name }) as HTMLInputElement
+  expect([box('thesis.md').checked, box('refs.bib').checked, box('notes.txt').checked, box('thesis.ai-register.en.md').checked]).toEqual([true, true, false, false])
+  expect(dialog.getByText(/3 files that LaTeX made while building are not offered/)).toBeTruthy()
+  // the line about the AI is shown before it is written
+  expect(dialog.getByText(/AI use: 2 requests to the AI about this document since its last commit/)).toBeTruthy()
+  // nothing to push yet
+  expect((dialog.getByRole('button', { name: 'Push' }) as HTMLButtonElement).disabled).toBe(true)
+
+  await user.click(box('refs.bib'))
+  await user.click(dialog.getByRole('button', { name: 'Commit 1 file' }))
+  await dialog.findByText(/Committed on this computer/)
+  expect(calls.git).toEqual(['commit thesis.md | Edit thesis.md\n\nAI use: 2 requests to the AI about this document since its last commit, recorded in the QuesKat log.'])
+
+  await user.click(await dialog.findByRole('button', { name: 'Push 1 commit' }))
+  await dialog.findByText(/1 commit sent to the server/)
+  // Overleaf is named as a case, not as a given
+  expect(dialog.getByText(/If this repository is connected to Overleaf/)).toBeTruthy()
+  expect(calls.git[1]).toBe('push')
+})
+
+test('a pull loads what it brought, and where both sides have commits the dialog says that nothing was changed', async () => {
+  const user = userEvent.setup()
+  const { api, calls, disk, repository } = standIn({ git: { behind: 1 } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(await screen.findByRole('button', { name: /Sync…/ }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Commit and sync' }))
+  await dialog.findByText(/1 there to pull/)
+  repository.pull = { outcome: 'done', commits: 1 }
+  disk.theirs = '# Thesis\n\nPulled from the server.\n'
+  await user.click(dialog.getByRole('button', { name: 'Pull' }))
+  await dialog.findByText(/1 commit taken from the server/)
+  expect(lastEditor.getText()).toBe('# Thesis\n\nPulled from the server.\n')
+  // nothing was unsaved, so nothing had to be kept aside
+  expect(calls.reloaded).toEqual([null])
+
+  repository.pull = { outcome: 'diverged', ahead: 1, behind: 2 }
+  await user.click(dialog.getByRole('button', { name: 'Pull' }))
+  expect(await dialog.findByText(/Both sides have commits the other lacks \(1 here, 2 on the server\)/)).toBeTruthy()
+  expect(dialog.getByText(/changed nothing/)).toBeTruthy()
+})
+
+test('a repository in the middle of something is left alone in words, and build files it versions can be taken out', async () => {
+  const user = userEvent.setup()
+  const refusing = standIn({ git: { refused: 'A merge was started in this repository and is not finished.', changed: [{ path: 'thesis.md', what: 'changed', kind: 'document', isTicked: true }] } })
+  const { unmount } = render(<App api={refusing.api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(await screen.findByRole('button', { name: /Sync…/ }))
+  let dialog = within(await screen.findByRole('dialog', { name: 'Commit and sync' }))
+  expect((await dialog.findByRole('alert')).textContent).toContain('A merge was started')
+  expect(dialog.queryByRole('button', { name: /Commit 1 file/ })).toBeNull()
+  expect((dialog.getByRole('button', { name: 'Pull' }) as HTMLButtonElement).disabled).toBe(true)
+  unmount()
+
+  const { api, calls } = standIn({ git: { trackedBuild: ['paper.aux', 'paper.pdf'] } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(await screen.findByRole('button', { name: /Sync…/ }))
+  dialog = within(await screen.findByRole('dialog', { name: 'Commit and sync' }))
+  // what the commit means for others is said before the button is pressed
+  expect(await dialog.findByText(/one commit of its own, which reaches the server with your next push/)).toBeTruthy()
+  await user.click(dialog.getByRole('button', { name: 'Take them out of the versioning' }))
+  await dialog.findByText(/The build files are out of the versioning/)
+  expect(calls.git).toEqual(['untrack paper.aux paper.pdf'])
 })

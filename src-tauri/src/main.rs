@@ -921,6 +921,50 @@ fn document_on_disk(editor: State<Editor>) -> Result<queskat_app::disk::OnDisk, 
     editor.session()?.on_disk()
 }
 
+/// The repository the open document lies in; null for a document in none.
+#[tauri::command]
+async fn git_state(editor: State<'_, Editor>, document_text: String) -> Result<Option<queskat_app::git::GitState>, String> {
+    let session = editor.session()?;
+    tauri::async_runtime::spawn_blocking(move || session.git_state(&document_text)).await.map_err(|e| e.to_string())?
+}
+
+/// What the author answered about the editor's own files in this repository.
+#[tauri::command]
+fn git_set_sidecar(editor: State<Editor>, choice: queskat_app::git::Sidecar) -> Result<(), String> {
+    queskat_app::git::set_sidecar(&editor.session()?.git_root()?, choice)
+}
+
+/// Commits the files the author chose, and no others.
+#[tauri::command]
+fn git_commit(editor: State<Editor>, paths: Vec<String>, message: String) -> Result<(), String> {
+    queskat_app::git::commit(&editor.session()?.git_root()?, &paths, &message)
+}
+
+/// Takes build files out of the versioning, in a commit of its own; they stay on disk.
+#[tauri::command]
+fn git_untrack_build(editor: State<Editor>, paths: Vec<String>, message: String) -> Result<(), String> {
+    queskat_app::git::untrack_build(&editor.session()?.git_root()?, &paths, &message)
+}
+
+/// Fetches from the server and takes what is there, where the branch only moves forward. The window reloads the document after it.
+#[tauri::command]
+async fn git_pull(editor: State<'_, Editor>) -> Result<queskat_app::git::Synced, String> {
+    let root = editor.session()?.git_root()?;
+    tauri::async_runtime::spawn_blocking(move || queskat_app::git::pull(&root)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn git_push(editor: State<'_, Editor>) -> Result<queskat_app::git::Synced, String> {
+    let root = editor.session()?.git_root()?;
+    tauri::async_runtime::spawn_blocking(move || queskat_app::git::push(&root)).await.map_err(|e| e.to_string())?
+}
+
+/// Stops the pull or push that is talking to the server.
+#[tauri::command]
+fn git_stop() {
+    queskat_app::git::stop()
+}
+
 /// Takes the file as it is on disk now. `unsaved` is the window's text where it has changes that are not saved: kept as a saved state first.
 #[tauri::command]
 fn reload_document(editor: State<Editor>, unsaved: Option<String>) -> Result<String, String> {
@@ -1451,6 +1495,13 @@ fn main() {
             document_on_disk,
             reload_document,
             keep_document,
+            git_state,
+            git_set_sidecar,
+            git_commit,
+            git_untrack_build,
+            git_pull,
+            git_push,
+            git_stop,
             adopt_log,
             open_guide,
             project,

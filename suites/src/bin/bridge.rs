@@ -179,6 +179,23 @@ impl Bridge {
             "document_on_disk" => self.session()?.on_disk().map(|found| json!(found)),
             "reload_document" => self.session()?.reload(args["unsaved"].as_str()).map(|text| json!(text)),
             "keep_document" => self.session()?.keep_mine().map(|_| Value::Null),
+            "git_state" => self.session()?.git_state(&text("documentText")).map(|found| json!(found)),
+            "git_set_sidecar" => {
+                let choice = serde_json::from_value(args["choice"].clone()).map_err(|e| e.to_string())?;
+                queskat_app::git::set_sidecar(&self.session()?.git_root()?, choice).map(|_| Value::Null)
+            }
+            "git_commit" | "git_untrack_build" => {
+                let paths: Vec<String> = serde_json::from_value(args["paths"].clone()).map_err(|e| e.to_string())?;
+                let root = self.session()?.git_root()?;
+                if name == "git_commit" { queskat_app::git::commit(&root, &paths, &text("message")) } else { queskat_app::git::untrack_build(&root, &paths, &text("message")) }
+                    .map(|_| Value::Null)
+            }
+            "git_pull" => queskat_app::git::pull(&self.session()?.git_root()?).map(|done| json!(done)),
+            "git_push" => queskat_app::git::push(&self.session()?.git_root()?).map(|done| json!(done)),
+            "git_stop" => {
+                queskat_app::git::stop();
+                Ok(Value::Null)
+            }
             "report_paste" => self.session()?.report_paste(&text("pasted"), args["line"].as_u64().unwrap_or(0) as usize, &text("documentText")).map(|found| json!(found)),
             "state_external" => {
                 serde_json::from_value(args["stated"].clone()).map_err(|e| e.to_string()).and_then(|stated| self.session()?.state_external(&stated)).map(|_| Value::Null)
