@@ -34,7 +34,7 @@ export const git: typeof pattern = {
   pulling: 'Server wird gefragt…',
   push: n => (n > 0 ? `${n} ${n === 1 ? 'Commit' : 'Commits'} pushen` : 'Push'),
   pushing: 'Wird an den Server gesendet…',
-  upToDate: 'Nichts zu tun: Beide haben dieselben Commits.',
+  upToDate: { pull: 'Nichts zu pullen: Dieser Rechner hat alle Commits des Servers.', push: 'Nichts zu pushen: Der Server hat alle Commits dieses Rechners.', merge: 'Nichts zusammenzuführen: Dieser Rechner hat alle Commits des Servers.' },
   pulled: n => `${n} ${n === 1 ? 'Commit' : 'Commits'} vom Server übernommen. Das Dokument wurde neu geladen.`,
   pushed: n => `${n} ${n === 1 ? 'Commit' : 'Commits'} an den Server gesendet.`,
   pushedOverleaf: 'Falls dieses Repository mit Overleaf verbunden ist: Overleaf übernimmt den Push nicht von selbst. Holen Sie die Änderungen dort von Hand aus GitHub (Menü, GitHub), bevor Sie in Overleaf weiterschreiben.',

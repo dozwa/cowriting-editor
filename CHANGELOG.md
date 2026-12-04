@@ -18,7 +18,8 @@ to a new heading with its version and date; the release workflow does that (see 
 - **Commit, pull and push from the editor**, for a document that lies in a git repository,
   markdown or LaTeX, with any server (GitHub, GitLab, your own) or none. "Sync…" in the head of
   the window lists what differs from the last commit: the document and what it names are ticked,
-  other files and disclosure files are not, build files of LaTeX are never offered. A commit takes
+  other files and disclosure files are not, build files of LaTeX and the PDF built from a `.tex`
+  are never offered. A commit takes
   the ticked files and nothing else; what was staged outside the editor stays as it is. A pull
   takes what the server has where that only moves the branch forward, and the document is loaded
   again; where both sides have commits the editor says so and changes nothing until the author

@@ -36,7 +36,7 @@ export const git = {
   pulling: 'Asking the server…',
   push: (n: number) => (n > 0 ? `Push ${n} ${n === 1 ? 'commit' : 'commits'}` : 'Push'),
   pushing: 'Sending to the server…',
-  upToDate: 'Nothing to do: both hold the same commits.',
+  upToDate: { pull: 'Nothing to pull: this computer has every commit the server has.', push: 'Nothing to push: the server has every commit of this computer.', merge: 'Nothing to merge: this computer has every commit the server has.' } as Record<string, string>,
   pulled: (n: number) => `${n} ${n === 1 ? 'commit' : 'commits'} taken from the server. The document was loaded again.`,
   pushed: (n: number) => `${n} ${n === 1 ? 'commit' : 'commits'} sent to the server.`,
   pushedOverleaf: 'If this repository is connected to Overleaf: Overleaf does not take the push by itself. Pull the changes from GitHub there by hand (Menu, GitHub) before you go on writing in Overleaf.',

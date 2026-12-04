@@ -199,6 +199,12 @@ fn each_answer_about_the_editors_own_files_is_kept_and_does_what_it_says() {
 #[test]
 fn build_files_leave_the_versioning_in_a_commit_of_their_own_and_stay_on_disk() {
     let Some(repos) = repos() else { return };
+    // a build that changed them: counted, and not offered for a commit, the built PDF neither
+    repos.write("paper.pdf", "built again");
+    repos.write("paper.aux", "built again");
+    let found = state(&repos.document(), PAPER).unwrap().unwrap();
+    assert_eq!((found.changed.len(), found.build_files), (0, 2));
+    git(repos.mine(), &["checkout", "--", "paper.pdf", "paper.aux"]);
     repos.write("staged.txt", "by hand\n");
     git(repos.mine(), &["add", "--", "staged.txt"]);
     let build = vec!["paper.aux".to_string(), "paper.pdf".to_string()];

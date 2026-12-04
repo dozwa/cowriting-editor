@@ -1,7 +1,7 @@
 // The repository a document lies in: the question about the editor's own files, and the dialog
 // in which the author commits what they chose, pulls and pushes. The app does the work through
 // the git installed on the computer; this is what the author sees of it.
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Api, GitConflict, GitState, Sidecar, Synced, Take } from './api'
 import { m } from './i18n'
 import { Dialog, Working } from './parts'
@@ -116,7 +116,7 @@ function ConflictFile({ file, isIdle, onSolve }: { file: GitConflict; isIdle: bo
 /** What a pull, a merge or a push came to, in words. */
 function outcome(done: Synced, was: 'pull' | 'push' | 'merge'): ReactNode {
   const t = m.git
-  if (done.outcome === 'upToDate') return t.upToDate
+  if (done.outcome === 'upToDate') return t.upToDate[was]
   if (done.outcome === 'conflicts') return t.conflictsFound(done.files)
   if (done.outcome === 'done') return was === 'pull' ? t.pulled(done.commits) : was === 'merge' ? t.merged(done.commits) : <>{t.pushed(done.commits)} {t.pushedOverleaf}</>
   if (done.outcome === 'diverged') return t.diverged(done.ahead, done.behind)
@@ -138,6 +138,11 @@ export function SyncDialog({ api, name, getText, beforeWork, onPulled, onSidecar
   const [conflicts, setConflicts] = useState<GitConflict[] | null>(null)
   const [said, setSaid] = useState<ReactNode>(null)
   const [error, setError] = useState('')
+  // what came of it stands below a list that can be long: brought into view, not left under the fold
+  const outcomeAt = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (said !== null || error !== '') outcomeAt.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [said, error])
 
   /** Looks at the repository again; the ticks start as the editor suggests them. */
   const look = async (keepTicks = false) => {
@@ -308,8 +313,10 @@ export function SyncDialog({ api, name, getText, beforeWork, onPulled, onSidecar
         </>
       )}
       {working === 'commit' || working === 'build' ? <Working>{t.committing}</Working> : working === 'merge' || working === 'solve' ? <Working>{t.merging}</Working> : working !== null && <Working onStop={() => void api.gitStop()}>{working === 'pull' ? t.pulling : t.pushing}</Working>}
-      {said !== null && <p className="found" role="status">{said}</p>}
-      {error !== '' && <p className="error" role="alert">{error}</p>}
+      <div ref={outcomeAt}>
+        {said !== null && <p className="found" role="status">{said}</p>}
+        {error !== '' && <p className="error" role="alert">{error}</p>}
+      </div>
       <div className="actions">
         <button onClick={onClose} disabled={!isIdle}>{t.close}</button>
         <button disabled={!isIdle || !canSync} title={t.pullTitle} onClick={() => void sync('pull')}>{t.pull}</button>

@@ -369,13 +369,17 @@ pub fn state(document: &str, text: &str) -> Result<Option<GitState>, String> {
     let sidecar = run(&root, &["config", "--local", "--get", SIDECAR_SETTING]).ok().and_then(|ran| Sidecar::of(&ran.out));
     let document_path = inside(&root, document).unwrap_or_default();
     let document_folder = document_path.rsplit_once('/').map_or("", |(folder, _)| folder);
+    let tracked = run(&root, &["ls-files", "-z"])?;
+    let all: Vec<&str> = tracked.out.split('\0').filter(|path| !path.is_empty()).collect();
+    // a PDF beside a LaTeX file of the same name is that file's build
+    let is_built_pdf = |path: &str| path.to_lowercase().ends_with(".pdf") && all.contains(&format!("{}.tex", &path[..path.len() - 4]).as_str());
     let mut changed = Vec::new();
     let (mut build_files, mut staged_elsewhere) = (0, 0);
     for (path, what, is_staged) in &status.files {
         if *is_staged {
             staged_elsewhere += 1;
         }
-        if is_build_file(path) {
+        if is_build_file(path) || is_built_pdf(path) {
             build_files += 1;
             continue;
         }
@@ -398,10 +402,6 @@ pub fn state(document: &str, text: &str) -> Result<Option<GitState>, String> {
     }
     let rank = |kind: &str| ["document", "named", "sidecar", "other", "disclosure"].iter().position(|known| *known == kind).unwrap_or(9);
     changed.sort_by(|a, b| rank(&a.kind).cmp(&rank(&b.kind)).then_with(|| a.path.cmp(&b.path)));
-    let tracked = run(&root, &["ls-files", "-z"])?;
-    let all: Vec<&str> = tracked.out.split('\0').filter(|path| !path.is_empty()).collect();
-    // a PDF beside a LaTeX file of the same name is that file's build
-    let is_built_pdf = |path: &str| path.to_lowercase().ends_with(".pdf") && all.contains(&format!("{}.tex", &path[..path.len() - 4]).as_str());
     let tracked_build = all.iter().filter(|path| is_build_file(path) || is_built_pdf(path)).map(|path| path.to_string()).collect();
     let document_committed = match document_path.as_str() {
         "" => None,
